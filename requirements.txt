@@ -1,9 +1,8 @@
 # Core
 python-dotenv>=1.0
 
-# CLI
+# Terminal UI (single Textual app; rich for rendering)
 rich>=13.7
-prompt_toolkit>=3.0
 
 # Chat UI = Open WebUI (separate, open-source). We expose live IT data to it via a
 # FastAPI OpenAPI "tool server" (webtools/server.py) that Open WebUI registers.

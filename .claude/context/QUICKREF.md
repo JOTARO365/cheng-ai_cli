@@ -49,7 +49,8 @@ pipeline; swap to 14B on the real deployment target.
 | ai/brain.py                 | Ollama client — root-cause analysis + chat answers |
 | ai/prompts.py               | System prompts / templates for the LLM |
 | alert/dispatch.py           | Send alerts → Line / Teams / Email |
-| cli/chat.py                 | prompt_toolkit chat UI + rich rendering |
+| cheng.py                    | entry: arg parsing, shared handle_command, --ask path |
+| cheng_tui.py                | single full-screen Textual app (monitor/workspace/team) |
 | storage/db.py               | SQLite schema + read/write (events, alerts, nodes) |
 | config.py                   | Load .env / settings |
 | data/itagent.db             | SQLite store (gitignored) |
@@ -81,7 +82,7 @@ pipeline; swap to 14B on the real deployment target.
                                 │ findings           ▲
                                 └────────────────────┘
                                  ▲
-                   IT admin ──── │ Chat CLI (rich + prompt_toolkit)
+                   IT admin ──── │ Textual TUI (cheng_tui.py · rich)
                    "PC ไหนปิดอยู่?" 
 ```
 

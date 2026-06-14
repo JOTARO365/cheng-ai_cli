@@ -40,11 +40,6 @@ from rich.console import Console, Group
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.text import Text
-from prompt_toolkit import PromptSession
-from prompt_toolkit.completion import Completer, Completion
-from prompt_toolkit.formatted_text import HTML
-from prompt_toolkit.history import InMemoryHistory
-from prompt_toolkit.shortcuts import CompleteStyle
 
 from ai.auth import Auth, AuthError, User
 from ai.brain import Brain, OllamaUnavailable, _CJK
@@ -109,8 +104,8 @@ HELP_CMDS = {"/help", "/h", "?"}
 
 
 def dispatch_command(text: str) -> str:
-    """Map a REPL line to an action: exit | help | status | clear | ask.
-    Pure + unit-testable (the prompt_toolkit REPL can't be driven headless on Windows)."""
+    """Map an input line to an action: exit | help | status | clear | ask.
+    Pure + unit-testable, shared by the Textual TUI and the --ask path."""
     c = text.strip().lower()
     if c in EXIT_CMDS:
         return "exit"
@@ -165,17 +160,6 @@ SLASH_CMDS = [
     ("/clear", "reset the conversation"),
     ("/exit", "quit"),
 ]
-
-
-class SlashCompleter(Completer):
-    """Pop up the /commands (with descriptions) when the line starts with '/'."""
-    def get_completions(self, document, complete_event):
-        token = document.text_before_cursor.split(" ", 1)[0]
-        if not token.startswith("/"):
-            return
-        for cmd, desc in SLASH_CMDS:
-            if cmd.startswith(token):
-                yield Completion(cmd, start_position=-len(token), display=cmd, display_meta=desc)
 
 
 _NOINFO = re.compile(

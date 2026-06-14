@@ -1,16 +1,13 @@
-"""Tests for CHENG AI CLI slash-command dispatch (cheng.dispatch_command).
+"""Tests for CHENG AI slash-command dispatch (cheng.dispatch_command).
 
-The prompt_toolkit REPL can't be driven headless on Windows, so the command routing
-is a pure function we test directly — covers every /command + aliases + the 'ask'
-fall-through.
+Command routing is a pure function shared by the (Textual) TUI and the --ask path, so
+we test it directly — covers every /command + aliases + the 'ask' fall-through.
 """
 from __future__ import annotations
 
 import pytest
 
-from prompt_toolkit.document import Document
-
-from cheng import SlashCompleter, _no_knowledge, dispatch_command
+from cheng import _no_knowledge, dispatch_command
 
 
 @pytest.mark.parametrize("text, action", [
@@ -38,14 +35,6 @@ def test_no_knowledge_detector():
     assert _no_knowledge("ไม่ทราบวันก่อตั้ง")
     assert not _no_knowledge("PC20 และ PC12 ปิดอยู่ตอนนี้")
     assert not _no_knowledge("")
-
-
-def test_slash_completer():
-    c = SlashCompleter()
-    on_slash = [x.text for x in c.get_completions(Document("/"), None)]
-    assert "/help" in on_slash and "/skills" in on_slash
-    assert [x.text for x in c.get_completions(Document("/me"), None)] == ["/memory"]
-    assert list(c.get_completions(Document("hello"), None)) == []   # non-slash → no menu
 
 
 # --- command coverage: menu items must be real, aliases work (UX bug guards) ---

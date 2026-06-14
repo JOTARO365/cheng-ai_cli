@@ -3,7 +3,29 @@ CONTINUE — SME IT Agent (ai-agent-cli)
 ================================================================
 Project  : ai-agent-cli (SME IT Agent)
 Started  : 2026-06-10
-Updated  : 2026-06-10
+Updated  : 2026-06-15
+
+---- 2026-06-15 — MERGE DONE: one Textual app (REPL removed) + Phase 4 cleanup ----
+✅ The cheng+tui merge decided on 2026-06-14 is COMPLETE (phases 0-3 committed:
+   dbc2538 status_panel extract → 20160d7 shared handle_command (CLI uses it) →
+   c07ae06 TUI uses handle_command (no command dup) → e529983 Textual supports all
+   modes + confirm modal → 8a4cdcd cheng launches the Textual app, REPL removed).
+   ARCH NOW: cheng.py = arg parsing + shared handle_command + --ask headless path;
+   main() falls through to `cheng_tui.main(args)`. cheng_tui.py = the single
+   full-screen Textual app (monitor / --workspace / --team) over the same backend.
+   Commands live ONCE in handle_command() → CmdResult(render, do, history); both
+   front-ends call it. Writes in --workspace go through ConfirmScreen (y/N modal),
+   bridged worker-thread→modal→thread via threading.Event.
+✅ PHASE 4 (this session): removed all dead prompt_toolkit code now the REPL is gone —
+   dropped PromptSession/Completer imports + SlashCompleter class from cheng.py;
+   fixed tests/test_cli_commands.py (removed Document import, SlashCompleter import,
+   test_slash_completer); dropped prompt_toolkit from requirements.txt; repointed
+   bin/cheng-tui.cmd through cheng.py (so it gets --workspace/--team/--sessions/--ask);
+   refreshed QUICKREF.md (cli/chat.py → cheng.py + cheng_tui.py). 294 tests pass
+   (was 295; the one removed test was the SlashCompleter unit test).
+🔭 NEXT (deferred Phase 2 product roadmap): monitoring daemon → ServiceWatcher →
+   blueprint-map dashboard (X/Y floorplan in Textual; red blink=offline,
+   yellow blink=userlock). Concept agreed, not started.
 
 ---- 2026-06-14 — Code-runner, rebrand, ONLINE policy, + merge decision ----
 ✅ ai/code_tools.py: run_python — executes a Python snippet in a separate process
