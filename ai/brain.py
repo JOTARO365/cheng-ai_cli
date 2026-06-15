@@ -64,6 +64,12 @@ REMOTE_PRICES: dict[str, tuple[float, float]] = {
     "api:google/gemini-2.0-flash-001": (0.10, 0.40),
     "api:deepseek/deepseek-chat": (0.27, 1.10),
     "api:meta-llama/llama-3.3-70b-instruct": (0.59, 0.79),
+    # FREE OpenRouter tiers ($0 — rate-limited but solid for everyday use)
+    "api:deepseek/deepseek-r1:free": (0.0, 0.0),
+    "api:deepseek/deepseek-chat-v3-0324:free": (0.0, 0.0),
+    "api:meta-llama/llama-3.3-70b-instruct:free": (0.0, 0.0),
+    "api:google/gemini-2.0-flash-exp:free": (0.0, 0.0),
+    "api:qwen/qwen-2.5-coder-32b-instruct:free": (0.0, 0.0),
 }
 
 
@@ -198,12 +204,16 @@ class Brain:
     # ---- remote (OpenAI-compatible) model routing ------------------------
     REMOTE_PREFIX = "api:"
     # A short curated list surfaced in the /model menu when a key is set (OpenRouter ids).
+    # FREE tiers first (good-enough, $0), then paid flagships.
     REMOTE_SUGGESTED = [
-        "api:anthropic/claude-3.5-sonnet",
+        "api:deepseek/deepseek-r1:free",                  # strong reasoning, free
+        "api:deepseek/deepseek-chat-v3-0324:free",        # solid general, free
+        "api:meta-llama/llama-3.3-70b-instruct:free",     # capable 70B, free
+        "api:qwen/qwen-2.5-coder-32b-instruct:free",      # coding, free
+        "api:google/gemini-2.0-flash-exp:free",           # fast, free
+        "api:anthropic/claude-3.5-sonnet",                # paid flagships ↓
         "api:openai/gpt-4o-mini",
-        "api:google/gemini-2.0-flash-001",
         "api:deepseek/deepseek-chat",
-        "api:meta-llama/llama-3.3-70b-instruct",
     ]
 
     def _is_remote(self, model: str | None = None) -> bool:
