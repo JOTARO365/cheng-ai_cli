@@ -68,3 +68,81 @@ def test_tui_router_off_when_models_same(monkeypatch):
     from cheng_tui import JotaroTUI
     app = JotaroTUI()
     assert app.router is None
+
+
+def test_tui_slash_menu_filters_and_accepts_command():
+    """Typing / opens the arrow-selectable command menu; it filters as you type and
+    Enter fills in the highlighted command."""
+    from cheng_tui import JotaroTUI
+
+    async def go():
+        app = JotaroTUI()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            p = app.query_one("#prompt")
+            p.value = "/"
+            await pilot.pause()
+            assert app.menu.display and "/help" in [v for v, _ in app._menu_opts]
+            p.value = "/m"                         # narrows to /model + /memory
+            await pilot.pause()
+            assert set(v for v, _ in app._menu_opts) == {"/model", "/memory"}
+            p.value = "/mem"                       # narrows to /memory only
+            await pilot.pause()
+            p.focus()
+            await pilot.press("enter")             # accept (no-arg cmd) -> fills + closes
+            await pilot.pause()
+            assert p.value == "/memory" and not app.menu.display
+
+    asyncio.run(go())
+
+
+def test_tui_shift_tab_cycles_permission_mode():
+    from cheng_tui import JotaroTUI
+
+    async def go():
+        app = JotaroTUI()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            assert app.perm_mode == "normal"
+            for expected in ["accept-edits", "auto", "plan", "normal"]:
+                await pilot.press("shift+tab")
+                await pilot.pause()
+                assert app.perm_mode == expected
+
+    asyncio.run(go())
+
+
+def test_tui_confirm_respects_mode():
+    """plan blocks writes, auto allows all, accept-edits auto-approves file edits."""
+    from cheng_tui import JotaroTUI
+    app = JotaroTUI()
+    app.perm_mode = "auto"
+    assert app._confirm("run_command", {"command": "ls"}) is True
+    app.perm_mode = "plan"
+    assert app._confirm("edit_file", {"path": "x"}) is False
+    app.perm_mode = "accept-edits"
+    assert app._confirm("edit_file", {"path": "x"}) is True
+
+
+def test_tui_model_menu_inserts_choice():
+    """/model opens the pulled-model list; ↓ then Enter inserts /model <name>."""
+    from cheng_tui import JotaroTUI
+
+    async def go():
+        app = JotaroTUI()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            app._models_cache = ["qwen2.5:3b", "qwen2.5-coder:3b"]  # avoid a live ollama call
+            p = app.query_one("#prompt")
+            p.value = "/model "
+            await pilot.pause()
+            assert app._menu_kind == "model" and app.menu.display
+            p.focus()
+            await pilot.press("down")              # menu navigation, not history recall
+            await pilot.pause()
+            assert app.menu.highlighted == 1
+            await pilot.press("enter")
+            await pilot.pause()
+            assert p.value == "/model qwen2.5-coder:3b" and not app.menu.display
+
+    asyncio.run(go())
