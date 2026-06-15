@@ -56,6 +56,36 @@ _EMPTY_FALLBACK = ("ยังไม่ได้คำตอบที่ชัด
                    "(I couldn't produce a clear answer — please rephrase or be more specific.)")
 
 
+# Rough remote pricing (USD per 1M tokens, input/output) for the /usage cost ESTIMATE.
+# Local Ollama models are free. Unknown api: models are counted but left unpriced.
+REMOTE_PRICES: dict[str, tuple[float, float]] = {
+    "api:anthropic/claude-3.5-sonnet": (3.0, 15.0),
+    "api:openai/gpt-4o-mini": (0.15, 0.60),
+    "api:google/gemini-2.0-flash-001": (0.10, 0.40),
+    "api:deepseek/deepseek-chat": (0.27, 1.10),
+    "api:meta-llama/llama-3.3-70b-instruct": (0.59, 0.79),
+}
+
+
+def estimate_cost(by_model: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Estimate spend from per-model token counts. Local models are free; remote (api:)
+    tokens are priced from REMOTE_PRICES. `unpriced` flags remote use we have no price for."""
+    cost = 0.0
+    billed = 0
+    unpriced = False
+    for model, u in by_model.items():
+        if not model.startswith("api:"):
+            continue
+        pt, ct = int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0))
+        billed += pt + ct
+        price = REMOTE_PRICES.get(model)
+        if price is None:
+            unpriced = True
+            continue
+        cost += pt / 1e6 * price[0] + ct / 1e6 * price[1]
+    return {"cost_usd": round(cost, 4), "billed_tokens": billed, "unpriced": unpriced}
+
+
 class OllamaUnavailable(RuntimeError):
     """Raised when the local Ollama server can't be reached — the caller should fall
     back (e.g. tell IT the AI is offline) rather than crash."""
@@ -156,6 +186,8 @@ class Brain:
         self.last_usage: dict[str, float] = {}
         self.usage_total = {"calls": 0, "prompt_tokens": 0,
                             "completion_tokens": 0, "eval_ms": 0.0}
+        # per-model token tally so /usage can price remote calls (local stays free)
+        self.usage_by_model: dict[str, dict[str, int]] = {}
 
     @classmethod
     def from_config(cls, cfg: Any, db: Database, **kw: Any) -> "Brain":
@@ -697,12 +729,21 @@ class Brain:
     def _record_usage_openai(self, usage: dict[str, Any] | None) -> None:
         if not usage:
             return
-        pt = int(usage.get("prompt_tokens") or 0)
-        ct = int(usage.get("completion_tokens") or 0)
-        self.last_usage = {"prompt_tokens": pt, "completion_tokens": ct, "eval_ms": 0.0}
+        self._accumulate(int(usage.get("prompt_tokens") or 0),
+                         int(usage.get("completion_tokens") or 0), 0.0)
+
+    def _accumulate(self, pt: int, ct: int, ms: float) -> None:
+        """Update session totals + the per-model tally (keyed by the model in use now)."""
+        self.last_usage = {"prompt_tokens": pt, "completion_tokens": ct, "eval_ms": ms}
         self.usage_total["calls"] += 1
         self.usage_total["prompt_tokens"] += pt
         self.usage_total["completion_tokens"] += ct
+        self.usage_total["eval_ms"] += ms
+        m = self.usage_by_model.setdefault(
+            self.model, {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0})
+        m["calls"] += 1
+        m["prompt_tokens"] += pt
+        m["completion_tokens"] += ct
 
     def _record_usage(self, data: dict[str, Any]) -> None:
         """Capture Ollama's per-call token counts (prompt_eval_count / eval_count) and
@@ -710,11 +751,7 @@ class Brain:
         pt = int(data.get("prompt_eval_count") or 0)
         ct = int(data.get("eval_count") or 0)
         ms = float(data.get("eval_duration") or 0) / 1e6      # ns → ms (generation only)
-        self.last_usage = {"prompt_tokens": pt, "completion_tokens": ct, "eval_ms": ms}
-        self.usage_total["calls"] += 1
-        self.usage_total["prompt_tokens"] += pt
-        self.usage_total["completion_tokens"] += ct
-        self.usage_total["eval_ms"] += ms
+        self._accumulate(pt, ct, ms)
 
     def usage_summary(self) -> dict[str, float]:
         """Session totals + derived generation speed (tokens/sec) for /usage."""

@@ -704,19 +704,32 @@ def handle_command(action: str, text: str, *, cfg, db: Database, brain, team,
             out += [f"  [{MUTED}]{r}[/]" for r in rows]
         return CmdResult(out)
     if action == "usage":
+        from ai.brain import estimate_cost
         brains = team.brains() if (team and hasattr(team, "brains")) else ([brain] if brain else [])
         tot = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "eval_ms": 0.0}
+        by_model: dict[str, dict] = {}
         for b in brains:
             for k in tot:
                 tot[k] += b.usage_total.get(k, 0)
+            for m, u in getattr(b, "usage_by_model", {}).items():
+                agg = by_model.setdefault(m, {"prompt_tokens": 0, "completion_tokens": 0})
+                agg["prompt_tokens"] += u.get("prompt_tokens", 0)
+                agg["completion_tokens"] += u.get("completion_tokens", 0)
         secs = tot["eval_ms"] / 1000.0
         tps = round(tot["completion_tokens"] / secs, 1) if secs else 0.0
+        cost = estimate_cost(by_model)
+        if cost["billed_tokens"]:
+            cost_line = (f"~${cost['cost_usd']:.4f} [{MUTED}]estimate"
+                         f"{' · some models unpriced' if cost['unpriced'] else ''}[/]")
+        else:
+            cost_line = f"$0.00 [{MUTED}]local · free[/]"
         return CmdResult([Panel(Text.from_markup(
             f"  [{MUTED}]model[/]   {cfg.ollama_model}\n"
             f"  [{MUTED}]calls[/]   {tot['calls']}\n"
             f"  [{MUTED}]prompt[/]  {tot['prompt_tokens']:,} tokens\n"
             f"  [{MUTED}]output[/]  {tot['completion_tokens']:,} tokens\n"
-            f"  [{MUTED}]speed[/]   {tps} tok/s [{MUTED}](generation)[/]"),
+            f"  [{MUTED}]speed[/]   {tps} tok/s [{MUTED}](generation)[/]\n"
+            f"  [{MUTED}]cost[/]    {cost_line}"),
             title=f"[{CORAL}]usage · this session[/]", title_align="left",
             box=box.ROUNDED, border_style=MUTED, expand=False, padding=(0, 1))])
     if action == "clear":

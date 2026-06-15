@@ -5,6 +5,22 @@ Project  : ai-agent-cli (SME IT Agent)
 Started  : 2026-06-10
 Updated  : 2026-06-15
 
+---- 2026-06-15 — /usage cost estimate + team remote (and the Tab-freeze fix) ----
+✅ TAB-FREEZE FIX: in the TUI, Tab when the / menu was closed did default focus traversal
+   onto the RichLog/OptionList (which don't take text) → app felt frozen. Fix: PromptInput
+   swallows Tab when the menu is closed; on_mount sets can_focus=False on #chat and #menu so
+   only the prompt ever holds focus. Regression test added.
+✅ /usage COST ESTIMATE: Brain now tallies tokens per model (usage_by_model via a shared
+   _accumulate used by both the Ollama and OpenAI recorders). ai/brain.py REMOTE_PRICES
+   (USD/1M in,out for the suggested models) + estimate_cost(by_model): local = free, remote
+   priced, unknown api: models counted but flagged unpriced. /usage panel shows a "cost"
+   line: "$0.00 local · free" or "~$X estimate". Aggregated across team specialists too.
+✅ TEAM REMOTE: --team already works with api: models — specialists are built via
+   Brain.from_config (threads api_base/api_key) and set_model propagates an api: id to all.
+   Added a test asserting every specialist ._is_remote() with a key + api: model.
+✅ tests: test_brain_remote.py +2 (per-model cost, team remote-aware); regression Tab test
+   in test_tui.py. 23 remote/brain/handle_command tests pass.
+
 ---- 2026-06-15 — Remote models: OpenAI-compatible backend (OpenRouter default) ----
 ✅ ONLINE MODELS: Brain can now call an OpenAI-compatible API (OpenRouter / OpenAI / Groq /
    vLLM …) in addition to local Ollama. A model named "api:<id>" routes to the remote

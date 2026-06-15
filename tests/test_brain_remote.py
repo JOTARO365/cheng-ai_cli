@@ -114,6 +114,29 @@ def test_remote_ask_runs_tool_then_answers(tmp_path, monkeypatch):
     assert b.usage_total["calls"] == 2 and b.usage_total["completion_tokens"] == 10
 
 
+def test_remote_usage_tracked_per_model_and_priced(tmp_path, monkeypatch):
+    db = _db(tmp_path)
+    monkeypatch.setattr(brain_mod.httpx, "post", lambda *a, **k: _Resp(
+        _oai(content="ok", usage={"prompt_tokens": 1000, "completion_tokens": 500})))
+    b = Brain("http://x", "api:anthropic/claude-3.5-sonnet", db, api_key="sk")
+    b.ask(b.new_history(), "hi")
+    bucket = b.usage_by_model["api:anthropic/claude-3.5-sonnet"]
+    assert bucket["prompt_tokens"] == 1000 and bucket["completion_tokens"] == 500
+    cost = brain_mod.estimate_cost(b.usage_by_model)
+    assert cost["billed_tokens"] == 1500 and cost["cost_usd"] > 0 and not cost["unpriced"]
+
+
+def test_team_specialists_inherit_remote_config(tmp_path):
+    from types import SimpleNamespace
+    from ai.specialists import Supervisor
+    db = _db(tmp_path)
+    cfg = SimpleNamespace(ollama_host="http://x", ollama_model="api:openai/gpt-4o-mini",
+                          ollama_model_hard="api:openai/gpt-4o-mini",
+                          api_base="https://openrouter.ai/api/v1", api_key="sk-test")
+    sup = Supervisor(cfg, db)
+    assert sup.brains() and all(b._is_remote() for b in sup.brains())   # every specialist is remote
+
+
 def test_remote_http_error_is_clean_and_keyless(tmp_path, monkeypatch):
     db = _db(tmp_path)
 
