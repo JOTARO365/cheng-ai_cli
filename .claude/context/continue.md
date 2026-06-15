@@ -5,6 +5,29 @@ Project  : ai-agent-cli (SME IT Agent)
 Started  : 2026-06-10
 Updated  : 2026-06-15
 
+---- 2026-06-15 — Remote models: OpenAI-compatible backend (OpenRouter default) ----
+✅ ONLINE MODELS: Brain can now call an OpenAI-compatible API (OpenRouter / OpenAI / Groq /
+   vLLM …) in addition to local Ollama. A model named "api:<id>" routes to the remote
+   endpoint; bare names stay on Ollama. _chat() dispatches by self._is_remote() (api: prefix
+   AND a key set — no key → falls back to local, never strands the user).
+   - ai/brain.py: _chat_openai (non-stream + SSE stream, tool-calling, assembles fragmented
+     streamed tool_calls), _to_openai_messages (translates our history → OpenAI schema:
+     assistant tool_calls get ids + JSON-string args, tool results get the matching
+     tool_call_id, paired by order), _openai_msg, _record_usage_openai, _api_error (clean
+     message, NEVER echoes the key). is_available()/list_models() are provider-aware;
+     list_models appends REMOTE_SUGGESTED (curated api: ids) when a key is set → they show
+     in the /model menu. Bearer auth header; key from env only.
+   - config.py: api_base (LLM_API_BASE/OPENAI_BASE_URL, default https://openrouter.ai/api/v1)
+     + api_key (OPENROUTER_API_KEY/OPENAI_API_KEY/LLM_API_KEY). api_key added to masked()
+     secrets. Brain.from_config threads both through → build_brain gets it free.
+   - ai/router.py: _hard_ok treats an api: hard model as available when a key is set (can't
+     enumerate OpenRouter's catalog). So OLLAMA_MODEL_HARD=api:anthropic/claude-3.5-sonnet
+     routes coding/hard turns to Claude while easy turns stay local.
+   - .env.example documents it; key stays in gitignored .env, never logged (security rule).
+   - tests/test_brain_remote.py (5): routing guard, list_models, message translation +
+     tool_call_id pairing, end-to-end remote tool loop, 401 error stays keyless. 33 brain/
+     router/specialists tests pass. NOTE: team specialists not yet remote-aware (follow-up).
+
 ---- 2026-06-15 — TUI: per-turn model routing + ↑/↓ prompt history ----
 ✅ MODEL ROUTING NOW IN THE TUI: ModelRouter was opt-in (--auto-model) and only wired
    into the CLI/--ask path — the TUI (now the main app) ignored it. Fixed: _build_agent

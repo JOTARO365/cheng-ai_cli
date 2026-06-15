@@ -58,10 +58,14 @@ def _parse_targets(raw: str | None, nodes_file: Path) -> list[str]:
 
 @dataclass(frozen=True)
 class Config:
-    # AI brain (local Ollama only)
+    # AI brain (local Ollama by default; online-capable via an OpenAI-compatible API)
     ollama_host: str
     ollama_model: str
     ollama_model_hard: str          # bigger/code model for hard turns (--auto-model)
+    # Remote models (OpenRouter / OpenAI / any OpenAI-compatible endpoint). A model named
+    # "api:<name>" is routed here instead of Ollama. Key is read from env only, never logged.
+    api_base: str
+    api_key: str | None
     # Active Directory (read-only)
     ad_domain: str | None
     ldap_server: str | None
@@ -81,7 +85,8 @@ class Config:
 
     def masked(self) -> dict[str, object]:
         """Config for logging — secrets masked."""
-        secret = {"ldap_bind_pass", "alert_line_token", "alert_teams_webhook", "alert_email_smtp"}
+        secret = {"ldap_bind_pass", "alert_line_token", "alert_teams_webhook",
+                  "alert_email_smtp", "api_key"}
         out: dict[str, object] = {}
         for k, v in self.__dict__.items():
             out[k] = "***" if (k in secret and v) else v
@@ -98,6 +103,9 @@ def load_config(base_dir: Path | None = None) -> Config:
         ollama_model=_get("OLLAMA_MODEL", "qwen2.5:3b"),  # type: ignore[arg-type]
         # default = same as the easy model → no routing until you set a bigger one
         ollama_model_hard=_get("OLLAMA_MODEL_HARD", _get("OLLAMA_MODEL", "qwen2.5:3b")),  # type: ignore[arg-type]
+        # OpenRouter is the default base (one key → Claude/GPT/Gemini/Llama/DeepSeek).
+        api_base=_get("LLM_API_BASE", _get("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")),  # type: ignore[arg-type]
+        api_key=_get("OPENROUTER_API_KEY", _get("OPENAI_API_KEY", _get("LLM_API_KEY"))),
         ad_domain=_get("AD_DOMAIN"),
         ldap_server=_get("LDAP_SERVER"),
         ldap_bind_user=_get("LDAP_BIND_USER"),

@@ -112,10 +112,16 @@ class Brain:
         hooks: Any = None,
         retries: int = 2,
         backoff: float = 0.5,
+        api_base: str = "https://openrouter.ai/api/v1",
+        api_key: str | None = None,
     ) -> None:
         self.host = host.rstrip("/")
         self.model = model
         self.db = db
+        # remote (OpenAI-compatible) endpoint: used when the active model is "api:<name>".
+        # The key lives only here (from env), is sent as a Bearer header, and is never logged.
+        self.api_base = (api_base or "").rstrip("/")
+        self.api_key = api_key
         self.system = system
         # tool groups kept separate so each TURN can be sent only the relevant subset
         # (Anthropic: "more tools waste cognitive capacity" — a small model picks the
@@ -153,7 +159,27 @@ class Brain:
 
     @classmethod
     def from_config(cls, cfg: Any, db: Database, **kw: Any) -> "Brain":
+        kw.setdefault("api_base", getattr(cfg, "api_base", "https://openrouter.ai/api/v1"))
+        kw.setdefault("api_key", getattr(cfg, "api_key", None))
         return cls(cfg.ollama_host, cfg.ollama_model, db, **kw)
+
+    # ---- remote (OpenAI-compatible) model routing ------------------------
+    REMOTE_PREFIX = "api:"
+    # A short curated list surfaced in the /model menu when a key is set (OpenRouter ids).
+    REMOTE_SUGGESTED = [
+        "api:anthropic/claude-3.5-sonnet",
+        "api:openai/gpt-4o-mini",
+        "api:google/gemini-2.0-flash-001",
+        "api:deepseek/deepseek-chat",
+        "api:meta-llama/llama-3.3-70b-instruct",
+    ]
+
+    def _is_remote(self, model: str | None = None) -> bool:
+        m = self.model if model is None else model
+        return bool(self.api_key) and (m or "").startswith(self.REMOTE_PREFIX)
+
+    def _remote_name(self) -> str:
+        return self.model[len(self.REMOTE_PREFIX):]
 
     def new_history(self) -> list[dict[str, Any]]:
         """Fresh conversation seeded with the system persona + anything the user has
@@ -216,19 +242,29 @@ class Brain:
         return list(self._skills)
 
     def is_available(self) -> bool:
+        if self._is_remote():
+            try:
+                r = httpx.get(f"{self.api_base}/models", timeout=8.0,
+                              headers={"Authorization": f"Bearer {self.api_key}"})
+                return r.status_code == 200
+            except httpx.HTTPError:
+                return False
         try:
             return httpx.get(f"{self.host}/api/tags", timeout=5.0).status_code == 200
         except httpx.HTTPError:
             return False
 
     def list_models(self) -> list[str]:
-        """Models the local Ollama has pulled (for the /model command)."""
+        """Models for the /model menu: the local Ollama-pulled ones, plus a curated set of
+        remote api:<id> entries when an API key is configured."""
+        local: list[str] = []
         try:
             r = httpx.get(f"{self.host}/api/tags", timeout=5.0)
             r.raise_for_status()
-            return sorted(m["name"] for m in r.json().get("models", []))
+            local = sorted(m["name"] for m in r.json().get("models", []))
         except (httpx.HTTPError, KeyError, ValueError, TypeError):
-            return []
+            local = []
+        return local + (list(self.REMOTE_SUGGESTED) if self.api_key else [])
 
     def ask(
         self,
@@ -448,11 +484,14 @@ class Brain:
             log.warning("compaction summarizer offline — using truncated transcript")
         return transcript[-self.context_budget // 2:]   # deterministic fallback
 
-    # ---- Ollama call ------------------------------------------------------
+    # ---- transport dispatch (Ollama local | OpenAI-compatible remote) -----
     def _chat(self, messages: list[dict[str, Any]], use_tools: bool = True,
               on_token: Callable[[str], None] | None = None,
               tools: "list[dict[str, Any]] | None" = None,
               fmt: Any = None) -> dict[str, Any]:
+        if self._is_remote():
+            return self._chat_openai(messages, use_tools=use_tools, on_token=on_token,
+                                     tools=tools, fmt=fmt)
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -516,6 +555,154 @@ class Brain:
         if tool_calls:
             msg["tool_calls"] = tool_calls
         return msg
+
+    # ---- OpenAI-compatible call (OpenRouter / OpenAI / vLLM / …) ----------
+    def _to_openai_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Translate our internal history into the OpenAI chat schema: assistant tool
+        calls need ids + JSON-string arguments, and each tool result needs the matching
+        tool_call_id. Tool results are paired by order with the preceding assistant call."""
+        out: list[dict[str, Any]] = []
+        pending: list[str] = []                  # tool_call ids awaiting their results
+        for m in messages:
+            role = m.get("role")
+            if role == "tool":
+                tcid = pending.pop(0) if pending else (m.get("tool_call_id") or "call_0")
+                out.append({"role": "tool", "tool_call_id": tcid,
+                            "content": m.get("content", "")})
+            elif role == "assistant" and m.get("tool_calls"):
+                pending = []
+                calls = []
+                for i, tc in enumerate(m["tool_calls"]):
+                    fn = tc.get("function", {})
+                    tcid = tc.get("id") or f"call_{i}"
+                    pending.append(tcid)
+                    args = fn.get("arguments")
+                    if isinstance(args, (dict, list)):
+                        args = json.dumps(args, ensure_ascii=False)
+                    calls.append({"id": tcid, "type": "function",
+                                  "function": {"name": fn.get("name", ""),
+                                               "arguments": args or "{}"}})
+                out.append({"role": "assistant", "content": m.get("content") or None,
+                            "tool_calls": calls})
+            else:
+                out.append({"role": role, "content": m.get("content", "")})
+        return out
+
+    def _openai_payload(self, messages, use_tools, tools, fmt, stream):
+        payload: dict[str, Any] = {
+            "model": self._remote_name(),
+            "messages": self._to_openai_messages(messages),
+            "stream": stream,
+            "temperature": self.temperature,
+        }
+        if use_tools:
+            payload["tools"] = tools if tools is not None else self.tools
+        if fmt is not None:
+            payload["response_format"] = {"type": "json_object"}   # JSON mode (schema in prompt)
+        if stream:
+            payload["stream_options"] = {"include_usage": True}
+        return payload
+
+    def _chat_openai(self, messages, use_tools=True, on_token=None, tools=None, fmt=None):
+        headers = {"Authorization": f"Bearer {self.api_key}",
+                   "HTTP-Referer": "https://github.com/JOTARO365/cheng-ai",  # OpenRouter etiquette
+                   "X-Title": "CHENG AI"}
+        url = f"{self.api_base}/chat/completions"
+        payload = self._openai_payload(messages, use_tools, tools, fmt, on_token is not None)
+
+        if on_token is None:
+            attempt = 0
+            while True:
+                try:
+                    r = httpx.post(url, json=payload, headers=headers, timeout=self.timeout)
+                    r.raise_for_status()
+                    data = r.json()
+                    choice = (data.get("choices") or [{}])[0].get("message") or {}
+                    self._record_usage_openai(data.get("usage"))
+                    return self._openai_msg(choice)
+                except httpx.HTTPError as exc:
+                    if self._retry_wait(exc, attempt):
+                        attempt += 1
+                        continue
+                    raise OllamaUnavailable(self._api_error(exc)) from exc
+
+        # streaming: SSE `data: {...}` chunks; assemble content + fragmented tool_calls.
+        attempt = 0
+        while True:
+            content: list[str] = []
+            acc: dict[int, dict[str, Any]] = {}
+            usage = None
+            try:
+                with httpx.stream("POST", url, json=payload, headers=headers,
+                                  timeout=self.timeout) as r:
+                    r.raise_for_status()
+                    for line in r.iter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        chunk = line[len("data:"):].strip()
+                        if chunk == "[DONE]":
+                            break
+                        obj = json.loads(chunk)
+                        if obj.get("usage"):
+                            usage = obj["usage"]
+                        delta = (obj.get("choices") or [{}])[0].get("delta") or {}
+                        if delta.get("content"):
+                            content.append(delta["content"])
+                            on_token(delta["content"])
+                        for tc in delta.get("tool_calls") or []:
+                            slot = acc.setdefault(tc.get("index", 0),
+                                                  {"id": None, "name": "", "args": []})
+                            if tc.get("id"):
+                                slot["id"] = tc["id"]
+                            fn = tc.get("function") or {}
+                            if fn.get("name"):
+                                slot["name"] = fn["name"]
+                            if fn.get("arguments"):
+                                slot["args"].append(fn["arguments"])
+                break
+            except httpx.HTTPError as exc:
+                if not content and not acc and self._retry_wait(exc, attempt):
+                    attempt += 1
+                    continue
+                raise OllamaUnavailable(self._api_error(exc)) from exc
+        self._record_usage_openai(usage)
+        msg: dict[str, Any] = {"role": "assistant", "content": "".join(content)}
+        if acc:
+            msg["tool_calls"] = [
+                {"id": s["id"], "function": {"name": s["name"], "arguments": "".join(s["args"])}}
+                for _i, s in sorted(acc.items())]
+        return msg
+
+    @staticmethod
+    def _openai_msg(choice: dict[str, Any]) -> dict[str, Any]:
+        msg: dict[str, Any] = {"role": "assistant", "content": choice.get("content") or ""}
+        if choice.get("tool_calls"):
+            msg["tool_calls"] = [
+                {"id": tc.get("id"),
+                 "function": {"name": (tc.get("function") or {}).get("name", ""),
+                              "arguments": (tc.get("function") or {}).get("arguments", "")}}
+                for tc in choice["tool_calls"]]
+        return msg
+
+    @staticmethod
+    def _api_error(exc: httpx.HTTPError) -> str:
+        """A clean message for a remote failure — never echo the Authorization header."""
+        if isinstance(exc, httpx.HTTPStatusError):
+            code = exc.response.status_code
+            hint = {401: "bad/missing API key", 402: "out of credits",
+                    429: "rate limited", 404: "unknown model id"}.get(code, "")
+            return f"remote API error {code}{' — ' + hint if hint else ''}"
+        return f"remote API unreachable: {exc}"
+
+    def _record_usage_openai(self, usage: dict[str, Any] | None) -> None:
+        if not usage:
+            return
+        pt = int(usage.get("prompt_tokens") or 0)
+        ct = int(usage.get("completion_tokens") or 0)
+        self.last_usage = {"prompt_tokens": pt, "completion_tokens": ct, "eval_ms": 0.0}
+        self.usage_total["calls"] += 1
+        self.usage_total["prompt_tokens"] += pt
+        self.usage_total["completion_tokens"] += ct
 
     def _record_usage(self, data: dict[str, Any]) -> None:
         """Capture Ollama's per-call token counts (prompt_eval_count / eval_count) and

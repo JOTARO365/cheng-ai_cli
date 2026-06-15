@@ -51,7 +51,12 @@ class ModelRouter:
 
     def _hard_ok(self) -> bool:
         if self._hard_available is None:
-            self._hard_available = self.hard_model in self.classifier.list_models()
+            if self.hard_model.startswith("api:"):
+                # a remote model is "available" when an API key is configured (we can't
+                # cheaply enumerate every model a provider like OpenRouter serves).
+                self._hard_available = self.classifier._is_remote(self.hard_model)
+            else:
+                self._hard_available = self.hard_model in self.classifier.list_models()
         return self._hard_available
 
     def _difficulty(self, question: str) -> str:
