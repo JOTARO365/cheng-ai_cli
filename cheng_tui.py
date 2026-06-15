@@ -64,6 +64,39 @@ class ConfirmScreen(ModalScreen[bool]):
             self.dismiss(False)
 
 
+class PromptInput(Input):
+    """Single-line prompt with shell-style ↑/↓ history recall. ↑ walks back through
+    past prompts, ↓ walks forward (and off the end clears to a fresh line). Seeded from
+    the resumed session so recall survives across rounds."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._history: list[str] = []
+        self._hpos = 0                      # cursor into _history; == len means "new line"
+
+    def seed(self, prompts: list[str]) -> None:
+        self._history = [p for p in prompts if p]
+        self._hpos = len(self._history)
+
+    def remember(self, text: str) -> None:
+        if text and (not self._history or self._history[-1] != text):
+            self._history.append(text)
+        self._hpos = len(self._history)     # reset to the fresh line after each send
+
+    def _recall(self, pos: int) -> None:
+        self._hpos = pos
+        self.value = self._history[pos] if pos < len(self._history) else ""
+        self.cursor_position = len(self.value)
+
+    def on_key(self, event) -> None:
+        if event.key == "up" and self._hpos > 0:
+            self._recall(self._hpos - 1)
+            event.prevent_default(); event.stop()
+        elif event.key == "down" and self._hpos < len(self._history):
+            self._recall(self._hpos + 1)
+            event.prevent_default(); event.stop()
+
+
 class JotaroTUI(App):
     CSS = """
     Screen { layout: vertical; }
@@ -117,6 +150,7 @@ class JotaroTUI(App):
         no_hooks = getattr(a, "no_hooks", False) if a else False
         no_web = getattr(a, "no_web", False) if a else False
         web = bool(workspace) and not no_web
+        self.router = None
         if team_flag:
             from ai.specialists import Supervisor
             self.team = Supervisor(self.cfg, self.db,
@@ -132,6 +166,11 @@ class JotaroTUI(App):
                 self.brain.hooks = default_safe_hooks()
             if workspace:
                 self.brain.confirm = self._confirm     # writes go through the modal
+            # auto model-routing: swap easy↔hard per turn when a hard model is configured
+            # (OLLAMA_MODEL_HARD differs). Heuristic classify → no extra model call.
+            from ai.router import ModelRouter
+            r = ModelRouter(self.brain, self.cfg.ollama_model, self.cfg.ollama_model_hard)
+            self.router = r if r.enabled else None
             self.mode = (f"workspace · {workspace}" if workspace else "read-only · local")
 
     # ---- write-confirm bridge: worker thread → modal → worker thread ----------
@@ -150,7 +189,8 @@ class JotaroTUI(App):
         yield Static(self._status_text(), id="status")
         yield RichLog(id="chat", wrap=True, markup=True, highlight=False)
         yield Static("", id="live")
-        yield Input(placeholder="ask in Thai or English · / for commands", id="prompt")
+        yield PromptInput(placeholder="ask in Thai or English · / for commands · ↑ history",
+                          id="prompt")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -164,9 +204,10 @@ class JotaroTUI(App):
                            f"(shared with the CLI)", style="grey58"))
         else:
             log.write(Text("ask anything — or /help for commands", style="grey58"))
-        prompt = self.query_one("#prompt", Input)
+        prompt = self.query_one("#prompt", PromptInput)
         prompt.border_title = "ask"
-        prompt.border_subtitle = "Enter ⏎ · / cmds"
+        prompt.border_subtitle = "Enter ⏎ · ↑↓ history · / cmds"
+        prompt.seed([m["content"] for m in self.history if m.get("role") == "user"])
         prompt.focus()
         self.set_interval(0.09, self._tick)
 
@@ -194,9 +235,11 @@ class JotaroTUI(App):
     @on(Input.Submitted, "#prompt")
     def _submit(self, event: Input.Submitted) -> None:
         text = event.value.strip()
-        self.query_one("#prompt", Input).value = ""
+        prompt = self.query_one("#prompt", PromptInput)
+        prompt.value = ""
         if not text:
             return
+        prompt.remember(text)
         log = self.query_one("#chat", RichLog)
         log.write(Text.assemble(("❯ ", f"bold {CORAL}"), (text, "bold")))
 
@@ -227,6 +270,16 @@ class JotaroTUI(App):
         self._stream = []
         self._busy = True
         self._phase = "thinking…"
+
+        # per-turn model routing: a coding/hard ask swaps brain.model to the hard model
+        # (ollama loads it on demand); anything else stays on the fast model.
+        if self.router is not None:
+            chosen, diff = self.router.pick(text)
+            self.brain.model = chosen
+            if diff == "hard":
+                tag = chosen if chosen != self.cfg.ollama_model else f"{chosen} (not pulled)"
+                self.call_from_thread(log.write, Text.assemble(
+                    ("↗ ", CORAL), (f"hard turn → {tag}", "grey58")))
 
         def on_tool(name: str, args: dict) -> None:
             self._phase = f"running {name}…"

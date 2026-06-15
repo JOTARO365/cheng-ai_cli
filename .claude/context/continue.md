@@ -5,6 +5,24 @@ Project  : ai-agent-cli (SME IT Agent)
 Started  : 2026-06-10
 Updated  : 2026-06-15
 
+---- 2026-06-15 — TUI: per-turn model routing + ↑/↓ prompt history ----
+✅ MODEL ROUTING NOW IN THE TUI: ModelRouter was opt-in (--auto-model) and only wired
+   into the CLI/--ask path — the TUI (now the main app) ignored it. Fixed: _build_agent
+   builds a ModelRouter(brain, OLLAMA_MODEL, OLLAMA_MODEL_HARD) and self.router is set
+   whenever the two models differ (auto, no flag). In _ask, each turn does router.pick(text)
+   → sets brain.model; a hard/coding turn logs "↗ hard turn → <model>". Heuristic classify
+   (regex, no extra model call); ollama swaps the loaded model on demand (one at a time, no
+   OOM on 8GB). Same fail-safe as CLI: hard model not pulled → stays on easy.
+✅ PROMPT HISTORY: new PromptInput(Input) subclass — ↑ walks back through past prompts, ↓
+   forward (off the end = fresh empty line). Seeded on_mount from the resumed session's user
+   turns, so recall survives across rounds/restarts. remember() called on each submit.
+✅ MODELS: pulled qwen2.5-coder:3b (1.9GB) as the hard/coding slot alongside qwen2.5:3b.
+   Created .env (gitignored): OLLAMA_MODEL=qwen2.5:3b, OLLAMA_MODEL_HARD=qwen2.5-coder:3b →
+   router ON. (Plan: bump OLLAMA_MODEL→qwen3.5:4b once it finishes pulling, for broader IT
+   knowledge; qwen3.5 IS real on ollama now — 0.8/2/4/9/27/35/122b, tools+thinking+vision.)
+✅ tests/test_tui.py +3: history recall (↑↑↓↓ via pilot), router on when models differ,
+   router off when same. 297 tests pass.
+
 ---- 2026-06-15 — MERGE DONE: one Textual app (REPL removed) + Phase 4 cleanup ----
 ✅ The cheng+tui merge decided on 2026-06-14 is COMPLETE (phases 0-3 committed:
    dbc2538 status_panel extract → 20160d7 shared handle_command (CLI uses it) →
