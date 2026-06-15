@@ -114,7 +114,12 @@ class PromptInput(Input):
             elif event.key == "escape":
                 menu.display = False; event.prevent_default(); event.stop()
             return
-        # menu closed → ↑/↓ recall prompt history
+        # menu closed → swallow Tab so focus never leaves the input (there is nowhere
+        # useful to Tab to, and landing on the log/menu makes the app feel frozen).
+        if event.key == "tab":
+            event.prevent_default(); event.stop()
+            return
+        # ↑/↓ recall prompt history
         if event.key == "up" and self._hpos > 0:
             self._recall(self._hpos - 1)
             event.prevent_default(); event.stop()
@@ -283,6 +288,10 @@ class JotaroTUI(App):
         self.title = "CHENG AI"
         self.sub_title = TAGLINE
         log = self.query_one("#chat", RichLog)
+        # only the prompt should ever hold focus — the menu is driven programmatically and
+        # the log is read-only, so neither must capture Tab/keys away from the input.
+        self.menu.can_focus = False
+        log.can_focus = False
         log.write(Text(BANNER, style=f"bold {ACCENT}"))
         log.write(Text("  " + TAGLINE + "  ·  " + self.mode, style="#6a6a6a"))
         if self._resumed_turns:

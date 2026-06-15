@@ -96,6 +96,30 @@ def test_tui_slash_menu_filters_and_accepts_command():
     asyncio.run(go())
 
 
+def test_tui_tab_keeps_focus_on_prompt():
+    """Regression: Tab must never move focus off the prompt (it used to strand focus on
+    the log/menu after /model + Tab, making the app feel frozen)."""
+    from cheng_tui import JotaroTUI
+
+    async def go():
+        app = JotaroTUI()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            app._models_cache = ["qwen2.5:3b", "qwen2.5-coder:3b"]
+            p = app.query_one("#prompt")
+            p.value = "/model"; await pilot.pause(); p.focus()
+            await pilot.press("tab")          # accept /model -> "/model " (opens model list)
+            await pilot.pause()
+            assert p.value == "/model " and app.focused is p, (p.value, app.focused)
+            # close the menu, then a stray Tab must still leave focus on the prompt
+            p.value = "hello"; await pilot.pause()
+            assert not app.menu.display
+            await pilot.press("tab"); await pilot.pause()
+            assert app.focused is p
+
+    asyncio.run(go())
+
+
 def test_tui_shift_tab_cycles_permission_mode():
     from cheng_tui import JotaroTUI
 
