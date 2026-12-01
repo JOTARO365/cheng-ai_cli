@@ -5,6 +5,7 @@
 //! Exit 0: a report was written.  2: bad use.  3: could not give up its rights.
 #![deny(unsafe_code)]
 
+mod cells;
 mod check;
 mod inflate;
 mod lockdown;

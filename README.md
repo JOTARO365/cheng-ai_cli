@@ -134,7 +134,7 @@ cd deploy\db; docker compose up -d; cd ..\..             # PostgreSQL ที่ 
 node --test tests/floormon/viewer/*.mjs
 ```
 
-ผลบนเครื่องพัฒนา 2026-12-01: Python (`tests/floormon`, `tests/providers`) ผ่าน 3,024 ข้อ ข้าม 1,
+ผลบนเครื่องพัฒนา 2026-12-01: Python (`tests/floormon`, `tests/providers`) ผ่าน 3,032 ข้อ ข้าม 1,
 JavaScript ผ่าน 931 ข้อ บางชุดต้องมี PostgreSQL และใช้ฐานข้อมูลชั่วคราว
 
 ## ข้อจำกัดตอนนี้

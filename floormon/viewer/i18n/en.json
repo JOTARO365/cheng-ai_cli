@@ -459,7 +459,7 @@
   "acc.password_changed": "Password changed. Other sessions were signed out.",
   "acc.close": "Close",
   "acc.save": "Save",
-  "acc.session": "SESSION",
+  "acc.session": "Session",
   "acc.login_password": "User name and password",
   "acc.no_access": "This account can only use the team chat",
   "acc.no_access_note": "Use the chat button above, or ask IT if you need more",
@@ -1711,5 +1711,7 @@
   "prof.err_too_long": "The text is too long",
   "prof.fix": "Fix noted by IT:",
   "prof.sent": "Message IT sent:",
-  "prof.work": "Computer work:"
+  "prof.work": "Computer work:",
+  "fd.c_formula_typed_over": "Plain values sit among formulas (a formula may have been typed over)",
+  "fd.h_formula_typed_over": "Look at the cells listed; if they should be formulas, copy the formula from a neighbour. The original formula is not known, and cells meant to hold a typed value are listed too."
 }

@@ -2,7 +2,7 @@
 //! then what is inside.  Nothing in the file is ever run or followed.
 
 use crate::report::{Report, Severity};
-use crate::{xml, zip};
+use crate::{cells, xml, zip};
 
 const OFFICE: [(&str, &str); 6] = [("xlsx", "xl/workbook.xml"), ("xlsm", "xl/workbook.xml"),
     ("docx", "word/document.xml"), ("docm", "word/document.xml"), ("pptx", "ppt/presentation.xml"),
@@ -177,6 +177,12 @@ fn archive(data: &[u8], main: Option<&str>, report: &mut Report) {
             }
             if lower.starts_with("xl/worksheets/") && whole {
                 missing_refs += content.windows(5).filter(|w| *w == b"#REF!").count();
+                if let Some(holes) = cells::overwritten(&content).filter(|h| !h.is_empty()) {
+                    let shown: Vec<String> = holes.iter().take(8).map(|&(c, r)| cells::name(c, r)).collect();
+                    let more = if holes.len() > shown.len() { " ..." } else { "" };
+                    report.counted(Severity::Warn, "formula_typed_over",
+                        &format!("{} {}{more}", entry.name, shown.join(" ")), holes.len());
+                }
             }
         }
         if whole {

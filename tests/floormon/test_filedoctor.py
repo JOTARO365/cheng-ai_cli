@@ -144,6 +144,61 @@ def test_what_is_wrong_inside(change, code):
     assert code in codes(book(parts(**change)))
 
 
+def _sheet(cells: dict) -> str:
+    """cells: {"B2": "=SUM(A1)" for a formula, or a plain value}."""
+    out = []
+    for ref, value in cells.items():
+        inside = f"<f>{value[1:]}</f><v>0</v>" if str(value).startswith("=") else f"<v>{value}</v>"
+        out.append(f'<row r="{ref[1:]}"><c r="{ref}">{inside}</c></row>')
+    return "<worksheet><sheetData>" + "".join(out) + "</sheetData></worksheet>"
+
+
+def _typed_over(cells: dict):
+    found = runner.check(book(parts(**{"xl/worksheets/sheet1.xml": _sheet(cells)})), "a.xlsx")["findings"]
+    return [f for f in found if f["code"] == "formula_typed_over"]
+
+
+@built
+def test_a_value_among_formulas_is_pointed_out():
+    found = _typed_over({"C2": "=A2*B2", "C3": "=A3*B3", "C4": 1200, "C5": "=A5*B5", "C6": "=A6*B6"})
+    assert [(f["severity"], f["count"]) for f in found] == [("warn", 1)]
+    assert found[0]["part"] == "xl/worksheets/sheet1.xml C4"
+
+
+@built
+def test_a_value_among_formulas_across_a_row_is_pointed_out():
+    found = _typed_over({"B9": "=SUM(B2:B8)", "C9": "=SUM(C2:C8)", "D9": 77, "E9": "=SUM(E2:E8)"})
+    assert [f["part"].split()[-1] for f in found] == ["D9"]
+
+
+@built
+@pytest.mark.parametrize("cells", [
+    {"A1": "Item", "A2": 5, "A3": 6, "A4": 7},                                        # no formulas at all
+    {"C2": "=A2", "C3": "=A3", "C4": "=A4", "C5": 9},                                 # value at the end
+    {"C2": "=A2", "C3": 4, "C4": "=A4"},                                              # too few formulas
+    {"C2": "=A2", "C3": "=A3", "C8": 4, "C14": "=A14", "C15": "=A15"},                # far from them
+])
+def test_values_that_do_not_look_typed_over_are_left_alone(cells):
+    assert _typed_over(cells) == []
+
+
+@built
+def test_only_a_few_cells_are_named_but_all_are_counted():
+    cells = {}
+    for row in range(1, 41, 2):
+        cells[f"A{row}"] = f"=B{row}"
+        cells[f"A{row + 1}"] = row
+    found = _typed_over(cells)
+    assert found[0]["count"] >= 15 and found[0]["part"].endswith("...")
+    assert len(found[0]["part"].split()) <= 10
+
+
+@built
+def test_a_sheet_with_many_cells_is_still_checked_in_time():
+    cells = {f"A{row}": ("=B1" if row % 5 else 3) for row in range(1, 30001)}
+    assert _typed_over(cells)[0]["count"] > 1000
+
+
 @built
 def test_a_part_that_unpacks_to_far_too_much():
     data = book(parts(**{"xl/worksheets/sheet9.xml": b"\0" * (60 * 1024 * 1024)}), 9)
