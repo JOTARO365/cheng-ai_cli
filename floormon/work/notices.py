@@ -29,6 +29,9 @@ _TEXT = {
         "address_changed": ("เครื่องที่ {ip} ไม่ใช่ตัวเดิม: {device}", "เดิม {expected} ตอนนี้ {found}"),
         "address_other_device": ("IP ของ {device} มีเครื่องอื่นในผังใช้อยู่", "{ip} ตอบด้วย {found}"),
         "address_moved": ("{device} ย้ายไป IP อื่น", "จาก {ip} ไป {found_ip}"),
+        "watch_bad": ("ต้องดูแล: {item}", "{codes}"),
+        "watch_soon": ("ใกล้ถึงกำหนด: {item}", "{codes}"),
+        "codes": {"backup_late": "ไม่มีไฟล์สำรองใหม่ตามกำหนด", "backup_none": "ไม่พบไฟล์สำรอง", "backup_empty": "ไฟล์สำรองล่าสุดว่างเปล่า", "backup_small": "ไฟล์สำรองล่าสุดเล็กผิดปกติ", "restore_due": "ถึงกำหนดทดสอบกู้คืน", "folder_unreachable": "เปิดโฟลเดอร์ไม่ได้", "share_not_local": "แชร์นี้ไม่ได้อยู่ในวง LAN จึงไม่เปิด", "cert_soon": "ใบรับรองใกล้หมดอายุ", "cert_expired": "ใบรับรองหมดอายุแล้ว", "unreachable": "ต่อไม่ได้", "port_closed": "พอร์ตไม่รับการเชื่อมต่อ", "dns_no_answer": "แปลงชื่อไม่ได้", "dns_unexpected": "ชื่อชี้ไปคนละที่อยู่", "date_soon": "ใกล้ถึงวันหมดอายุ", "date_passed": "เลยวันหมดอายุแล้ว", "no_reply_in_time": "ไม่ตอบในเวลา"},
         "runbooks": {"win_check_basics": "ตรวจสภาพเครื่อง", "win_flush_dns": "ล้างแคช DNS",
                      "win_restart_spooler": "รีสตาร์ตบริการพิมพ์", "win_clear_print_queue": "ล้างคิวพิมพ์",
                      "win_restart_computer": "รีสตาร์ตเครื่อง"},
@@ -48,6 +51,9 @@ _TEXT = {
         "address_changed": ("Different hardware at {ip}: {device}", "was {expected}, now {found}"),
         "address_other_device": ("Another listed device uses the address of {device}", "{found} answers at {ip}"),
         "address_moved": ("{device} moved to another address", "from {ip} to {found_ip}"),
+        "watch_bad": ("Needs attention: {item}", "{codes}"),
+        "watch_soon": ("Coming up: {item}", "{codes}"),
+        "codes": {"backup_late": "no new backup in time", "backup_none": "no backup file found", "backup_empty": "the newest backup is empty", "backup_small": "the newest backup is unusually small", "restore_due": "a restore test is due", "folder_unreachable": "the folder cannot be opened", "share_not_local": "the share is not on the local network and is not opened", "cert_soon": "the certificate runs out soon", "cert_expired": "the certificate has expired", "unreachable": "cannot connect", "port_closed": "the port does not accept connections", "dns_no_answer": "the name does not resolve", "dns_unexpected": "the name points somewhere else", "date_soon": "the date is near", "date_passed": "the date has passed", "no_reply_in_time": "no reply in time"},
         "runbooks": {"win_check_basics": "check the computer", "win_flush_dns": "clear the DNS cache",
                      "win_restart_spooler": "restart the print service", "win_clear_print_queue": "clear the print queue",
                      "win_restart_computer": "restart the computer"},
@@ -64,7 +70,7 @@ def _clean(value: Any, limit: int = 200) -> str:
 def render(kind: str, params: dict, language: str = "th") -> tuple[str, str]:
     """(subject, one line of detail) of a notice."""
     text = _TEXT.get(language, _TEXT["th"])
-    if kind not in text or kind in ("nobody", "steps", "runbooks"):
+    if kind not in text or kind in ("nobody", "steps", "runbooks", "codes"):
         return _clean(kind) or "?", ""
     values = {key: _clean(value) for key, value in params.items()}
     if "ticket" in params:
@@ -73,6 +79,8 @@ def render(kind: str, params: dict, language: str = "th") -> tuple[str, str]:
         values["wo"] = f"WO-{int(params['wo']):04d}"
     if "step" in values:
         values["step"] = text["steps"].get(values["step"], values["step"])
+    if "codes" in values:
+        values["codes"] = ", ".join(text["codes"].get(c, c) for c in values["codes"].split(",") if c)
     if "runbook" in values:
         values["runbook"] = text["runbooks"].get(values["runbook"], values["runbook"])
     if "assignee" in values:

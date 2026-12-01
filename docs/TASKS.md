@@ -639,3 +639,8 @@ S27 (แกน): T-89 → T-90 → T-92 → T-91 (ต่อจาก T-01/T-02/T
 - ทำแล้ว (บางส่วนของ T-89..T-91): floormon/devices/addresses.py, server/address_api.py, viewer/app-addresses.js; จำ MAC, IP ชน, เครื่องเปลี่ยน, ย้าย IP, ยอมรับเครื่องใหม่, แจ้งเตือน (docs/ADDRESSES.md)
 - ต่างจากแผน: เก็บเป็นไฟล์ data/devices/addresses.json แทนตาราง fm_device (ไม่ต้องรอ migration)
 - ยังไม่ทำ: ip_plan.yaml, แนะนำ IP ว่าง, สถานะ lost/relocated, DHCP/ตาราง MAC ของ switch, ตัวหาตำแหน่ง; ยังไม่ได้ลองกับเครือข่ายจริง
+
+## Backup / Cert — T-45 และ T-47 ส่วนแรก (ผู้ใช้สั่ง 2026-12-01 "ต่อเลย"; ยังไม่ audit)
+- ทำแล้ว: floormon/watch/, server/watch_api.py, viewer/app-watch.js (แทนหน้าตัวอย่าง); ไฟล์สำรอง ใบรับรอง พอร์ต DNS วันหมดอายุ การแจ้งเตือน (docs/WATCH.md)
+- ต่างจากแผน: เก็บเป็นไฟล์ data/watch/checks.json ไม่ใช้ตาราง; ดูไฟล์ในโฟลเดอร์แทน heartbeat
+- ยังไม่ทำ: heartbeat, fm_restore_test, ประวัติ; ยังไม่ได้ลองกับ NAS/บริการจริง

@@ -427,6 +427,12 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## Backups and expiry dates (added 2026-12-01; docs/WATCH.md)
+- `GET /api/v1/watch` -> `{items:[{id,kind,name,...settings,result:{state,codes,...},checked_at}], can_edit}`
+- `POST /api/v1/watch {kind: backup|cert|port|dns|date, name, ...}` and `/{id}/remove` (owner/IT admin; 400 `bad_<field>`, 409 `too_many`)
+- `POST /api/v1/watch/check`, `/{id}/restored` (IT; 429 `busy`)
+- The sample routes `/api/v1/backups` and `/certs` are no longer used by the page.
+
 ## Device addresses (added 2026-12-01; docs/ADDRESSES.md)
 - `GET /api/v1/addresses` -> `{devices:[{device_id,name,room,floor,ip,mac,since,accepted_by,state,finding}], checked_at, can_accept}`
 - `POST /api/v1/addresses/check`, `/find` (429 `busy`, 503 `scan_unavailable`) -> the same plus `new`

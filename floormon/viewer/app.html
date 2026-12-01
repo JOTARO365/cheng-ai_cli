@@ -397,22 +397,17 @@
 
       <!-- ── Backup / Cert ──────────────────────────────────────── -->
       <section class="view" id="v-bkp" hidden>
-        <div class="title"><h1 data-i18n="view.bkp_title">Backup / Cert</h1><span class="code">FM-BKP</span></div>
-        <div class="grid2">
-          <div class="card">
-            <div class="h"><span data-i18n="bkp.backup_header">สัญญาณ backup</span> <span class="tag" data-i18n="bkp.last_7">7 วันล่าสุด</span></div>
-            <div class="list" id="bkpBeats"></div>
-          </div>
-          <div class="card">
-            <div class="h" data-i18n="bkp.cert_header">Cert / DNS / พอร์ต</div>
-            <div class="tscroll">
-              <table>
-                <thead><tr><th data-i18n="table.item">รายการ</th><th data-i18n="table.kind">ชนิด</th><th data-i18n="table.date">วันที่</th><th data-i18n="table.status">สถานะ</th></tr></thead>
-                <tbody id="bkpExp"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <div class="title"><h1 data-i18n="view.bkp_title">Backup / Cert</h1><span class="code">FM-BKP</span>
+          <div class="actions"><button class="btn" type="button" id="watchCheck" data-i18n="watch.check">ตรวจตอนนี้</button></div></div>
+        <p class="sub" data-i18n="watch.intro">เฝ้าไฟล์สำรองและของที่มีวันหมดอายุ ตรวจทุก 10 นาที อ่านอย่างเดียว</p>
+        <form class="card wk-form" id="watchForm" hidden>
+          <label><span data-i18n="watch.f_kind">ชนิด</span><select id="watchKind"></select></label>
+          <label><span data-i18n="watch.f_name">ชื่อรายการ</span><input name="name" maxlength="80" required autocomplete="off"></label>
+          <div class="watch-fields wide" id="watchFields"></div>
+          <p class="sub wide" id="watchHint"></p>
+          <div class="mon-actions wide"><button class="btn primary" type="submit" data-i18n="watch.add">เพิ่มรายการ</button></div>
+        </form>
+        <div class="stack" id="watchList"></div>
       </section>
 
       <!-- ── Knowledge Base ─────────────────────────────────────── -->
@@ -821,6 +816,7 @@
 <script src="app-assistant.js"></script>
 <script src="app-jobs.js"></script>
 <script src="app-server.js"></script>
+<script src="app-watch.js"></script>
 <script src="app-printers.js"></script>
 <script src="app-addresses.js"></script>
 <script src="app-triage.js"></script>

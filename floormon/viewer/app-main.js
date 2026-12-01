@@ -317,66 +317,6 @@ async function _loadDevAudit() {
 }
 
 // ---------------------------------------------------------------------------
-// Backup / Cert (loads two endpoints)
-// ---------------------------------------------------------------------------
-
-async function _loadBackups() {
-  const beatsEl = document.getElementById("bkpBeats");
-  const expTbody = document.getElementById("bkpExp");
-
-  if (beatsEl) {
-    _setLoading(beatsEl);
-    try {
-      const { source, data } = await window.apiFetch("/api/v1/backups");
-      _setMockBadge(source === "mock");
-      const backups = data.backups || [];
-      beatsEl.textContent = "";
-      if (backups.length === 0) { _setEmpty(beatsEl); }
-      else {
-        for (const b of backups) {
-          const row = document.createElement("div");
-          row.className = "row";
-          const main = document.createElement("span");
-          main.textContent = (b.id || b.name || "") + "  " + (b.ts || "");
-          const pill = document.createElement("span");
-          pill.className = "pill " + (b.status === "ok" ? "ok" : "warn");
-          pill.textContent = b.status || "";
-          row.appendChild(main);
-          row.appendChild(pill);
-          beatsEl.appendChild(row);
-        }
-      }
-    } catch (err) {
-      _setError(beatsEl, err.message);
-    }
-  }
-
-  if (expTbody) {
-    _setLoading(expTbody);
-    try {
-      const { source, data } = await window.apiFetch("/api/v1/certs");
-      _setMockBadge(source === "mock");
-      const certs = data.certs || [];
-      expTbody.textContent = "";
-      if (certs.length === 0) { _setEmpty(expTbody); }
-      else {
-        for (const c of certs) {
-          const tr = document.createElement("tr");
-          [c.name || c.host || "", c.type || "", c.expires || c.date || "", c.status || ""].forEach(function (text) {
-            const td = document.createElement("td");
-            td.textContent = text;
-            tr.appendChild(td);
-          });
-          expTbody.appendChild(tr);
-        }
-      }
-    } catch (err) {
-      _setError(expTbody, err.message);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Knowledge Base
 // ---------------------------------------------------------------------------
 
@@ -467,7 +407,7 @@ const _VIEW_LOADERS = {
   "v-pc":   function () { if (window.jobViews) window.jobViews.computers(); },
   "v-fdr":  _loadFiledoctor,
   "v-aud":  _loadDevAudit,
-  "v-bkp":  _loadBackups,
+  "v-bkp":  function () { if (window.watchViews) window.watchViews.show(); },
   "v-kb":   function () { _loadKb(""); },
   // Settings sidebar views
   "v-users":  function () {

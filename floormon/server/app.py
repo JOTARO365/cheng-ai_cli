@@ -146,6 +146,7 @@ def create_app(
     google: Any = None,
     lan_url: "str | Callable[[], str]" = "",
     address_book: "str | os.PathLike | None" = None,
+    watch_file: "str | os.PathLike | None" = None,
 ) -> FastAPI:
     """Create and configure the FastAPI app.
 
@@ -597,6 +598,11 @@ def create_app(
             lambda: _device_rows(_floor, user_floors, store))
         app.include_router(_create_address_router(
             book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.server.watch_api import create_router as _create_watch_router
+        from floormon.watch.book import WatchBook as _WatchBook
+        app.state.watch = _WatchBook(Path(watch_file) if watch_file else None)
+        app.include_router(_create_watch_router(
+            book=app.state.watch, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.assistant_api import create_router as _create_assistant_router
         app.include_router(_create_assistant_router(
             store=store, floor_data=_floor, user_floors=user_floors,

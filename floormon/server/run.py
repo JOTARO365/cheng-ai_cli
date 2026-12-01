@@ -499,6 +499,7 @@ def main() -> None:
         accounts=accounts,
         lan_url=lambda: door["lan"].url if "lan" in door else "",
         address_book=here.parent / "data" / "devices" / "addresses.json",
+        watch_file=here.parent / "data" / "watch" / "checks.json",
     )
 
     # Wire startup: start collector runtime and IRC bot inside uvicorn's event loop.
@@ -530,6 +531,14 @@ def main() -> None:
             irc_tasks.append(asyncio.create_task(watch_addresses(
                 book, lambda kind, params: send_notice(app.state, kind, params)),
                 name="address-watch"))
+        # Backups and expiry dates, told the same way.
+        watched = getattr(getattr(app, "state", None), "watch", None)
+        if watched is not None:
+            from floormon.watch.book import watch as watch_checks
+            from floormon.work.notices import send as send_check_notice
+            irc_tasks.append(asyncio.create_task(watch_checks(
+                watched, lambda kind, params: send_check_notice(app.state, kind, params)),
+                name="backup-expiry-watch"))
         if accounts is not None and work is not None:
             from floormon.lan.app import create_lan_app
             from floormon.lan.control import Controller

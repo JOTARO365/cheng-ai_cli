@@ -861,3 +861,10 @@ button.fe-found.used { cursor: default; opacity: .55; }
 
 /* ── Device addresses (app-addresses.js) ────────────────────────────────── */
 #devAddresses, #mapAddresses .card { margin-top: 12px; }
+
+/* ── Backups and expiry dates (app-watch.js) ────────────────────────────── */
+.watch-fields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
+.watch-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.watch-fields label.wide { grid-column: 1 / -1; }
+.watch-fields input { font: inherit; min-width: 0; }
+.watch-where { font-size: 12px; overflow-wrap: anywhere; }
