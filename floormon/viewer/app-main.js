@@ -359,7 +359,10 @@ const _VIEW_LOADERS = {
   "v-con":    _loadConnectors,
   "v-audlog": function () { if (window.monitorViews) window.monitorViews.auditlog(); },
   "v-chat": function () { if (window.assistantView) window.assistantView.show(); },
-  "v-server": function () { if (window.serverView) window.serverView.show(); },
+  "v-server": function () {
+    if (window.serverView) window.serverView.show();
+    if (window.boardViews) window.boardViews.show();
+  },
   "v-flr":    function () { if (window.floorEditor) window.floorEditor.show(); },
   "v-wiz":    function () { if (window.setupViews) window.setupViews.show(); },
 };

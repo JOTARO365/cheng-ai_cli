@@ -907,3 +907,9 @@ button.fe-found.used { cursor: default; opacity: .55; }
 
 /* ── Setup (app-setup.js) ───────────────────────────────────────────────── */
 #setupCards { display: flex; flex-direction: column; gap: 10px; }
+
+/* ── Announcements (app-board.js) ───────────────────────────────────────── */
+#boardBox { margin-bottom: 14px; }
+.board-card textarea { font: inherit; width: 100%; resize: vertical; }
+.board-card select { max-width: 100%; }
+.board-row { border-top: 1px dashed currentColor; padding-top: 8px; }

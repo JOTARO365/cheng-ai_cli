@@ -12,7 +12,7 @@
   const doc = global.document;
   const $ = (id) => doc.getElementById(id);
   const t = (key) => (typeof global.t === "function" ? global.t(key) : key);
-  const PARTS = ["report", "mine", "answers"];
+  const PARTS = ["report", "mine", "answers", "news", "guides"];
 
   let state = null;
   let typed = null;            // what is in the form: {address, port, parts}

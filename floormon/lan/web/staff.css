@@ -35,4 +35,13 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--sof
 .pill.done { border-color: var(--ok); color: var(--ok); }
 .row div { min-width: 0; overflow-wrap: anywhere; }
 .reply { margin-top: 6px; border-left: 3px solid var(--ink); padding-left: 8px; white-space: pre-wrap; }
+.notices { display: flex; flex-direction: column; gap: 8px; }
+.notice { background: var(--card); border: 1px solid var(--faint); border-left: 4px solid var(--ink); border-radius: 8px; padding: 10px 14px; }
+.notice.fault { border-left-color: var(--down); }
+.notice.fault b { color: var(--down); }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.guides { display: block; margin: 14px 0; }
+.guides summary { cursor: pointer; color: var(--ink); }
+.guides details { border-top: 1px dashed var(--faint); padding: 8px 0 0; margin-top: 8px; }
+.guides details .said { margin-top: 6px; }
 [hidden] { display: none !important; }

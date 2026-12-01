@@ -1,4 +1,5 @@
-"""The only thing the local network can reach: staff sign-in and their own tickets.
+"""The only thing the local network can reach: staff sign-in, their own tickets, and
+what IT chose to tell them.
 
     GET  /  /join                    the page (an invitation token is in the #fragment)
     POST /api/invite/check           {token}
@@ -6,6 +7,8 @@
     POST /api/login  /api/logout     {username, password}
     GET  /api/me                     POST /api/password {current, new}
     GET  /api/tickets                POST /api/tickets {title, place?, detail?, urgent?}
+    GET  /api/news                   what IT announces now
+    GET  /api/guides                 the advice of guides IT reviewed
 
 Department members only: to this application the owner and IT accounts do not
 exist.  Everything else is 404.  Its sign-in attempts are counted apart from the
@@ -28,6 +31,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from floormon.accounts.service import AccountError, AccountService
 from floormon.lan import agent_api
 from floormon.lan.net import is_lan_or_local
+from floormon.lan.parts import PARTS, chosen
 from floormon.server.api_v1 import _err, _ok
 from floormon.work import notices
 from floormon.work.rules import WorkError
@@ -189,17 +193,18 @@ def create_lan_app(
     state: Any = None,
     remote: Any = None,
     parts: Callable[[], dict] | None = None,
+    board: Any = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> FastAPI:
     """*repo* is the account storage, *work* the WorkService, *state* has the notice channels,
     *remote* the RemoteService the agents on staff computers talk to, *parts* says which
-    parts IT lets staff use now (all of them when left out)."""
+    parts IT lets staff use now (all of them when left out), *board* holds IT's
+    announcements."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     accounts = AccountService(MemberOnly(repo))
 
     def shown_parts() -> dict:
-        chosen = parts() if parts is not None else {}
-        return {name: chosen.get(name) is not False for name in ("report", "mine", "answers")}
+        return chosen(parts()) if parts is not None else {name: True for name in PARTS}
 
     def part_off() -> JSONResponse:
         return _err("part_off", "IT has switched this part off", 403)
@@ -319,13 +324,13 @@ def create_lan_app(
         who, refused = await member(request)
         if refused:
             return refused
-        chosen = shown_parts()
-        if not chosen["mine"]:
+        allowed = shown_parts()
+        if not allowed["mine"]:
             return part_off()
         found, bad = await do(work.my_tickets, who["username"])
         if bad is not None:
             return bad
-        if not chosen["answers"]:
+        if not allowed["answers"]:
             found = [{**t, "reply": "", "replied_at": None} for t in found]
         return _ok({"tickets": [{**t, "created_at": t["created_at"].isoformat(),
                                  "closed_at": t["closed_at"].isoformat() if t["closed_at"] else "",
@@ -350,6 +355,24 @@ def create_lan_app(
                 "ticket": ticket["ticket_id"], "title": ticket["title"],
                 "priority": ticket["priority"], "by": who["username"]})
         return _ok({"ticket_id": ticket["ticket_id"]}, status=201)
+
+    async def told(request: Request, part: str, read_them: Callable[[], list]) -> JSONResponse:
+        _, refused = await member(request)
+        if refused:
+            return refused
+        if not shown_parts()[part]:
+            return part_off()
+        found, bad = await do(read_them)
+        return bad if bad is not None else _ok({part: found})
+
+    @app.get("/api/news")
+    async def news(request: Request) -> JSONResponse:
+        return await told(request, "news", lambda: board.current() if board is not None else [])
+
+    @app.get("/api/guides")
+    async def guides(request: Request) -> JSONResponse:
+        known = work.knowledge
+        return await told(request, "guides", lambda: known.for_staff() if known is not None else [])
 
     if remote is not None:
         agent_api.add_routes(app, remote=remote, read=read, ok=_ok, error=_err, record=record,

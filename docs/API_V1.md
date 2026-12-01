@@ -427,6 +427,10 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## Announcements to staff (added 2026-12-01; docs/LAN.md)
+- `GET /api/v1/board`; `POST /api/v1/board {text, level: problem|info, hours: 1..168}`; `POST /api/v1/board/{id}/end`
+- Staff page: `GET /api/news`, `GET /api/guides` (members; 403 `part_off`); server parts now `report, mine, answers, news, guides` (`guides` off until chosen)
+
 ## Assets, address ranges and setup (added 2026-12-01; docs/ASSETS.md)
 - `GET /api/v1/assets`; `POST /api/v1/assets {key, fields}`; `/remove {key}`, `/import {csv, apply}`, `GET /export.csv` (the last three owner/IT admin)
 - `POST /api/v1/assets/ranges {name, addresses, dept, kinds, reserved}`, `/ranges/{id}/remove`, `/ranges/{id}/suggest`

@@ -505,6 +505,7 @@ def main() -> None:
         auto_file=here.parent / "data" / "auto" / "policy.json",
         insight_file=here.parent / "data" / "insight" / "settings.json",
         assets_file=here.parent / "data" / "assets" / "register.json",
+        board_file=here.parent / "data" / "staff" / "board.json",
     )
 
     # Wire startup: start collector runtime and IRC bot inside uvicorn's event loop.
@@ -566,7 +567,7 @@ def main() -> None:
                 return create_lan_app(
                     repo=accounts.repo, work=work, remote=getattr(app.state, "remote", None),
                     base_url=url, parts=parts, audit=getattr(app.state, "audit", None),
-                    state=app.state)
+                    state=app.state, board=getattr(app.state, "board", None))
 
             made = here.parent / "data" / "lan"
             controller = Controller(

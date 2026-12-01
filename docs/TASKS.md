@@ -666,3 +666,7 @@ S27 (แกน): T-89 → T-90 → T-92 → T-91 (ต่อจาก T-01/T-02/T
 - ทำแล้ว: floormon/assets/, server/asset_api.py, viewer/app-assets.js (แทนหน้าตัวอย่าง Device Audit) (docs/ASSETS.md); server/setup_api.py, viewer/app-setup.js
 - ต่างจากแผน: เก็บเป็นไฟล์ data/assets/register.json แทน fm_device/fm_asset และ ip_plan.yaml
 - ยังไม่ทำ: ประวัติการย้าย, location_map, นำเข้าจากการค้นพบ, osquery, T-90..T-93
+
+## ประกาศและคู่มือบนหน้าพนักงาน (ผู้ใช้เลือก 2026-12-01; ยังไม่ audit)
+- ทำแล้ว: floormon/lan/board.py, lan/parts.py, server/board_api.py, viewer/app-board.js, หน้า staff (docs/LAN.md)
+- ยังไม่ทำ: แยกประกาศตามแผนก, พนักงานตอบกลับ IT, แนบรูป, แชต AI สำหรับพนักงาน (T-15)

@@ -17,11 +17,11 @@ from typing import Any, Callable
 
 from floormon.lan import certs, net
 from floormon.lan import server as lan_server
+from floormon.lan.parts import PARTS, chosen
 from floormon.remote import catalogue
 
 log = logging.getLogger(__name__)
 
-PARTS = ("report", "mine", "answers")      # report a problem, see own reports, see IT's answer
 DEFAULT_PORT = 8443
 PORT_MIN, PORT_MAX = 1024, 65535
 START_WAIT_SEC = 5.0
@@ -54,7 +54,7 @@ def local_addresses() -> list[str]:
 
 def _default() -> dict:
     return {"enabled": False, "address": "", "port": DEFAULT_PORT,
-            "parts": {name: True for name in PARTS}}
+            "parts": chosen({})}
 
 
 class Controller:
@@ -94,7 +94,7 @@ class Controller:
             settings["port"] = kept["port"]
         parts = kept.get("parts")
         if isinstance(parts, dict):
-            settings["parts"] = {name: parts.get(name) is not False for name in PARTS}
+            settings["parts"] = chosen(parts)
         return settings
 
     def _save(self) -> None:

@@ -26,6 +26,8 @@
       e_title_required: "ต้องบอกว่าเกิดอะไรขึ้น", e_too_long: "ข้อความยาวเกินไป",
       e_unauthorized: "หมดเวลา เข้าสู่ระบบอีกครั้ง", e_db_update_needed: "ระบบยังตั้งค่าไม่ครบ ติดต่อฝ่าย IT",
       e_network: "เชื่อมต่อไม่ได้ ตรวจ Wi-Fi หรือแจ้งฝ่าย IT", e_generic: "ทำรายการไม่สำเร็จ",
+      news: "ประกาศจากฝ่าย IT", level_problem: "เหตุขัดข้อง", level_info: "แจ้งให้ทราบ", until: "ถึง",
+      guides: "วิธีแก้เบื้องต้น ลองก่อนแจ้ง",
       e_part_off: "ฝ่าย IT ปิดส่วนนี้ไว้", nothing: "ตอนนี้ฝ่าย IT ปิดการแจ้งปัญหาผ่านหน้านี้ ติดต่อฝ่าย IT โดยตรง",
     },
     en: {
@@ -47,6 +49,8 @@
       e_title_required: "Say what happened", e_too_long: "The text is too long",
       e_unauthorized: "Timed out. Sign in again.", e_db_update_needed: "The system is not fully set up. Ask IT.",
       e_network: "Cannot connect. Check Wi-Fi or tell IT.", e_generic: "That did not work",
+      news: "From IT", level_problem: "Fault", level_info: "Notice", until: "until",
+      guides: "Things to try before reporting",
       e_part_off: "IT has switched this part off", nothing: "IT has switched this page off for now. Contact IT directly.",
     },
   };
@@ -57,8 +61,10 @@
   try { lang = localStorage.getItem("vissanic-lang") === "en" ? "en" : "th"; } catch (e) { /* blocked */ }
   let note = null;                 // {key, extra, bad}: redrawn when the language changes
   let reports = [];
+  let news = [];
+  let guides = [];
   let myName = "";
-  let parts = { report: true, mine: true, answers: true };     // what IT lets staff use
+  let parts = { report: true, mine: true, answers: true, news: true, guides: false };  // what IT lets staff use
   // The token is taken out of the address bar at once, so it is not left in history.
   let token = location.pathname === "/join" ? location.hash.slice(1) : "";
   if (token) history.replaceState(null, "", "/join");
@@ -137,6 +143,46 @@
     }));
   }
 
+  const shortTime = (iso) => new Date(iso).toLocaleString(lang === "en" ? "en-GB" : "th-TH",
+    { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+  function textNode(tag, text, className) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function drawExtras() {
+    $("newsBox").hidden = !(parts.news && news.length);
+    $("news").replaceChildren(...news.map((row) => {
+      const box = textNode("div", "", "notice" + (row.level === "problem" ? " fault" : ""));
+      box.append(textNode("b", word("level_" + row.level)), textNode("div", row.text, "said"),
+        textNode("p", shortTime(row.at) + " · " + word("until") + " " + shortTime(row.until), "sub"));
+      return box;
+    }));
+    $("guidesBox").hidden = !(parts.guides && guides.length);
+    // A guide the person opened stays open when the page is redrawn.
+    const open = new Set([...$("guides").querySelectorAll("details[open]")].map((d) => d.dataset.id));
+    $("guides").replaceChildren(...guides.map((row) => {
+      const box = document.createElement("details");
+      box.dataset.id = String(row.id);
+      box.open = open.has(box.dataset.id);
+      box.append(textNode("summary", row.title), textNode("div", row.advice, "said"));
+      return box;
+    }));
+  }
+
+  /** Announcements and advice.  Trouble here never hides the rest of the page. */
+  async function loadExtras() {
+    const fetched = async (part) => {
+      if (!parts[part]) return [];
+      try { return (await call("/api/" + part))[part]; } catch (error) { return []; }
+    };
+    [news, guides] = await Promise.all([fetched("news"), fetched("guides")]);
+    drawExtras();
+  }
+
   async function loadReports() {
     try {
       reports = (await call("/api/tickets")).tickets;
@@ -155,6 +201,7 @@
     $("reportForm").hidden = !parts.report;
     $("mineHead").hidden = $("list").hidden = !parts.mine;
     $("nothing").hidden = parts.report || parts.mine;
+    drawExtras();
   }
 
   async function enter(person) {
@@ -163,13 +210,23 @@
     if (person.must_change) { show("changeBox"); return; }
     show("reportBox");
     $("who").textContent = myName;
+    await loadExtras();
     if (parts.mine) await loadReports();
   }
 
   /** IT changed the parts while this page was open. */
   async function partsChanged() {
-    try { await enter(await call("/api/me")); } catch (error) { problem(error); }
+    try { await enter(await call("/api/me")); } catch (error) {
+      if (error.message === "unauthorized") show("loginBox");
+      problem(error);
+    }
   }
+
+  // Coming back to the page shows what is new.  No timer: an unattended page
+  // must still be signed out when it has been idle.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && !$("reportBox").hidden) partsChanged();
+  });
 
   /** One form submit at a time; the button waits with it. */
   function onSubmit(id, work) {
@@ -223,6 +280,9 @@
   $("logout").addEventListener("click", async () => {
     try { await call("/api/logout", {}); } catch (error) { problem(error); return; }
     reports = [];
+    news = [];
+    guides = [];
+    drawExtras();
     myName = "";
     $("list").replaceChildren();
     $("who").textContent = "";
@@ -236,7 +296,7 @@
     document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = word(el.dataset.t); });
     document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
     drawNote();
-    if (!$("reportBox").hidden) drawReports();
+    if (!$("reportBox").hidden) { drawExtras(); drawReports(); }
     const invited = $("inviteWho").dataset.name;
     if (invited) $("inviteWho").textContent = word("hello") + " " + invited;
   }

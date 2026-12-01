@@ -250,6 +250,14 @@ class KnowledgeBook:
             self._save()
             return found["title"]
 
+    def for_staff(self) -> list[dict]:
+        """What staff may read: the title and advice of reviewed guides that have advice."""
+        with self._lock:
+            rows = [{"id": g["id"], "title": g["title"], "advice": g["staff_message"]}
+                    for g in self._book()["guides"]
+                    if g["status"] == "reviewed" and g["staff_message"].strip()]
+        return sorted(rows, key=lambda g: g["title"])
+
     def noted_tickets(self) -> set[int]:
         with self._lock:
             return {c["ticket_id"] for c in self._book()["cases"]}

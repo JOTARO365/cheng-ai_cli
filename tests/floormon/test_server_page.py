@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ORIGIN = "http://127.0.0.1:8765"
 URL = "https://192.168.1.10:8443"
 OWNER_PW, STAFF_PW = "owner-test-pass-71", "staff-test-pass-54"
-ALL = {"report": True, "mine": True, "answers": True}
+ALL = {"report": True, "mine": True, "answers": True, "news": True, "guides": False}
 
 
 @pytest.fixture(autouse=True)
@@ -358,7 +358,7 @@ def test_hidden_answers_and_lists():
     assert hidden.json()["data"]["tickets"][0]["reply"] == "" and "คำตอบลับ" not in hidden.text
     parts["mine"] = False
     assert client.get("/api/tickets").json()["error"]["code"] == "part_off"
-    assert client.get("/api/me").json()["data"]["parts"] == {"report": True, "mine": False, "answers": False}
+    assert client.get("/api/me").json()["data"]["parts"] == {**ALL, "mine": False, "answers": False}
     assert client.post("/api/tickets", json={"title": "still"}).status_code == 201
     assert client.post("/api/password", json={"current": STAFF_PW, "new": "fresh-words-here-12"}).status_code == 200
 
@@ -436,7 +436,7 @@ def test_looking_and_changing(tmp_path):
     assert site.stand.applied == [(True, "192.168.1.10", 8443, ALL)]
     assert site.signed("ada").get(PATH).json()["data"]["can_change"] is True
     row = [r for r in site.store.list_audit(20) if r.action == "lan_settings"][0]
-    assert row.actor == "boss" and row.detail["port"] == 8443 and row.detail["parts"] == "answers,mine,report"
+    assert row.actor == "boss" and row.detail["port"] == 8443 and row.detail["parts"] == "answers,mine,news,report"
 
 
 def test_invitations_follow_the_switch(tmp_path):

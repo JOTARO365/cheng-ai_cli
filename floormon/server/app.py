@@ -152,6 +152,7 @@ def create_app(
     auto_file: "str | os.PathLike | None" = None,
     insight_file: "str | os.PathLike | None" = None,
     assets_file: "str | os.PathLike | None" = None,
+    board_file: "str | os.PathLike | None" = None,
 ) -> FastAPI:
     """Create and configure the FastAPI app.
 
@@ -699,6 +700,11 @@ def create_app(
             app.include_router(_create_setup_router(
                 accounts=accounts, store=store, floor_data=_floor, user_floors=user_floors,
                 verifier=_verifier))
+        from floormon.lan.board import Board as _Board
+        from floormon.server.board_api import create_router as _create_board_router
+        app.state.board = _Board(Path(board_file) if board_file else None)
+        app.include_router(_create_board_router(
+            board=app.state.board, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.triage_api import create_router as _create_triage_router
         app.include_router(_create_triage_router(
             service=app.state.work, store=store, floor_data=_floor, user_floors=user_floors,
