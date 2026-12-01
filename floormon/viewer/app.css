@@ -913,3 +913,16 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .board-card textarea { font: inherit; width: 100%; resize: vertical; }
 .board-card select { max-width: 100%; }
 .board-row { border-top: 1px dashed currentColor; padding-top: 8px; }
+
+/* ── Announced moves (app-moves.js) ─────────────────────────────────────── */
+#moveBox { margin-bottom: 14px; }
+.move-card select, .move-card input { max-width: 100%; }
+.move-form > * { margin-bottom: 8px; }
+
+/* ── QR codes (app-qr.js) and File Doctor (app-doctor.js) ───────────────── */
+.qr-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.qr-img { width: 220px; max-width: 100%; height: auto; background: #fff; }
+.qr-address { overflow-wrap: anywhere; }
+#fdCards { display: flex; flex-direction: column; gap: 10px; }
+#fdFile { max-width: 100%; }
+.fd-report { overflow-wrap: anywhere; }

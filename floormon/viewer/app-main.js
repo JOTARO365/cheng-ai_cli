@@ -259,35 +259,6 @@ async function _loadDept() {
   }
 }
 // ---------------------------------------------------------------------------
-// File Doctor
-// ---------------------------------------------------------------------------
-
-async function _loadFiledoctor() {
-  const tbody = document.getElementById("fdrRows");
-  if (!tbody) return;
-  _setLoading(tbody);
-  try {
-    const { source, data } = await window.apiFetch("/api/v1/filedoctor/reports");
-    _setMockBadge(source === "mock");
-    const reports = data.reports || [];
-    tbody.textContent = "";
-    if (reports.length === 0) { _setEmpty(tbody); return; }
-    for (const r of reports) {
-      const tr = document.createElement("tr");
-      const _tFdr = (typeof window.t === "function") ? window.t : function (k) { return k; };
-      [r.path || r.file || "", r.status || "", r.recoverable ? _tFdr("status.yes") : _tFdr("status.no")].forEach(function (text) {
-        const td = document.createElement("td");
-        td.textContent = text;
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    }
-  } catch (err) {
-    _setError(tbody, err.message);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Connectors
 // ---------------------------------------------------------------------------
 
@@ -334,8 +305,11 @@ const _VIEW_LOADERS = {
   "v-wo":   function () { if (window.workViews) window.workViews.orders(); },
   "v-tkt":  function () { if (window.workViews) window.workViews.tickets(); },
   "v-pc":   function () { if (window.jobViews) window.jobViews.computers(); },
-  "v-fdr":  _loadFiledoctor,
-  "v-aud":  function () { if (window.assetViews) window.assetViews.show(); },
+  "v-fdr":  function () { if (window.doctorViews) window.doctorViews.show(); },
+  "v-aud":  function () {
+    if (window.assetViews) window.assetViews.show();
+    if (window.moveViews) window.moveViews.show();
+  },
   "v-bkp":  function () { if (window.watchViews) window.watchViews.show(); },
   "v-kb":   function () { if (window.kbViews) window.kbViews.show(); },
   "v-files": function () { if (window.fileViews) window.fileViews.show(); },

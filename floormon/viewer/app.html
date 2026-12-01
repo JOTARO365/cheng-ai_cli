@@ -381,19 +381,13 @@
       <!-- ── File Doctor ────────────────────────────────────────── -->
       <section class="view" id="v-fdr" hidden>
         <div class="title"><h1 data-i18n="view.fdr_title">File Doctor</h1><span class="code">FM-FDR</span></div>
-        <div class="card">
-          <div class="tscroll">
-            <table>
-              <thead><tr><th data-i18n="table.file">ไฟล์</th><th data-i18n="table.status">สถานะ</th><th data-i18n="table.recoverable">กู้ได้</th></tr></thead>
-              <tbody id="fdrRows"></tbody>
-            </table>
-          </div>
-        </div>
+        <div class="list" id="fdCards"></div>
       </section>
 
       <!-- ── Asset register ───────────────────────────────────────── -->
       <section class="view" id="v-aud" hidden>
         <div class="title"><h1 data-i18n="view.aud_title">ทะเบียนอุปกรณ์และช่วง IP</h1><span class="code">FM-AST</span></div>
+        <div class="stack" id="moveBox"></div>
         <div class="list" id="assetCards"></div>
       </section>
 
@@ -836,6 +830,9 @@
 <script src="app-assets.js"></script>
 <script src="app-setup.js"></script>
 <script src="app-board.js"></script>
+<script src="app-moves.js"></script>
+<script src="app-qr.js"></script>
+<script src="app-doctor.js"></script>
 <script src="app-watch.js"></script>
 <script src="app-printers.js"></script>
 <script src="app-addresses.js"></script>

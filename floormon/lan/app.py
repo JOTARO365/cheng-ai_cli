@@ -8,10 +8,12 @@ what IT chose to tell them.
     GET  /api/me                     POST /api/password {current, new}
     GET  /api/tickets                POST /api/tickets {title, place?, detail?, urgent?}
     GET  /api/news                   what IT announces now
+    POST /api/ask {text}             before reporting: is it known, urgent, or covered by a guide
     GET  /api/guides                 the advice of guides IT reviewed
 
-Department members only: to this application the owner and IT accounts do not
-exist.  Everything else is 404.  Its sign-in attempts are counted apart from the
+Department members only: to the staff routes the owner and IT accounts do not
+exist.  IT staff have their own field page when IT turns it on (floormon.lan.tech).
+Everything else is 404.  Its sign-in attempts are counted apart from the
 main server's, so guessing here cannot lock anyone out there.
 """
 from __future__ import annotations
@@ -29,7 +31,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
 from floormon.accounts.service import AccountError, AccountService
+from floormon.chat import router as chat_router
 from floormon.lan import agent_api
+from floormon.lan import tech as tech_api
 from floormon.lan.net import is_lan_or_local
 from floormon.lan.parts import PARTS, chosen
 from floormon.server.api_v1 import _err, _ok
@@ -44,7 +48,8 @@ BODY_MAX = 16 * 1024
 RESULT_MAX = 64 * 1024              # an agent's report: 8,000 characters, escaped
 BODY_SEC = 15.0                     # to send a whole request body
 WEB = Path(__file__).parent / "web"
-PAGES = {"/": "staff.html", "/join": "staff.html", "/staff.js": "staff.js", "/staff.css": "staff.css"}
+PAGES = {"/": "staff.html", "/join": "staff.html", "/staff.js": "staff.js", "/staff.css": "staff.css",
+         "/tech": "tech.html", "/tech.js": "tech.js"}
 _TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8"}
 _FORWARDED = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip", "cf-ray",
@@ -55,7 +60,7 @@ PER_ADDRESS = 20
 ALL_ADDRESSES = 200
 ADDRESSES_MAX = 1000
 GUARDED = ("/api/login", "/api/invite/check", "/api/invite/accept", "/api/password",
-           "/agent/enroll")
+           "/agent/enroll", "/api/tech/login")
 
 SECURITY_HEADERS = (
     (b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
@@ -365,6 +370,27 @@ def create_lan_app(
         found, bad = await do(read_them)
         return bad if bad is not None else _ok({part: found})
 
+    @app.post("/api/ask")
+    async def ask(request: Request) -> JSONResponse:
+        _, refused = await member(request)
+        if refused:
+            return refused
+        allowed = shown_parts()
+        if not allowed["report"]:
+            return part_off()
+        body = await read(request)
+
+        def look() -> dict:
+            # Only what this person could read on the page anyway.
+            known = work.knowledge
+            guides = known.for_staff() if known is not None and allowed["guides"] else []
+            words = known.staff_keywords() if guides else {}
+            news = board.current() if board is not None and allowed["news"] else []
+            return chat_router.sort(body.get("text"), news, guides, words)
+
+        found, bad = await do(look)             # the words are looked at, not kept
+        return bad if bad is not None else _ok(found)
+
     @app.get("/api/news")
     async def news(request: Request) -> JSONResponse:
         return await told(request, "news", lambda: board.current() if board is not None else [])
@@ -373,6 +399,9 @@ def create_lan_app(
     async def guides(request: Request) -> JSONResponse:
         known = work.knowledge
         return await told(request, "guides", lambda: known.for_staff() if known is not None else [])
+
+    tech_api.add_routes(app, repo=repo, work=work, shown_parts=shown_parts, read=read, do=do, ok=_ok,
+                        error=_err, record=record, state=state)
 
     if remote is not None:
         agent_api.add_routes(app, remote=remote, read=read, ok=_ok, error=_err, record=record,

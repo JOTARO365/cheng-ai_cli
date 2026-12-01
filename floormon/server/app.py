@@ -153,6 +153,7 @@ def create_app(
     insight_file: "str | os.PathLike | None" = None,
     assets_file: "str | os.PathLike | None" = None,
     board_file: "str | os.PathLike | None" = None,
+    moves_file: "str | os.PathLike | None" = None,
 ) -> FastAPI:
     """Create and configure the FastAPI app.
 
@@ -612,6 +613,15 @@ def create_app(
         app.include_router(_create_asset_router(
             book=app.state.assets, ask=app.state.addresses.answers_at, verifier=_verifier,
             allowed_origins=_allowed_origins))
+        from floormon.devices.moves import MoveBook as _MoveBook
+        from floormon.server.move_api import create_router as _create_move_router
+        app.state.moves = _MoveBook(
+            Path(moves_file) if moves_file else None,
+            lambda: _device_rows(_floor, user_floors, store),
+            found_at=app.state.addresses.moved_to,
+            ranges=lambda: app.state.assets.view()["plan"]["ranges"])
+        app.include_router(_create_move_router(
+            book=app.state.moves, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.watch_api import create_router as _create_watch_router
         from floormon.watch.book import WatchBook as _WatchBook
         app.state.watch = _WatchBook(Path(watch_file) if watch_file else None)
@@ -705,6 +715,10 @@ def create_app(
         app.state.board = _Board(Path(board_file) if board_file else None)
         app.include_router(_create_board_router(
             board=app.state.board, verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.server.filedoctor_api import create_router as _create_doctor_router
+        from floormon.server.qr_api import create_router as _create_qr_router
+        app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))
+        app.include_router(_create_qr_router(work=app.state.work, verifier=_verifier))
         from floormon.server.triage_api import create_router as _create_triage_router
         app.include_router(_create_triage_router(
             service=app.state.work, store=store, floor_data=_floor, user_floors=user_floors,

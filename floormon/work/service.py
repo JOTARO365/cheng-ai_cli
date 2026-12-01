@@ -56,6 +56,10 @@ class WorkService:
     def _device(self, device_id: str) -> dict | None:
         return next((d for d in self._devices() if d["id"] == device_id), None)
 
+    def device(self, device_id: str) -> dict | None:
+        """The monitored device with this id, as the monitor sees it now."""
+        return self._device(device_id)
+
     def device_choices(self) -> list[dict]:
         return [{"id": d["id"], "name": d["name"], "room": d["room"], "source": d["source"]}
                 for d in self._devices()]

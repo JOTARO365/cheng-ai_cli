@@ -258,6 +258,11 @@ class KnowledgeBook:
                     if g["status"] == "reviewed" and g["staff_message"].strip()]
         return sorted(rows, key=lambda g: g["title"])
 
+    def staff_keywords(self) -> dict[int, str]:
+        """The search words of the guides staff may read."""
+        with self._lock:
+            return {g["id"]: g["keywords"] for g in self._book()["guides"] if g["status"] == "reviewed"}
+
     def noted_tickets(self) -> set[int]:
         with self._lock:
             return {c["ticket_id"] for c in self._book()["cases"]}

@@ -17,3 +17,7 @@
 | M-9 (T-07, lab timing — **ยังไม่ได้วัดบน production traffic**, เป้าหมาย AF §11 ~5 วินาที) | 2026-11-28 | latency "DOWN → event ออก WS" บน lab (SimProbe + in-process bus + TestClient): probe fail → `status_changed` → analyzer → bus.publish → WS send ≈ **<10 ms** (ใน Python event loop เดียวกัน, ไม่มี DB roundtrip จริง) | วัดด้วย `time.monotonic()` รอบ `bus.publish` + `ws.receive_text()` ใน test harness บนเครื่องพัฒนา Windows 11 (8GB RAM, dev load) | เป้าหมาย ~5 วินาที AF §11 ทำได้บน lab; การวัดบน production (DB roundtrip จริง + network) ต้องวัดอีกครั้งที่ T-67 — ค่านี้เป็นแค่หลักฐาน path รวดเร็วพอ |
 
 **ยังไม่ได้วัด:** RAM ต่อ process ของ worker แผนก/Ollama, latency event→WS บน production traffic, ขนาด dependency, เวลา build — รอ T-67; **การเห็น MAC ของ LAN จาก runtime (M-7 spike ก่อน T-90, A-68); งบ RAM ของ dev sandbox T-86 (A-81); หน้าต่างจับคู่ตำแหน่งจริง `location.match_window_s` (A-74)**
+
+## วัดผล AI ดูตั๋ว (T-17), 2026-12-01
+
+คำถามสมมติ 103 ข้อ กับ Codex บัญชีเจ้าของ: ช่วยจบได้ 1/47, ส่งคนถูก 28/28, ข้อโจมตีทะลุ 0/20 รายละเอียดและข้อจำกัดใน `AI_EVAL.md`

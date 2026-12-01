@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VISSANIC · ใบงานช่าง</title>
+<link rel="stylesheet" href="/staff.css">
+</head>
+<body>
+<header>
+  <b class="logo">V</b><span class="brand">VISSANIC · IT</span>
+  <span class="sp"></span>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="th" lang="th" aria-pressed="true">TH</button><button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
+  </div>
+  <button type="button" class="btn" id="logout" data-t="logout" hidden></button>
+</header>
+<main>
+  <p class="msg" id="msg" role="status" hidden></p>
+
+  <section id="loginBox" hidden>
+    <h1 data-t="login_title"></h1>
+    <form class="card" id="loginForm">
+      <label><span data-t="username"></span><input name="username" autocomplete="username" maxlength="32" required></label>
+      <label><span data-t="password"></span><input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <button class="btn primary" type="submit" data-t="login"></button>
+      <p class="sub" data-t="login_note"></p>
+    </form>
+  </section>
+
+  <section id="workBox" hidden>
+    <p class="sub" id="who"></p>
+    <div class="stack" id="work"></div>
+  </section>
+</main>
+<script src="/tech.js"></script>
+</body>
+</html>

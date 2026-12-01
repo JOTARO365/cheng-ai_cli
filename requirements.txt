@@ -39,3 +39,6 @@ PyJWT[crypto]>=2.8
 
 # Floor monitor (T-07/T-08)
 websockets>=12
+
+# Floor monitor QR codes (work orders, devices)
+segno>=1.6

@@ -506,6 +506,7 @@ def main() -> None:
         insight_file=here.parent / "data" / "insight" / "settings.json",
         assets_file=here.parent / "data" / "assets" / "register.json",
         board_file=here.parent / "data" / "staff" / "board.json",
+        moves_file=here.parent / "data" / "devices" / "moves.json",
     )
 
     # Wire startup: start collector runtime and IRC bot inside uvicorn's event loop.
@@ -550,6 +551,14 @@ def main() -> None:
             irc_tasks.append(asyncio.create_task(watch_addresses(
                 book, lambda kind, params: send_notice(app.state, kind, params)),
                 name="address-watch"))
+        # Announced moves: back, or not back in time.
+        moves = getattr(getattr(app, "state", None), "moves", None)
+        if moves is not None:
+            from floormon.devices.moves import watch as watch_moves
+            from floormon.work.notices import send as send_move_notice
+            irc_tasks.append(asyncio.create_task(watch_moves(
+                moves, lambda kind, params: send_move_notice(app.state, kind, params)),
+                name="move-watch"))
         # Backups and expiry dates, told the same way.
         watched = getattr(getattr(app, "state", None), "watch", None)
         if watched is not None:

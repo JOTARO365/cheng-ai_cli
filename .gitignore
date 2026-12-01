@@ -35,3 +35,6 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+
+# Rust build output
+native/*/target/

@@ -141,7 +141,9 @@
       actions.append(button(t(sure === row.key ? "asset.remove_sure" : "asset.remove"),
         () => twice(row.key, () => send("/remove", { key: row.key }, "asset.removed")), "danger"));
     }
-    return el("div", { className: "card job-card asset-card" }, head, sub(facts.filter(Boolean).join(" · ") || "-"), actions);
+    const card = el("div", { className: "card job-card asset-card" }, head, sub(facts.filter(Boolean).join(" · ") || "-"), actions);
+    if (global.qrViews && row.on_plan) card.append(global.qrViews.box("device", row.device_id));
+    return card;
   }
 
   function matching() {

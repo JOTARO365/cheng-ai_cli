@@ -670,3 +670,11 @@ S27 (แกน): T-89 → T-90 → T-92 → T-91 (ต่อจาก T-01/T-02/T
 ## ประกาศและคู่มือบนหน้าพนักงาน (ผู้ใช้เลือก 2026-12-01; ยังไม่ audit)
 - ทำแล้ว: floormon/lan/board.py, lan/parts.py, server/board_api.py, viewer/app-board.js, หน้า staff (docs/LAN.md)
 - ยังไม่ทำ: แยกประกาศตามแผนก, พนักงานตอบกลับ IT, แนบรูป, แชต AI สำหรับพนักงาน (T-15)
+
+## แจ้งย้ายเครื่อง — T-91, T-92 ระดับพื้นฐาน (2026-12-01; ยังไม่ audit)
+- ทำแล้ว: floormon/devices/moves.py, server/move_api.py, viewer/app-moves.js (docs/ASSETS.md)
+- ยังไม่ทำ: ระงับ alert ระหว่าง moving (A-77), QR `/loc/*`, สถานะ lost/zone_breach, ตารางฐานข้อมูล
+
+## หน้าช่าง QR File Doctor ถามก่อนแจ้ง และชุดวัดผล (ผู้ใช้อนุญาต 2026-12-01: segno, เข้าผ่าน LAN, เริ่ม Rust, ใช้ Codex; ยังไม่ audit)
+- ทำแล้ว: floormon/lan/tech.py, server/qr_api.py; native/filecheck (Rust ไม่มี dependency), floormon/sandbox/, server/filedoctor_api.py; floormon/chat/router.py; eval/floormon_triage/
+- ยังไม่ทำ: T-30 ตัวกู้ไฟล์, T-31, SEC-4 ผู้ใช้ OS แยกและตัดเครือข่าย, T-15 แชตบอตใช้ AI, QR ที่ปลั๊ก, หน้าช่างออฟไลน์

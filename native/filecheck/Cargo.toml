@@ -1,0 +1,15 @@
+[package]
+name = "filecheck"
+version = "0.1.0"
+edition = "2021"
+description = "Reads one untrusted file from standard input and says what is wrong with it"
+publish = false
+
+# No dependencies on purpose: nothing to download, nothing else to trust.
+[dependencies]
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
+lto = true
+strip = true

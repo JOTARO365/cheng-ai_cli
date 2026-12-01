@@ -352,6 +352,7 @@
       el("div", { className: "mon-warn", textContent: t("work.safety") })));
     content.append(section(t("work.impact"),
       el("div", { textContent: body.impact.length ? body.impact.join(", ") : t("work.no_impact") })));
+    if (global.qrViews && !ended) content.append(global.qrViews.box("order", order.wo_id));
 
     const steps = section(t("work.steps"));
     if (!body.reviewed) steps.append(el("div", { className: "mon-warn", textContent: t("work.unreviewed") }));

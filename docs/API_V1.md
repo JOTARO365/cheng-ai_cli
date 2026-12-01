@@ -427,6 +427,15 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## File Doctor, field page and QR (added 2026-12-01; docs/FILE_DOCTOR.md)
+- `GET /api/v1/filedoctor`; `POST /api/v1/filedoctor/check` (body: the file; `X-File-Name`) -> findings
+- `GET /api/v1/qr`, `/qr/order/{wo_id}.svg`, `/qr/device/{device_id}.svg` (409 `door_shut`|`part_off`)
+- Staff door: `/tech`, `/api/tech/login|logout|me|orders|orders/{id}|orders/{id}/approval|devices/{id}` (part `tech`, off until chosen)
+- Staff door: `POST /api/ask {text}` -> `{kind: urgent|it|known|advice|report, topic, news, advice}`
+
+## Announced moves (added 2026-12-01; docs/ASSETS.md)
+- `GET /api/v1/moves`; `POST /api/v1/moves {device_id, to_room, to_dept, hours}`; `POST /api/v1/moves/{id} {action: arrived|confirm|cancel}` (writes: owner/IT admin)
+
 ## Announcements to staff (added 2026-12-01; docs/LAN.md)
 - `GET /api/v1/board`; `POST /api/v1/board {text, level: problem|info, hours: 1..168}`; `POST /api/v1/board/{id}/end`
 - Staff page: `GET /api/news`, `GET /api/guides` (members; 403 `part_off`); server parts now `report, mine, answers, news, guides` (`guides` off until chosen)

@@ -26,6 +26,12 @@
       e_title_required: "ต้องบอกว่าเกิดอะไรขึ้น", e_too_long: "ข้อความยาวเกินไป",
       e_unauthorized: "หมดเวลา เข้าสู่ระบบอีกครั้ง", e_db_update_needed: "ระบบยังตั้งค่าไม่ครบ ติดต่อฝ่าย IT",
       e_network: "เชื่อมต่อไม่ได้ ตรวจ Wi-Fi หรือแจ้งฝ่าย IT", e_generic: "ทำรายการไม่สำเร็จ",
+      h_urgent_fire: "อันตราย: ถอดปลั๊กถ้าทำได้อย่างปลอดภัย ออกห่าง และบอกฝ่าย IT กับหัวหน้าทันที",
+      h_urgent_attack: "อาจถูกโจมตี: ถอดสายแลนและปิด Wi-Fi ของเครื่อง อย่าจ่ายเงินหรือลบอะไร แล้วบอกฝ่าย IT ทันที",
+      h_urgent_lost: "ของหาย: บอกฝ่าย IT ทันที เพื่อเปลี่ยนรหัสและตัดสิทธิ์เครื่องนั้น",
+      h_it: "เรื่องนี้ฝ่าย IT ต้องทำให้ กดส่งเรื่องได้เลย (ห้ามใส่รหัสผ่าน)",
+      h_known: "ฝ่าย IT ประกาศเรื่องนี้ไว้แล้ว ถ้าเป็นเรื่องเดียวกันไม่ต้องแจ้งซ้ำ ถ้าไม่ใช่ ส่งได้ตามปกติ",
+      h_advice: "ลองวิธีนี้ก่อน ถ้าไม่หาย ส่งเรื่องได้ตามปกติ",
       news: "ประกาศจากฝ่าย IT", level_problem: "เหตุขัดข้อง", level_info: "แจ้งให้ทราบ", until: "ถึง",
       guides: "วิธีแก้เบื้องต้น ลองก่อนแจ้ง",
       e_part_off: "ฝ่าย IT ปิดส่วนนี้ไว้", nothing: "ตอนนี้ฝ่าย IT ปิดการแจ้งปัญหาผ่านหน้านี้ ติดต่อฝ่าย IT โดยตรง",
@@ -49,6 +55,12 @@
       e_title_required: "Say what happened", e_too_long: "The text is too long",
       e_unauthorized: "Timed out. Sign in again.", e_db_update_needed: "The system is not fully set up. Ask IT.",
       e_network: "Cannot connect. Check Wi-Fi or tell IT.", e_generic: "That did not work",
+      h_urgent_fire: "Danger: unplug it if that is safe, keep away, and tell IT and your manager now",
+      h_urgent_attack: "This may be an attack: unplug the network cable and turn Wi-Fi off, pay nothing, delete nothing, tell IT now",
+      h_urgent_lost: "Lost equipment: tell IT now so passwords and access can be changed",
+      h_it: "Only IT can do this: send your report (no passwords)",
+      h_known: "IT has announced this. If it is the same fault there is no need to report it; otherwise send as usual.",
+      h_advice: "Try this first. If it does not help, send your report as usual.",
       news: "From IT", level_problem: "Fault", level_info: "Notice", until: "until",
       guides: "Things to try before reporting",
       e_part_off: "IT has switched this part off", nothing: "IT has switched this page off for now. Contact IT directly.",
@@ -63,6 +75,7 @@
   let reports = [];
   let news = [];
   let guides = [];
+  let hint = null;                 // what the server said about the words typed
   let myName = "";
   let parts = { report: true, mine: true, answers: true, news: true, guides: false };  // what IT lets staff use
   // The token is taken out of the address bar at once, so it is not left in history.
@@ -173,6 +186,32 @@
     }));
   }
 
+  function drawHint() {
+    const box = $("hint");
+    box.hidden = !hint || hint.kind === "report";
+    if (box.hidden) { box.replaceChildren(); return; }
+    box.className = "hint" + (hint.kind === "urgent" ? " fault" : "");
+    const parts = [textNode("b", word(hint.kind === "urgent" ? "h_urgent_" + hint.topic : "h_" + hint.kind))];
+    for (const row of hint.news) parts.push(textNode("div", row.text, "said"));
+    for (const row of hint.advice) parts.push(textNode("div", row.title, "title"), textNode("div", row.advice, "said"));
+    box.replaceChildren(...parts);
+  }
+
+  let asked = 0;
+  /** Look at what was typed.  A hint only: it never stops a report, and trouble is silent. */
+  async function askBefore() {
+    const form = $("reportForm").elements;
+    const text = (form.title.value + " " + form.detail.value).trim();
+    const turn = ++asked;
+    let found = null;
+    if (text.length >= 3 && parts.report) {
+      try { found = await call("/api/ask", { text: text.slice(0, 600) }); } catch (error) { found = null; }
+    }
+    if (turn !== asked) return;
+    hint = found;
+    drawHint();
+  }
+
   /** Announcements and advice.  Trouble here never hides the rest of the page. */
   async function loadExtras() {
     const fetched = async (part) => {
@@ -269,10 +308,15 @@
     await enter(person);
   });
 
+  for (const name of ["title", "detail"]) $("reportForm").elements[name].addEventListener("change", askBefore);
+
   onSubmit("reportForm", async (f) => {
     const made = await call("/api/tickets", { title: f.title.value, place: f.place.value,
       detail: f.detail.value, urgent: f.urgent.checked });
     $("reportForm").reset();
+    asked += 1;
+    hint = null;
+    drawHint();
     say("sent", "TKT-" + String(made.ticket_id).padStart(4, "0"));
     if (parts.mine) await loadReports();
   });
@@ -282,6 +326,9 @@
     reports = [];
     news = [];
     guides = [];
+    asked += 1;
+    hint = null;
+    drawHint();
     drawExtras();
     myName = "";
     $("list").replaceChildren();
@@ -296,7 +343,7 @@
     document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = word(el.dataset.t); });
     document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
     drawNote();
-    if (!$("reportBox").hidden) { drawExtras(); drawReports(); }
+    if (!$("reportBox").hidden) { drawHint(); drawExtras(); drawReports(); }
     const invited = $("inviteWho").dataset.name;
     if (invited) $("inviteWho").textContent = word("hello") + " " + invited;
   }

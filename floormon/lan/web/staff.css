@@ -44,4 +44,14 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--sof
 .guides summary { cursor: pointer; color: var(--ink); }
 .guides details { border-top: 1px dashed var(--faint); padding: 8px 0 0; margin-top: 8px; }
 .guides details .said { margin-top: 6px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.step { border-top: 1px dashed var(--faint); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.warn { color: var(--down); }
+.card.buttons { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.card.buttons b { width: 100%; }
+a { color: var(--ink); overflow-wrap: anywhere; }
+.hint { border: 1px solid var(--soft); border-left: 4px solid var(--ink); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.hint.fault { border-left-color: var(--down); }
+.hint.fault b { color: var(--down); }
+.hint .title { color: var(--ink); }
 [hidden] { display: none !important; }

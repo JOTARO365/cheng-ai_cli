@@ -1,13 +1,14 @@
 """The parts of the staff page IT can switch on and off.
 
 ``guides`` stays off until IT turns it on: guides are reviewed for IT and the AI
-first, and showing them to staff is a further step.  The others are on unless
-switched off.
+first, and showing them to staff is a further step.  ``tech`` (IT staff signing in
+from a phone, floormon.lan.tech) also waits to be chosen.  The others are on
+unless switched off.
 """
 from __future__ import annotations
 
-PARTS = ("report", "mine", "answers", "news", "guides")
-OFF_UNTIL_CHOSEN = frozenset({"guides"})
+PARTS = ("report", "mine", "answers", "news", "guides", "tech")
+OFF_UNTIL_CHOSEN = frozenset({"guides", "tech"})
 
 
 def chosen(kept: object) -> dict:

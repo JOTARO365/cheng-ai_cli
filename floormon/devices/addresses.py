@@ -93,6 +93,12 @@ class AddressBook:
         """The hardware that answers at *ip* now: "" nobody, None cannot ask."""
         return self._resolve(ip)
 
+    def moved_to(self, device_id: str) -> str:
+        """The other address its remembered hardware was found at, or ""."""
+        with self._lock:
+            finding = self._book()["findings"].get(device_id) or {}
+            return finding.get("found_ip", "") if finding.get("kind") == "moved" else ""
+
     # ── what is kept ────────────────────────────────────────────────────────
 
     def _book(self) -> dict:
