@@ -51,7 +51,7 @@ PROVIDERS: list[dict[str, Any]] = [
     },
     {
         "id": "openai",
-        "label": "OpenAI / OpenRouter",
+        "label": "OpenAI API",
         "kind": "external",
         "description": "OpenAI-compatible API (requires API key)",
         "data_residency_warning": False,
@@ -83,6 +83,14 @@ PROVIDERS: list[dict[str, Any]] = [
         "description": "Local Ollama model (no key required)",
         "data_residency_warning": False,
         "icon": "ollama.svg",
+    },
+    {
+        "id": "openai_local",
+        "label": "LLM server (OpenAI-compatible)",
+        "kind": "local",
+        "description": "LM Studio, llama.cpp, vLLM or similar over HTTP on this machine or the LAN",
+        "data_residency_warning": False,
+        "icon": None,
     },
     {
         "id": "chatgpt_siwc",
@@ -212,7 +220,17 @@ def set_api_key(provider_id: str, key: str) -> None:
             kp.chmod(0o600)
         except Exception:
             pass
-    log.info("ai_config: API key stored for provider=%s (last4=%s)", provider_id, key[-4:] if len(key) >= 4 else "***")
+    log.info("ai_config: API key stored for provider=%s", provider_id)
+
+
+def delete_api_key(provider_id: str) -> None:
+    """Forget the stored key of a provider (no error if there is none)."""
+    _key_path(provider_id).unlink(missing_ok=True)
+
+
+def clear_active_provider() -> None:
+    """No provider is active any more."""
+    _active_path().unlink(missing_ok=True)
 
 
 def key_hint(provider_id: str) -> str | None:

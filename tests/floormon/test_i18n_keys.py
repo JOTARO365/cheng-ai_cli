@@ -59,6 +59,8 @@ JS_SCAN = [
     VIEWER_DIR / "chat.js",
     VIEWER_DIR / "app-monitor.js",
     VIEWER_DIR / "app-accounts.js",
+    VIEWER_DIR / "app-ai.js",
+    VIEWER_DIR / "app-assistant.js",
 ]
 
 # HTML sources scanned for Thai.

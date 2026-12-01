@@ -128,6 +128,7 @@ def test_a_network_search_is_recorded_once_per_real_scan(tmp_path, monkeypatch):
 
 def test_ai_provider_change_is_recorded_without_the_key(tmp_path, monkeypatch):
     saved = []
+    monkeypatch.setenv("FM_SECRETS_DIR", str(tmp_path / "secrets"))
     # These routes use the process-wide verifier, not the app's.
     monkeypatch.setattr(auth, "_CURRENT_VERIFIER", _StubVerifier())
     monkeypatch.setattr(ai_config, "set_api_key", lambda *a: saved.append(a))
@@ -138,7 +139,7 @@ def test_ai_provider_change_is_recorded_without_the_key(tmp_path, monkeypatch):
     assert reply.status_code == 200, reply.text
     (row,) = _log(client)
     assert (row["action"], row["target"], row["detail"]) == (
-        "ai_provider_set", "anthropic", {"has_key": True})
+        "ai_provider_set", "anthropic", {"has_key": True, "model": "", "activated": True})
     assert saved and "secret-value" not in json.dumps(_log(client))
 
 

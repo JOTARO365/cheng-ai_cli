@@ -261,14 +261,20 @@
 
       <!-- ── AI Assistant ───────────────────────────────────────── -->
       <section class="view" id="v-chat" hidden>
-        <div class="title"><h1 data-i18n="view.chat_title">ผู้ช่วย AI</h1><span class="code">FM-CHAT · #it-ops</span></div>
+        <div class="title"><h1 data-i18n="view.chat_title">ผู้ช่วย AI</h1><span class="code">FM-CHAT</span></div>
+        <p class="sub" id="asState" role="status"></p>
         <div class="card" style="max-width:760px">
-          <div class="chat" id="chatMsgs"></div>
+          <div class="chat" id="chatMsgs" aria-live="polite"></div>
+          <div class="as-options">
+            <label><input type="checkbox" id="asStatus"> <span data-i18n="assist.attach">แนบสถานะระบบตอนนี้ (ชื่ออุปกรณ์ ห้อง สถานะ เหตุการณ์ ไม่มี IP)</span></label>
+            <button class="btn" type="button" id="asClear" data-i18n="assist.clear">ล้างบทสนทนา</button>
+          </div>
           <div class="compose">
-            <input id="chatInput" type="text" data-i18n-placeholder="chat.placeholder" placeholder="ถามผู้ช่วย…" data-i18n-aria="chat.placeholder" aria-label="ถามผู้ช่วย…">
+            <input id="chatInput" type="text" maxlength="4000" autocomplete="off" data-i18n-placeholder="chat.placeholder" placeholder="ถามผู้ช่วย…" data-i18n-aria="chat.placeholder" aria-label="ถามผู้ช่วย…">
             <button class="btn primary" id="chatSend" data-i18n="chat.send">ส่ง</button>
           </div>
         </div>
+        <p class="sub" data-i18n="assist.note">คำตอบจาก AI อาจผิด ตรวจก่อนทำตาม ผู้ช่วยสั่งงานหรือแก้ระบบเองไม่ได้ และไม่เก็บบทสนทนา</p>
       </section>
 
       <!-- ── Work orders ────────────────────────────────────────── -->
@@ -570,8 +576,22 @@
         </div>
       </section>
       <section class="view" id="v-llm" hidden>
-        <div class="title"><h1 data-i18n="view.llm_title">นโยบายโมเดล</h1><span class="code">SET-LLM</span></div>
-        <div class="card"><div class="b" id="llmPolicy"></div></div>
+        <div class="title"><h1 data-i18n="view.llm_title">ผู้ให้บริการ AI</h1><span class="code">SET-LLM</span></div>
+        <p class="sub" id="aiActive" role="status"></p>
+        <p class="sub" data-i18n="ai.intro">ตั้งค่าครั้งเดียว ใช้ทั้งระบบ · key เก็บที่เครื่องเซิร์ฟเวอร์และไม่แสดงอีก</p>
+        <div id="aiList"></div>
+        <div class="card ai-ask">
+          <div class="h"><span data-i18n="ai.try">ลองส่งข้อความ</span></div>
+          <form class="addform" id="aiAsk">
+            <input id="aiPrompt" maxlength="2000" autocomplete="off" data-i18n-placeholder="ai.prompt" placeholder="เว้นว่าง = ข้อความทดสอบ" data-i18n-aria="ai.try" aria-label="ลองส่งข้อความ">
+            <button class="btn primary" type="submit" id="aiSend" data-i18n="ai.send">ส่ง</button>
+          </form>
+          <div class="b">
+            <div class="sub" id="aiAskNote"></div>
+            <div class="fe-msg" id="aiAnswer" role="status" hidden></div>
+            <div class="sub mono" id="aiAnswerMeta"></div>
+          </div>
+        </div>
       </section>
       <section class="view" id="v-con" hidden>
         <div class="title"><h1 data-i18n="view.con_title">ตัวเชื่อม</h1><span class="code">SET-CON</span></div>
@@ -690,6 +710,8 @@
 <script src="floor-editor.js"></script>
 <script src="app-monitor.js"></script>
 <script src="app-accounts.js"></script>
+<script src="app-ai.js"></script>
+<script src="app-assistant.js"></script>
 <script src="app-main.js"></script>
 <script src="chat.js"></script>
 <script src="app-links.js"></script>

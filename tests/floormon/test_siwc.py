@@ -30,9 +30,33 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch, call
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+# A key pair standing in for OpenAI's.
+_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def _signed(claims: dict, key=None, kid: str = "k1", algorithm: str = "RS256") -> str:
+    return jwt.encode(claims, key or _KEY, algorithm=algorithm, headers={"kid": kid})
+
+
+def _jwks_reply() -> MagicMock:
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(_KEY.public_key()))
+    reply = MagicMock()
+    reply.raise_for_status.return_value = None
+    reply.json.return_value = {"keys": [{**jwk, "kid": "k1", "alg": "RS256", "use": "sig"}]}
+    return reply
+
+
+def _id_claims(aud: str, nonce: str, **changes) -> dict:
+    return {"iss": "https://auth.openai.com", "aud": aud, "sub": "sub123",
+            "email": "test@example.com", "nonce": nonce,
+            "exp": int(time.time()) + 3600, **changes}
 
 
 # ---------------------------------------------------------------------------
@@ -266,22 +290,7 @@ class TestCallbackHappyPath:
         os.environ.pop("FM_SECRETS_DIR", None)
 
     def _make_id_token(self, sub: str, aud: str, nonce: str) -> str:
-        """Build a minimal JWT for testing (no signature — siwc doesn't verify sig yet)."""
-        import base64
-        import json
-        header = base64.urlsafe_b64encode(
-            json.dumps({"alg": "RS256", "typ": "JWT"}).encode()
-        ).rstrip(b"=").decode()
-        payload = base64.urlsafe_b64encode(json.dumps({
-            "iss": "https://auth.openai.com",
-            "aud": aud,
-            "sub": sub,
-            "email": "test@example.com",
-            "nonce": nonce,
-            "exp": int(time.time()) + 3600,
-        }).encode()).rstrip(b"=").decode()
-        sig = base64.urlsafe_b64encode(b"fakesig").rstrip(b"=").decode()
-        return f"{header}.{payload}.{sig}"
+        return _signed(_id_claims(aud, nonce, sub=sub))
 
     def test_happy_path_saves_credentials(self):
         from floormon.server import siwc
@@ -313,6 +322,7 @@ class TestCallbackHappyPath:
         mock_response.json.return_value = fake_token_response
         mock_response.raise_for_status.return_value = None
         mock_client.post.return_value = mock_response
+        mock_client.get.return_value = _jwks_reply()
 
         result = siwc.process_callback(
             code="authcode123",
@@ -525,16 +535,8 @@ class TestTokenNotInResponses:
         )
         siwc._store_pending(pending)
 
-        import base64 as _b64, json as _json
         def _id_token(nonce, aud):
-            hdr = _b64.urlsafe_b64encode(b'{"alg":"RS256"}').rstrip(b"=").decode()
-            pay = _b64.urlsafe_b64encode(_json.dumps({
-                "iss": "https://auth.openai.com", "aud": aud,
-                "sub": "s1", "email": "x@y.com", "nonce": nonce,
-                "exp": int(time.time()) + 3600,
-            }).encode()).rstrip(b"=").decode()
-            sig = _b64.urlsafe_b64encode(b"sig").rstrip(b"=").decode()
-            return f"{hdr}.{pay}.{sig}"
+            return _signed(_id_claims(aud, nonce, sub="s1"))
 
         issued_cid = "oaiapp_check"
         mock_client = MagicMock()
@@ -549,6 +551,7 @@ class TestTokenNotInResponses:
             "scope": "openid chatgpt.tokens.use.direct",
         }
         mock_client.post.return_value = mock_resp
+        mock_client.get.return_value = _jwks_reply()
 
         # Call process_callback directly — tokens go into storage, not into the result dict
         result = siwc.process_callback(
@@ -683,20 +686,8 @@ class TestAuthCallback:
         )
         siwc._store_pending(pending)
 
-        import base64 as _b64, json as _j
-
         def _make_id_token():
-            hdr = _b64.urlsafe_b64encode(b'{"alg":"RS256"}').rstrip(b"=").decode()
-            pay = _b64.urlsafe_b64encode(_j.dumps({
-                "iss": "https://auth.openai.com",
-                "aud": "oaiapp_happy",
-                "sub": "sub_happy",
-                "email": "h@test.com",
-                "nonce": "n_cb",
-                "exp": int(time.time()) + 3600,
-            }).encode()).rstrip(b"=").decode()
-            sig = _b64.urlsafe_b64encode(b"s").rstrip(b"=").decode()
-            return f"{hdr}.{pay}.{sig}"
+            return _signed(_id_claims("oaiapp_happy", "n_cb", sub="sub_happy"))
 
         fake_token_resp = {
             "access_token": "tok_happy",
@@ -722,9 +713,51 @@ class TestAuthCallback:
             mock_httpx_module.HTTPStatusError = __import__("httpx").HTTPStatusError
             mock_httpx_module.HTTPError = __import__("httpx").HTTPError
             # Patch exchange_code directly since httpx usage is non-context-manager
-            with patch("floormon.server.siwc.exchange_code") as mock_exchange:
+            with patch("floormon.server.siwc.exchange_code") as mock_exchange,                     patch("floormon.server.siwc._signing_key",
+                          return_value=_KEY.public_key()):
                 mock_exchange.return_value = fake_token_resp
                 r = c.get("/auth/callback?state=st_cb&code=authcode&client_id=oaiapp_happy")
 
         assert r.status_code == 307
         assert "siwc_success=1" in r.headers.get("location", "")
+
+
+# ---------------------------------------------------------------------------
+# 16. The ID token must carry OpenAI's signature
+# ---------------------------------------------------------------------------
+
+class TestIdTokenSignature:
+    def _check(self, token: str, nonce: str = "n"):
+        from floormon.server import siwc
+        client = MagicMock()
+        client.get.return_value = _jwks_reply()
+        return siwc.validate_id_token(token, nonce, "cid", _httpx_client=client)
+
+    def test_a_signed_token_is_accepted(self):
+        assert self._check(_signed(_id_claims("cid", "n")))["sub"] == "sub123"
+
+    @pytest.mark.parametrize("token", [
+        _signed(_id_claims("cid", "n"), key=_OTHER_KEY),
+        _signed(_id_claims("cid", "n"), kid="unknown"),
+        jwt.encode(_id_claims("cid", "n"), "k" * 40, algorithm="HS256", headers={"kid": "k1"}),
+        jwt.encode(_id_claims("cid", "n"), None, algorithm="none", headers={"kid": "k1"}),
+        "not-a-token",
+        _signed(_id_claims("other", "n")),
+        _signed(_id_claims("cid", "wrong")),
+        _signed(_id_claims("cid", "n", iss="https://evil.example")),
+        _signed(_id_claims("cid", "n", exp=int(time.time()) - 3600)),
+    ])
+    def test_anything_else_is_refused(self, token):
+        from floormon.server import siwc
+        with pytest.raises(siwc.SIWCError) as caught:
+            self._check(token)
+        assert caught.value.code == "invalid_id_token"
+
+    def test_no_key_set_means_refused(self):
+        from floormon.server import siwc
+        client = MagicMock()
+        client.get.side_effect = OSError("offline")
+        with pytest.raises(siwc.SIWCError):
+            siwc.validate_id_token(_signed(_id_claims("cid", "n")), "n", "cid",
+                                   _httpx_client=client)
+

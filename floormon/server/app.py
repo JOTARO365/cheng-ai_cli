@@ -583,6 +583,10 @@ def create_app(
         from floormon.server.audit import AuditTrail
         from floormon.server.monitor_api import create_router as _create_monitor_router
         app.state.audit = AuditTrail(store)
+        from floormon.server.assistant_api import create_router as _create_assistant_router
+        app.include_router(_create_assistant_router(
+            store=store, floor_data=_floor, user_floors=user_floors,
+            verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_monitor_router(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,

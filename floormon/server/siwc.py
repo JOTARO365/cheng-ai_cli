@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import jwt
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
@@ -112,6 +113,11 @@ def _load_json(path: Path) -> dict[str, Any]:
 def load_credentials() -> dict[str, Any]:
     """Load stored SIWC credentials. Returns {} if none stored."""
     return _load_json(_creds_path())
+
+
+def delete_credentials() -> None:
+    """Sign out: forget the stored tokens (the app registration is kept)."""
+    _creds_path().unlink(missing_ok=True)
 
 
 def save_credentials(creds: dict[str, Any]) -> None:
@@ -374,35 +380,46 @@ def is_unusable_refresh_error(code: str) -> bool:
 # ID token validation (partial — UNVERIFIED signature check)
 # ---------------------------------------------------------------------------
 
-def validate_id_token(id_token: str, nonce: str, client_id: str) -> dict[str, Any]:
-    """Decode and partially validate the ID token.
+def _signing_key(key_id: str, client: Any) -> Any:
+    """OpenAI's public key with this id, from the published key set."""
+    own = client is None
+    client = client or httpx.Client(timeout=10.0)
+    try:
+        reply = client.get(_JWKS_URI)
+        reply.raise_for_status()
+        for entry in reply.json()["keys"]:
+            if entry.get("kid") == key_id and entry.get("kty") == "RSA":
+                return jwt.PyJWK(entry, algorithm="RS256").key
+    except Exception as exc:  # noqa: BLE001 - network or a malformed key set
+        raise SIWCError(code="invalid_id_token",
+                        detail=f"cannot get the signing key: {type(exc).__name__}") from None
+    finally:
+        if own:
+            client.close()
+    raise SIWCError(code="invalid_id_token", detail="unknown signing key")
 
-    WHY partial: full RS256 signature verification requires fetching JWKS and
-    running crypto — marked UNVERIFIED until tested with a real flow.
-    Currently validates: iss, aud, exp, nonce (claims only, no signature check).
-    TODO: add signature verification via PyJWT + JWKS fetch.
+
+def validate_id_token(
+    id_token: str, nonce: str, client_id: str, *, _httpx_client: Any = None
+) -> dict[str, Any]:
+    """The claims of an ID token that OpenAI signed for this sign-in.
+
+    Checks the RS256 signature against OpenAI's published keys, issuer, audience,
+    expiry and nonce.
     """
     try:
-        # JWT is 3 base64url-encoded sections: header.payload.signature
-        parts = id_token.split(".")
-        if len(parts) != 3:
-            raise SIWCError(code="invalid_id_token", detail="not a JWT")
-        payload_b64 = parts[1] + "=="  # add padding
-        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
-    except (json.JSONDecodeError, Exception) as exc:
-        raise SIWCError(code="invalid_id_token", detail=str(exc)) from exc
-
-    if payload.get("iss") != _ISSUER:
-        raise SIWCError(code="invalid_id_token", detail=f"unexpected issuer: {payload.get('iss')}")
-    if payload.get("aud") != client_id:
-        raise SIWCError(code="invalid_id_token", detail="aud does not match client_id")
-    if payload.get("exp", 0) < time.time():
-        raise SIWCError(code="invalid_id_token", detail="id_token expired")
+        key_id = str(jwt.get_unverified_header(id_token).get("kid", ""))
+    except Exception:  # noqa: BLE001
+        raise SIWCError(code="invalid_id_token", detail="not a JWT") from None
+    key = _signing_key(key_id, _httpx_client)
+    try:
+        payload = jwt.decode(
+            id_token, key, algorithms=["RS256"], audience=client_id, issuer=_ISSUER,
+            leeway=60, options={"require": ["exp", "iss", "aud", "sub"]})
+    except Exception as exc:  # noqa: BLE001 - any bad token
+        raise SIWCError(code="invalid_id_token", detail=type(exc).__name__) from None
     if payload.get("nonce") != nonce:
         raise SIWCError(code="invalid_id_token", detail="nonce mismatch")
-
-    # UNVERIFIED: RS256 signature check not yet implemented
-    log.warning("siwc: id_token signature NOT verified (UNVERIFIED — TODO: add JWKS RS256 check)")
     return payload
 
 
@@ -529,7 +546,8 @@ def process_callback(
     id_token = tok.get("id_token", "")
     if not id_token:
         raise SIWCError(code="invalid_id_token", detail="No id_token in token response")
-    claims = validate_id_token(id_token, pending.nonce, exchange_client_id)
+    claims = validate_id_token(id_token, pending.nonce, exchange_client_id,
+                               _httpx_client=_httpx_client)
 
     # Build credential record — never log any credential values
     scopes = tok.get("scope", "").split()

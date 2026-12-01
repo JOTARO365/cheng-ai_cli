@@ -55,42 +55,16 @@ def _refresh_status(provider_id: str) -> str:
             p = ClaudeCliProvider()
             return p.health_detail().get("state", "unavailable")
 
-        if provider_id == "anthropic":
-            import os
-            from ai.providers.anthropic import AnthropicProvider
-            from floormon.server.ai_config import get_api_key
-            key = get_api_key("anthropic") or os.getenv("ANTHROPIC_API_KEY", "")
-            if not key:
-                return "not_configured"
-            p = AnthropicProvider(api_key=key)
-            return "connected" if p.health() else "unavailable"
-
-        if provider_id == "gemini":
-            import os
-            from ai.providers.gemini import GeminiProvider
-            from floormon.server.ai_config import get_api_key
-            key = get_api_key("gemini") or os.getenv("GEMINI_API_KEY", "")
-            if not key:
-                return "not_configured"
-            p = GeminiProvider(api_key=key)
-            return "connected" if p.health() else "unavailable"
-
-        if provider_id in ("openai", "deepseek"):
-            from floormon.server.ai_config import get_api_key
-            key = get_api_key(provider_id)
-            return "connected" if key else "not_configured"
-
-        if provider_id == "ollama":
-            import httpx
-            import os
-            base = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
-            try:
-                r = httpx.get(f"{base}/api/tags", timeout=5.0)
-                return "connected" if r.status_code == 200 else "unavailable"
-            except Exception:
-                return "unavailable"
-
-        return "unavailable"
-    except Exception as exc:
-        log.warning("ai_status_cache refresh[%s] error: %s", provider_id, exc)
+        from floormon.ai import service
+        spec = service.SPECS.get(provider_id)
+        if spec is None:
+            return "unavailable"
+        if spec.kind == "subscription":
+            return "connected" if service.configured(spec) else "not_configured"
+        ok, code, _ = service.test(provider_id)
+        if ok:
+            return "connected"
+        return "not_configured" if code == "no_key" else "unavailable"
+    except Exception as exc:  # noqa: BLE001
+        log.warning("ai_status_cache refresh[%s] error: %s", provider_id, type(exc).__name__)
         return "unavailable"

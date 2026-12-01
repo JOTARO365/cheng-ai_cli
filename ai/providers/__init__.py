@@ -125,6 +125,15 @@ def get_provider(brain: "Brain | None" = None) -> LLMProvider:
             api_base="https://api.deepseek.com/v1",
         )
 
+    if provider_name == "openai_local":
+        from ai.providers.openai import OpenAIProvider
+        from floormon.ai import service as ai_service
+        spec = ai_service.SPECS["openai_local"]
+        if brain is None:
+            raise ValueError("openai_local provider requires a Brain instance")
+        return OpenAIProvider(brain, api_key=ai_service.key_of(spec) or None,
+                              api_base=ai_service.base_url(spec))
+
     if provider_name == "chatgpt_siwc":
         if brain is None:
             raise ValueError("chatgpt_siwc provider requires a Brain instance")

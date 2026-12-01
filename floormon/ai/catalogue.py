@@ -1,0 +1,40 @@
+"""The providers the system knows.
+
+kind: api           a cloud service paid per use, with an API key
+      local         an LLM server reached over HTTP on this machine or the LAN
+      subscription  a personal subscription sign-in: owner only, trial
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Spec:
+    id: str
+    kind: str
+    base_url: str = ""            # fixed for api providers, the default for local ones
+    key: str = "none"             # required | optional | none
+    default_model: str = ""
+
+    @property
+    def external(self) -> bool:
+        """Whether what is sent leaves the company's own machines."""
+        return self.kind != "local"
+
+    @property
+    def can_ask(self) -> bool:
+        """Whether the system can send it a question."""
+        return self.kind != "subscription"
+
+
+SPECS: dict[str, Spec] = {s.id: s for s in (
+    Spec("anthropic", "api", "https://api.anthropic.com/v1", "required", "claude-opus-5-5"),
+    Spec("openai", "api", "https://api.openai.com/v1", "required"),
+    Spec("gemini", "api", "https://generativelanguage.googleapis.com/v1beta", "required"),
+    Spec("deepseek", "api", "https://api.deepseek.com", "required"),
+    Spec("ollama", "local", "http://127.0.0.1:11434"),
+    Spec("openai_local", "local", "http://127.0.0.1:1234/v1", "optional"),
+    Spec("chatgpt_siwc", "subscription"),
+    Spec("claude_cli", "subscription"),
+)}

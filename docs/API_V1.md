@@ -419,6 +419,20 @@ Returns audit log entries.
 
 ---
 
+## AI assistant (added 2026-12-01)
+IT roles, this machine; POST needs an allowed `Origin`.
+- `GET /api/v1/assistant` → `{available, reason}` or `{available, provider, model, external}`.
+- `POST /api/v1/assistant/ask` `{messages: [{role: user|assistant, content}] (odd count, <=12, user first), include_status: bool}` → `{text, provider, model, external, usage, latency_ms, status_attached}`. 429 `busy` / `too_many_questions`. The older mock `/api/v1/chat` is unused by the page.
+
+## AI providers (changed 2026-12-01; docs/AI_PROVIDERS.md)
+Owner / it_admin; subscription providers (`chatgpt_siwc`, `claude_cli`) owner only (403 `owner_only`).
+- `GET /api/v1/ai/providers` rows also carry `kind (api|local|subscription), external, key (required|optional|none), can_ask, allowed, model, base_url` (never a key).
+- `POST /api/v1/ai/provider` `{id, api_key?, base_url? (local only), model?, activate? (default true)}`.
+- `POST /api/v1/ai/provider/remove` `{id}` — forget key or sign-in, deactivate.
+- `POST /api/v1/ai/provider/test` `{id}` → `{ok, latency_ms, error_code, models?}` (lists models).
+- `POST /api/v1/ai/ask` `{id?, prompt? (<=2000)}` → `{provider, model, text, usage{in,out}, external, latency_ms}`; one at a time (429 `busy`).
+Provider ids now include `openai_local`. The older description below is partly superseded.
+
 ## AI provider management routes (added 2026-11-29, T-80)
 
 These are live routes (not mock-gated) that manage the active LLM provider.

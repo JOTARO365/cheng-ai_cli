@@ -748,3 +748,23 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .acc-dialog p { margin: 0; }
 .acc-dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
 .acc-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ── AI providers (app-ai.js) ───────────────────────────────────────────── */
+.ai-group { font-size: 13px; color: var(--ink); margin: 16px 0 8px; }
+.ai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.ai-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ai-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ai-head b { margin-right: auto; color: var(--ink); }
+.ai-fields { display: flex; flex-direction: column; gap: 6px; }
+.ai-field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+.ai-field input { width: 100%; }
+.ai-ask { margin-top: 18px; }
+.ai-ask input { flex: 1; min-width: 200px; }
+#aiAnswer { white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-role="it_staff"] aside a[data-view="v-llm"] { display: none; }
+
+/* ── AI assistant (app-assistant.js) ────────────────────────────────────── */
+#v-chat .msg { white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
+#v-chat .msg.me { align-self: flex-end; }
+#v-chat .msg.bad { border-color: var(--down); color: var(--down); }
+.as-options { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 14px; border-top: 1px dashed var(--ink-faint); font-size: 12.5px; color: var(--muted); }

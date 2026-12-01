@@ -570,44 +570,6 @@ function _wireKbSearch() {
 }
 
 // ---------------------------------------------------------------------------
-// LLM Policy
-// ---------------------------------------------------------------------------
-
-async function _loadLlmPolicy() {
-  const el = document.getElementById("llmPolicy");
-  if (!el) return;
-  _setLoading(el);
-  try {
-    const { source, data } = await window.apiFetch("/api/v1/llm-policy");
-    _setMockBadge(source === "mock");
-    el.textContent = "";
-    // Show key fields: provider, model, allowed_dept, block_external.
-    const _tLlm = (typeof window.t === "function") ? window.t : function (k) { return k; };
-    const fields = [
-      ["provider", data.provider || ""],
-      ["model",    data.model    || ""],
-      ["allowed_dept", (data.allowed_dept || []).join(", ") || _tLlm("status.all")],
-      ["block_external", data.block_external ? _tLlm("status.yes") : _tLlm("status.no")],
-    ];
-    for (const [k, v] of fields) {
-      const row = document.createElement("div");
-      row.style.marginBottom = "6px";
-      const label = document.createElement("span");
-      label.className = "mono";
-      label.style.color = "var(--muted)";
-      label.textContent = k + ": ";
-      const val = document.createElement("span");
-      val.textContent = v;  // textContent only (D19)
-      row.appendChild(label);
-      row.appendChild(val);
-      el.appendChild(row);
-    }
-  } catch (err) {
-    _setError(el, err.message);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Connectors
 // ---------------------------------------------------------------------------
 
@@ -657,11 +619,10 @@ const _VIEW_LOADERS = {
   },
   "v-dev":    function () { if (window.monitorViews) window.monitorViews.devices(); },
   "v-alr":    function () { if (window.monitorViews) window.monitorViews.notifications(); },
-  "v-llm":    _loadLlmPolicy,
+  "v-llm":    function () { if (window.aiViews) window.aiViews.providers(); },
   "v-con":    _loadConnectors,
   "v-audlog": function () { if (window.monitorViews) window.monitorViews.auditlog(); },
-  // Chat: no auto-load (driven by send button)
-  "v-chat": function () {},
+  "v-chat": function () { if (window.assistantView) window.assistantView.show(); },
   // Stubs: server/wizard have no backend yet
   "v-server": function () {},
   "v-flr":    function () { if (window.floorEditor) window.floorEditor.show(); },
@@ -671,50 +632,6 @@ const _VIEW_LOADERS = {
 function _loadView(viewId) {
   const loader = _VIEW_LOADERS[viewId];
   if (loader) loader();
-}
-
-// ---------------------------------------------------------------------------
-// Chat send
-// ---------------------------------------------------------------------------
-
-function _wireChatSend() {
-  const btn = document.getElementById("chatSend");
-  const input = document.getElementById("chatInput");
-  const msgs = document.getElementById("chatMsgs");
-  if (!btn || !input || !msgs) return;
-
-  btn.addEventListener("click", async function () {
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = "";
-
-    // Show user message bubble.
-    const userMsg = document.createElement("div");
-    userMsg.className = "msg me";
-    userMsg.textContent = text;  // textContent only (D19)
-    msgs.appendChild(userMsg);
-    msgs.scrollTop = msgs.scrollHeight;
-
-    try {
-      const { data } = await window.apiPost("/api/v1/chat", { message: text });
-      const aiMsg = document.createElement("div");
-      aiMsg.className = "msg";
-      aiMsg.textContent = data.reply || "…";  // textContent only (D19)
-      msgs.appendChild(aiMsg);
-    } catch (err) {
-      const errMsg = document.createElement("div");
-      errMsg.className = "msg";
-      const prefix = (typeof window.t === "function") ? window.t("msg.error_prefix") : "Error: ";
-      errMsg.textContent = prefix + err.message;
-      msgs.appendChild(errMsg);
-    }
-    msgs.scrollTop = msgs.scrollHeight;
-  });
-
-  // Send on Enter key.
-  input.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") btn.click();
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -751,7 +668,6 @@ function initApp() {
 
   _wireAddUserForm();
   _wireKbSearch();
-  _wireChatSend();
 
   // Show default view (also triggers _loadMapFeed + _loadStatus via _loadView).
   showView("v-map");

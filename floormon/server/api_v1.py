@@ -36,6 +36,7 @@ allowlist as the WebSocket endpoint (passed in at router creation time).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from typing import Any, Collection
@@ -439,6 +440,12 @@ def create_router(
             raise HTTPException(status_code=403, detail="it_admin role required")
         return session
 
+    def _require_owner(session: dict) -> None:
+        """Subscription sign-ins are the owner's personal trial, nobody else's."""
+        if session.get("role") not in ("admin", "owner"):
+            raise HTTPException(status_code=403,
+                                detail={"code": "owner_only", "msg": "owner only"})
+
     def _guard_it_admin_local(request: Request) -> None:
         """Locality guard for it_admin routes in stub/dev mode (FX-83).
 
@@ -466,77 +473,89 @@ def create_router(
         if provider_id is None:
             return _ok({"provider": None, "state": "unavailable"})
 
-        cached = get_cached_status(provider_id)
+        # A refresh calls the provider: keep it off the event loop.
+        cached = await asyncio.to_thread(get_cached_status, provider_id)
         return _ok({"provider": provider_id, "state": cached.get("state", "unavailable")})
+
+    def _ai_admin(request: Request, *, write: bool) -> dict:
+        _guard_it_admin_local(request)
+        session = _require_it_admin(request)
+        if write:
+            _check_write_origin(request, allowed_origins)
+        return session
+
+    def _ai_refused(exc: Any) -> JSONResponse:
+        return _err(exc.code, f"AI settings: {exc.code}", exc.status)
 
     @router.get("/ai/providers")
     async def list_ai_providers(request: Request) -> JSONResponse:
-        """it_admin only: list providers with configured/active flags and key_hint."""
-        _guard_it_admin_local(request)
-        _require_it_admin(request)
-        from floormon.server.ai_config import list_providers
-        return _ok({"providers": list_providers()})
+        """it_admin only: providers with their settings (never a key)."""
+        session = _ai_admin(request, write=False)
+        from floormon.ai import service as ai_service
+        return _ok({"providers": await asyncio.to_thread(ai_service.describe, session["role"])})
 
     @router.post("/ai/provider")
     async def set_ai_provider(request: Request) -> JSONResponse:
-        """it_admin only: set active provider + store API key (never logged/returned)."""
-        _guard_it_admin_local(request)
-        _require_it_admin(request)
-        _check_write_origin(request, allowed_origins)
+        """it_admin only: save a key, model or local address, and (by default) activate.
+
+        {id, api_key?, base_url?, model?, activate?}.  The key is never logged or returned.
+        """
+        session = _ai_admin(request, write=True)
         body, bad = await _read_object(request, "id", "api_key", "base_url", "model")
         if bad:
             return bad
-        provider_id = body.get("id", "")
-        api_key: str = body.get("api_key", "") or ""
-        base_url: str = body.get("base_url", "") or ""
-        model: str = body.get("model", "") or ""
+        from floormon.ai import service as ai_service
+        try:
+            done = await asyncio.to_thread(
+                ai_service.save, session["role"], body.get("id", ""),
+                api_key=body.get("api_key") or "", url=body.get("base_url") or "",
+                model=body.get("model") or "", activate=body.get("activate", True) is True)
+        except ai_service.AIError as exc:
+            return _ai_refused(exc)
+        await audit.record(request, session, "ai_provider_set", done["set"],
+                           has_key=done["has_key"], model=done["model"],
+                           activated=done["activated"])
+        return _ok(done)
 
-        from floormon.server.ai_config import (
-            PROVIDER_IDS, set_active_provider_id, set_api_key, get_active_provider_id
-        )
-        if provider_id not in PROVIDER_IDS:
-            return _err("bad_request", f"unknown provider id: {provider_id}", 400)
-
-        # Validate base_url for ollama: restrict to loopback/private ranges
-        if provider_id == "ollama" and base_url:
-            if not _is_safe_base_url(base_url):
-                return _err("bad_request", "base_url ต้องเป็น loopback หรือ private range", 400)
-
-        # Store key (never log the key itself)
-        if api_key:
-            set_api_key(provider_id, api_key)
-
-        set_active_provider_id(provider_id)
-
-        await audit.record(request, _require_it_admin(request), "ai_provider_set",
-                           provider_id, has_key=bool(api_key))
-        log.info(
-            "AUDIT ai_provider_set provider=%s has_key=%s by=%s",
-            provider_id,
-            bool(api_key),
-            request.state.__dict__.get("session_id", "?"),
-        )
-        return _ok({"set": provider_id})
+    @router.post("/ai/provider/remove")
+    async def remove_ai_provider(request: Request) -> JSONResponse:
+        """it_admin only: forget a provider's key (or sign-in) and deactivate it."""
+        session = _ai_admin(request, write=True)
+        body, bad = await _read_object(request, "id")
+        if bad:
+            return bad
+        from floormon.ai import service as ai_service
+        try:
+            await asyncio.to_thread(ai_service.remove_key, session["role"], body.get("id", ""))
+        except ai_service.AIError as exc:
+            return _ai_refused(exc)
+        await audit.record(request, session, "ai_provider_remove", body.get("id", ""))
+        return _ok({"removed": body.get("id", "")})
 
     @router.post("/ai/provider/test")
     async def test_ai_provider(request: Request) -> JSONResponse:
         """it_admin only: test connectivity/auth for a provider. Returns latency_ms."""
-        _guard_it_admin_local(request)
-        _require_it_admin(request)
-        _check_write_origin(request, allowed_origins)
+        session = _ai_admin(request, write=True)
         body, bad = await _read_object(request, "id")
         if bad:
             return bad
         provider_id = body.get("id", "")
 
-        from floormon.server.ai_config import PROVIDER_IDS, get_api_key
+        from floormon.ai import service as ai_service
+        from floormon.server.ai_config import PROVIDER_IDS
         if provider_id not in PROVIDER_IDS:
             return _err("bad_request", f"unknown provider id: {provider_id}", 400)
+        try:
+            ai_service.check(session["role"], ai_service.spec_of(provider_id))
+        except ai_service.AIError as exc:
+            return _ai_refused(exc)
 
         import time
         t0 = time.monotonic()
-        ok, error_code, extra = _test_provider(provider_id, get_api_key(provider_id))
+        ok, error_code, extra = await asyncio.to_thread(_test_provider, provider_id)
         latency_ms = int((time.monotonic() - t0) * 1000)
+        await audit.record(request, session, "ai_provider_test", provider_id,
+                           result=error_code or "ok")
 
         return _ok({
             "ok": ok,
@@ -545,15 +564,38 @@ def create_router(
             **extra,
         })
 
+    asking = asyncio.Lock()
+
+    @router.post("/ai/ask")
+    async def ask_ai(request: Request) -> JSONResponse:
+        """it_admin only: one question to the active (or the given) provider."""
+        session = _ai_admin(request, write=True)
+        body, bad = await _read_object(request, "id", "prompt")
+        if bad:
+            return bad
+        from floormon.ai import service as ai_service
+        if asking.locked():                    # each question may cost money
+            return _err("busy", "another question is still running", 429)
+        async with asking:
+            try:
+                answer = await asyncio.to_thread(
+                    ai_service.ask, session["role"], body.get("prompt") or "",
+                    body.get("id") or None)
+            except ai_service.AIError as exc:
+                await audit.record(request, session, "ai_ask", str(body.get("id") or ""),
+                                   result=exc.code)
+                return _ai_refused(exc)
+        await audit.record(request, session, "ai_ask", answer["provider"],
+                           model=answer["model"], result="ok")
+        return _ok(answer)
+
     @router.post("/ai/claude/login/start")
     async def claude_login_start(request: Request) -> JSONResponse:
         """it_admin only: start the Claude CLI OAuth flow; returns the browser URL.
 
         UNVERIFIED — Claude CLI not installed in WSL yet.
         """
-        _guard_it_admin_local(request)
-        _require_it_admin(request)
-        _check_write_origin(request, allowed_origins)
+        _require_owner(_ai_admin(request, write=True))
         log.info("AUDIT claude_login_start requested")
         await audit.record(request, _require_it_admin(request), "claude_login_start")
         # Import here to avoid circular imports at module load time
@@ -582,9 +624,7 @@ def create_router(
 
         UNVERIFIED — Claude CLI not installed in WSL yet.
         """
-        _guard_it_admin_local(request)
-        _require_it_admin(request)
-        _check_write_origin(request, allowed_origins)
+        _require_owner(_ai_admin(request, write=True))
         body, bad = await _read_object(request, "code")
         if bad:
             return bad
@@ -627,7 +667,7 @@ def create_router(
         the OAuth server will redirect there, so this route must only be called
         from the same machine.
         """
-        _require_it_admin(request)
+        _require_owner(_require_it_admin(request))
 
         if not _is_direct_local_browser(request):
             return _err("local_only", "SIWC login must be initiated from the local machine", 403)
@@ -694,92 +734,35 @@ def _is_safe_base_url(url: str) -> bool:
     except ValueError:
         return False  # not an IP address → reject
 
-    return ip.is_loopback or ip.is_private
+    if ip.is_loopback:                          # (::1 also counts as "reserved")
+        return True
+    # 169.254.x.x (cloud metadata), 0.0.0.0 and multicast count as "private" but are
+    # not a server of ours.
+    if ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved:
+        return False
+    return ip.is_private
 
 
-def _test_provider(provider_id: str, api_key: str | None) -> tuple[bool, str, dict]:
-    """Run a lightweight health check for the given provider.
-
-    Returns (ok, error_code, extra_dict).
-    extra_dict may contain "models" for ollama.
-    """
+def _test_provider(provider_id: str) -> tuple[bool, str, dict]:
+    """Check a provider.  Returns (ok, error_code, extra); extra may hold "models"."""
+    from floormon.ai import service as ai_service
     try:
         if provider_id == "claude_cli":
             from ai.providers.claude_cli import ClaudeCliProvider
-            p = ClaudeCliProvider()
-            detail = p.health_detail()
+            detail = ClaudeCliProvider().health_detail()
             ok = detail["state"] == "connected"
             return ok, ("" if ok else detail["state"]), {}
 
-        if provider_id == "anthropic":
-            from ai.providers.anthropic import AnthropicProvider
-            import os
-            key = api_key or os.getenv("ANTHROPIC_API_KEY", "")
-            if not key:
-                return False, "no_key", {}
-            p = AnthropicProvider(api_key=key)
-            ok = p.health()
-            return ok, ("" if ok else "unreachable"), {}
-
-        if provider_id in ("openai",):
-            from ai.providers.openai import OpenAIProvider
-            from ai.brain import Brain
-            import os
-            key = api_key or os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY", "")
-            if not key:
-                return False, "no_key", {}
-            brain = Brain.__new__(Brain)
-            brain.model = "api:openai/gpt-4o-mini"
-            brain.temperature = 0.2
-            brain.last_usage = {}
-            brain.api_key = key
-            brain.api_base = "https://openrouter.ai/api/v1"
-            # Simple health: use anthropic-style HEAD-like call avoided — just return ok if key set
+        if provider_id == "chatgpt_siwc":
+            # A usable (or refreshable) token; sending questions this way is unverified.
+            from floormon.server.siwc import SIWCError, get_access_token
+            try:
+                get_access_token()
+            except SIWCError as exc:
+                return False, exc.code, {}
             return True, "", {}
 
-        if provider_id == "gemini":
-            from ai.providers.gemini import GeminiProvider
-            import os
-            key = api_key or os.getenv("GEMINI_API_KEY", "")
-            if not key:
-                return False, "no_key", {}
-            p = GeminiProvider(api_key=key)
-            ok = p.health()
-            return ok, ("" if ok else "unreachable"), {}
-
-        if provider_id == "deepseek":
-            import os
-            import httpx
-            key = api_key or os.getenv("DEEPSEEK_API_KEY", "")
-            if not key:
-                return False, "no_key", {}
-            # Quick model list check on the DeepSeek API
-            try:
-                r = httpx.get(
-                    "https://api.deepseek.com/v1/models",
-                    headers={"Authorization": f"Bearer {key}"},
-                    timeout=5.0,
-                )
-                ok = r.status_code == 200
-                return ok, ("" if ok else "unreachable"), {}
-            except Exception as exc:
-                return False, "unreachable", {}
-
-        if provider_id == "ollama":
-            import os
-            import httpx
-            base = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
-            try:
-                r = httpx.get(f"{base}/api/tags", timeout=5.0)
-                if r.status_code == 200:
-                    models_data = r.json().get("models", [])
-                    models = [m.get("name", "") for m in models_data]
-                    return True, "", {"models": models}
-                return False, "unreachable", {}
-            except Exception:
-                return False, "unreachable", {}
-
-        return False, "unknown_provider", {}
-    except Exception as exc:
-        log.warning("test_provider[%s] error: %s", provider_id, exc)
+        return ai_service.test(provider_id)
+    except Exception as exc:  # noqa: BLE001 - never leak details
+        log.warning("test_provider[%s] error: %s", provider_id, type(exc).__name__)
         return False, "error", {}
