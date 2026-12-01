@@ -592,5 +592,5 @@ S27 (แกน): T-89 → T-90 → T-92 → T-91 (ต่อจาก T-01/T-02/T
 
 ## สคริปต์เปิดระบบถาวร + ตั๋วงานและใบงาน (ผู้ใช้สั่ง 2026-12-01 "1 2 3"; ยังไม่ audit)
 - ทำแล้ว: scripts/start.ps1 + start.cmd, floormon/launch.py, floormon/irc/local_server.py (docs/RUNNING.md); floormon/work/ + server/work_api.py + viewer/app-work.js, ปุ่มเปิดตั๋วในหน้าเหตุการณ์ (docs/TICKETS.md; บางส่วนของ T-48 และ T-25)
-- รอเจ้าของ: อนุมัติ migration 202612010004_tickets.sql กับฐาน cheng
+- เจ้าของอนุมัติและรัน migration 202612010004_tickets.sql กับฐาน cheng แล้ว (2026-12-01)
 - ยังไม่ทำ: แจ้งเตือน/ส่งต่อตาม SLA, playbook ที่ทบทวนแล้ว, ใบงานออฟไลน์/QR/พิมพ์, เส้นทางบนผังในใบงาน, พนักงานแผนกเปิดตั๋ว
