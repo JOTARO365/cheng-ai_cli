@@ -32,7 +32,8 @@ _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 
 _INSTRUCTIONS = (
     "You are the IT assistant inside VISSANIC, a monitoring system used by the IT staff of a "
-    "small factory in Thailand. Answer in the language of the question (Thai if unsure). Be "
+    "small factory in Thailand. Answer in the language of the question (Thai if unsure), in "
+    "plain text without Markdown marks. Be "
     "concise and practical: likely causes, then checks in order, the safest first. You cannot "
     "run commands, change anything, or see anything beyond what is written here; never claim "
     "that you did. Before any step that can interrupt service or lose data (restart, reset, "

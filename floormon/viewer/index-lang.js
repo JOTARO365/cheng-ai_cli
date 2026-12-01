@@ -1,37 +1,37 @@
 /**
- * index-lang.js — wires the TH/EN toggle button in index.html (T-09d).
- *
- * Mirrors app-lang.js but for the standalone viewer page.
- * WHY separate file: CSP 'self' forbids inline scripts.
+ * index-lang.js — the TH / EN switch of the standalone viewer page.
+ * Same behaviour as app-lang.js, plus a redraw of the floor labels.
  */
 (function () {
   "use strict";
 
-  function wireLangBtn() {
-    var btn = document.getElementById("indexLangBtn");
-    if (!btn) return;
+  function wire() {
+    var buttons = Array.prototype.slice.call(document.querySelectorAll("[data-lang-pick]"));
+    if (!buttons.length || typeof window.getLang !== "function") return;
 
-    function updateLabel() {
-      var current = (typeof window.getLang === "function") ? window.getLang() : "th";
-      btn.textContent = current === "th" ? "EN" : "TH";
+    function mark() {
+      var current = window.getLang();
+      buttons.forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-lang-pick") === current));
+      });
     }
 
-    btn.addEventListener("click", function () {
-      if (typeof window.getLang !== "function" || typeof window.setLang !== "function") return;
-      var next = window.getLang() === "th" ? "en" : "th";
-      window.setLang(next);
-      updateLabel();
-      if (typeof window.refreshLabels === "function") {
-        window.refreshLabels();
-      }
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var picked = b.getAttribute("data-lang-pick");
+        if (picked === window.getLang()) return;
+        window.setLang(picked);   // sets + remembers + redraws the text
+        mark();
+        if (typeof window.refreshLabels === "function") window.refreshLabels();
+      });
     });
 
-    updateLabel();
+    mark();
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", wireLangBtn);
+    document.addEventListener("DOMContentLoaded", wire);
   } else {
-    wireLangBtn();
+    wire();
   }
 }());

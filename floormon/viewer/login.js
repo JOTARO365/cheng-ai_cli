@@ -1,7 +1,7 @@
 // ---- demo session (until T-42 real Google OIDC): the app checks this flag; logout clears it ----
 function enterApp(role) {
   try { sessionStorage.setItem("vissanic-demo-session", role || "it_admin"); } catch (e) {}
-  location.href = "app.html?building=rpd";
+  location.href = "app.html";
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -344,16 +344,20 @@ function applyLang() {
   });
   Object.assign(AI_TEXT, lang === "en" ? AI_TEXT_EN : AI_TEXT_TH);
   setAi(aiState, currentProviderLabel);
-  const b = document.getElementById("langBtn");
-  b.replaceChildren(); const a = document.createElement(lang === "th" ? "span" : "b"), c = document.createElement(lang === "en" ? "span" : "b");
-  a.textContent = "TH"; c.textContent = "EN"; b.append(a, " · ", c);
+  for (const [id, code] of [["langTh", "th"], ["langEn", "en"]]) {
+    document.getElementById(id).setAttribute("aria-pressed", String(lang === code));
+  }
   if (document.body.classList.contains("docked")) drawLine(false); // text length changed
 }
-document.getElementById("langBtn").onclick = () => {
-  lang = lang === "th" ? "en" : "th";
+function pickLang(code) {
+  if (code === lang) return;
+  lang = code;
   try { localStorage.setItem("vissanic-lang", lang); } catch (e) {}
   applyLang();
-};
+  if (errorKey) showError(errorKey);       // the error sentence changes language too
+}
+document.getElementById("langTh").onclick = () => pickLang("th");
+document.getElementById("langEn").onclick = () => pickLang("en");
 applyLang();
 // ---- real sign-in (user name + password); the demo buttons stay when the server says "demo" -------
 let passwordMode = false, errorKey = "";
@@ -376,7 +380,7 @@ async function authCall(path, payload) {
   if (!reply.ok) throw new Error((body && body.error && body.error.code) || "generic");
   return body.data;
 }
-const openApp = () => { location.href = "app.html?building=rpd"; };
+const openApp = () => { location.href = "app.html"; };
 function askNewPassword() {
   $("signForm").hidden = true; $("newForm").hidden = false; $("loginSub").hidden = true;
   retitle("t", "pw.changeTitle");
@@ -433,7 +437,6 @@ async function usePasswordMode(google) {
   } catch (e) { showError("network"); }
   if (document.body.classList.contains("docked")) drawLine(false);
 }
-$("langBtn").addEventListener("click", () => { if (errorKey) showError(errorKey); });
 fetch("/api/v1/auth/mode", { cache: "no-store" })
   .then((reply) => (reply.ok ? reply.json() : null))
   .then((body) => { if (body && body.data && body.data.mode === "password") return usePasswordMode(body.data.google === true); })

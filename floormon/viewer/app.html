@@ -27,7 +27,7 @@
       <div class="logo" aria-hidden="true">V</div>
       VISSANIC<span class="brand-sub">AI monitor management system</span>
     </div>
-    <span class="sheet">SHEET A-01 · R.P.D. · REV 0.1</span>
+    <span class="sheet">SHEET A-01 · REV 0.1</span>
     <div class="right">
       <!-- Mock data badge: visible when any card's source === "mock" -->
       <span id="mockBadge" data-i18n="app.mock_badge" hidden>ข้อมูลตัวอย่าง</span>
@@ -40,7 +40,9 @@
         <span data-i18n="tchat.button">แชท</span><span class="n" id="chatBadge" hidden></span>
       </button>
       <!-- TH/EN language toggle (T-09d) -->
-      <button class="btn lang" id="appLangBtn" type="button" aria-label="Toggle language TH/EN">TH/EN</button>
+      <div class="lang-seg" role="group" aria-label="Language">
+        <button type="button" data-lang-pick="th" lang="th" aria-pressed="true">TH</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">EN</button>
+      </div>
       <!-- user "title block": opens a blueprint card with session info + sign out (app-session.js) -->
       <div class="who" id="whoMenu">
         <button class="who-chip" id="whoBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="whoPanel">
@@ -176,7 +178,7 @@
       <section class="view" id="v-map">
         <div class="title">
           <h1 data-i18n="view.map_title">ผังและสถานะ</h1>
-          <span class="code" data-i18n="view.map_code">FM-MAP · R.P.D.</span>
+          <span class="code" data-i18n="view.map_code">FM-MAP</span>
         </div>
         <div class="kpis" data-link="link.kpi_summary">
           <div class="card kpi"><div class="l" data-i18n="kpi.down">ห้องล่ม</div><div class="v" id="kpiDown" style="color:var(--down)">-</div></div>
@@ -200,9 +202,24 @@
               <span hidden id="crumbFloor"></span>
               <!-- viewer.js appends #floorSeg buttons here -->
             </div>
+            <div class="map-note sample" id="sampleNote" hidden>
+              <span data-i18n="map.sample_note">กำลังดูผังตัวอย่าง (ข้อมูลจำลอง ไม่ใช่เครือข่ายจริง)</span>
+              <a class="btn" href="app.html" data-i18n="map.sample_back">กลับไปผังเครือข่ายจริง</a>
+            </div>
+            <div class="map-note" id="ownNote" role="status" hidden>
+              <span id="ownNoteText"></span>
+              <button class="btn primary" type="button" id="ownNoteAdd" data-i18n="map.own_add" hidden>ไปหน้าผังอาคารและชั้น</button>
+            </div>
+            <div class="map-filter">
+              <span data-i18n="map.links_label">เส้นเชื่อมต่อ</span>
+              <div class="lang-seg" id="linkFilter" role="group" data-i18n-aria="map.links_label" aria-label="เส้นเชื่อมต่อ">
+                <button type="button" data-links="off" data-i18n="map.links_off" aria-pressed="true">ซ่อน</button><button type="button" data-links="all" data-i18n="map.links_all" aria-pressed="false">ทั้งหมด</button><button type="button" data-links="problem" data-i18n="map.links_problem" aria-pressed="false">เฉพาะที่มีปัญหา</button>
+              </div>
+              <span class="map-filter-none" id="linkNone" role="status" hidden></span>
+            </div>
             <!-- #plan is the SVG target for viewer.js (getElementById("plan")) -->
             <div class="plan">
-              <svg id="plan" role="img" data-i18n-aria="viewer.floor_plan" aria-label="ผังห้องและอุปกรณ์"></svg>
+              <svg id="plan" data-live="own" role="img" data-i18n-aria="viewer.floor_plan" aria-label="ผังห้องและอุปกรณ์"></svg>
               <div id="loadError" class="error-banner" hidden></div>
             </div>
             <div class="legend">
@@ -211,6 +228,8 @@
               <span class="pill ok" data-i18n="legend.ok">ปกติ</span>
               <span class="pill warn" data-i18n="legend.warn">เฝ้าระวัง</span>
               <span class="pill down" data-i18n="legend.down">ล่ม / หาย</span>
+              <span class="link-key" id="keyLink" data-i18n="map.key_link" hidden>เส้นเชื่อมต่อที่บันทึกไว้</span>
+              <span class="link-key assumed" id="keyAssumed" data-i18n="map.key_assumed" hidden>คาดว่าต่อผ่าน router (ยังไม่ยืนยัน)</span>
             </div>
           </div>
           <div class="card" data-link="link.feed_latest">
@@ -445,6 +464,14 @@
           <div class="card" data-link="link.floor_list">
             <div class="fe-h" data-i18n="floor.mine">ผังของฉัน</div>
             <div id="feRows"></div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <div class="fe-h" data-i18n="floor.sample_title">ผังตัวอย่าง (ทดลอง)</div>
+            <div class="fe-row">
+              <span class="fe-grow" data-i18n="floor.sample_name">อาคารตัวอย่าง 3 ชั้น</span>
+              <span class="fe-muted" data-i18n="floor.sample_meta">ข้อมูลจำลอง ไม่ใช่เครือข่ายจริง</span>
+              <a class="btn" href="app.html?building=rpd" data-i18n="floor.view">ดูผัง</a>
+            </div>
           </div>
         </div>
 

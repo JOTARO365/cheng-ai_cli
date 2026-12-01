@@ -1,40 +1,38 @@
 /**
- * app-lang.js — wires the TH/EN toggle button in app.html header (T-09d).
+ * app-lang.js — the TH / EN switch in the app.html header (T-09d).
  *
- * Loaded AFTER all other scripts so window.t / window.setLang from i18n.js
- * are guaranteed to be present.  The button's click handler updates the whole
- * page via setLang() → applyI18n() and also re-draws the floor plan labels
- * (viewer.js exports refreshLabels if available).
- *
- * WHY separate file: CSP 'self' forbids inline scripts; this file keeps the
- * lang-toggle logic cleanly isolated from the core i18n module.
+ * Each button picks its own language and the one in use is marked.
+ * A separate file because CSP 'self' forbids inline scripts.
  */
 (function () {
   "use strict";
 
-  function wireLangBtn() {
-    var btn = document.getElementById("appLangBtn");
-    if (!btn) return;
+  function wire() {
+    var buttons = Array.prototype.slice.call(document.querySelectorAll("[data-lang-pick]"));
+    if (!buttons.length || typeof window.getLang !== "function") return;
 
-    // Update button label to show the OTHER language (the one you can switch to).
-    function updateLabel() {
-      var current = (typeof window.getLang === "function") ? window.getLang() : "th";
-      btn.textContent = current === "th" ? "EN" : "TH";
+    function mark() {
+      var current = window.getLang();
+      buttons.forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-lang-pick") === current));
+      });
     }
 
-    btn.addEventListener("click", function () {
-      if (typeof window.getLang !== "function" || typeof window.setLang !== "function") return;
-      var next = window.getLang() === "th" ? "en" : "th";
-      window.setLang(next);  // sets lang + persists + calls applyI18n()
-      updateLabel();
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () {
+        var picked = b.getAttribute("data-lang-pick");
+        if (picked === window.getLang()) return;
+        window.setLang(picked);   // sets + remembers + redraws the text
+        mark();
+      });
     });
 
-    updateLabel();
+    mark();
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", wireLangBtn);
+    document.addEventListener("DOMContentLoaded", wire);
   } else {
-    wireLangBtn();
+    wire();
   }
 }());

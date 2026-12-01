@@ -753,6 +753,11 @@ def _test_provider(provider_id: str) -> tuple[bool, str, dict]:
             ok = detail["state"] == "connected"
             return ok, ("" if ok else detail["state"]), {}
 
+        if provider_id == "codex_cli":
+            from floormon.ai import codex_cli
+            state = codex_cli.state()                       # asks nothing of the model
+            return state == "connected", ("" if state == "connected" else state), {}
+
         if provider_id == "chatgpt_siwc":
             # A usable (or refreshable) token; sending questions this way is unverified.
             from floormon.server.siwc import SIWCError, get_access_token

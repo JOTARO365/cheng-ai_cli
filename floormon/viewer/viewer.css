@@ -296,3 +296,10 @@ tr.alert.sel { background: var(--down-bg); }
 @media (max-width: 640px) {
   .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
 }
+
+/* ── TH / EN switch: the language in use is filled ───────────────────────── */
+.lang-seg { display: inline-flex; }
+.lang-seg button { font: 500 12px var(--mono, monospace); padding: 5px 10px; cursor: pointer; background: transparent; color: var(--ink-soft, #5b7fc2); border: 1px solid var(--ink-faint, #c9d8ef); }
+.lang-seg button:first-child { border-radius: 6px 0 0 6px; }
+.lang-seg button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.lang-seg button[aria-pressed="true"] { background: var(--ink, #1e4fa8); border-color: var(--ink, #1e4fa8); color: #fff; }

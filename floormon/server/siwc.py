@@ -621,7 +621,10 @@ def create_callback_router() -> APIRouter:
             )
             return RedirectResponse(url="/viewer/app.html?siwc_success=1")
         except SIWCError as exc:
-            log.warning("siwc callback error: %s", exc.code)
+            # The detail is OpenAI's own description or an error type, never a token
+            # or code; printable and short so it cannot forge log lines.
+            reason = "".join(c if c.isprintable() else " " for c in str(exc.detail))[:300]
+            log.warning("siwc callback error: %s: %s", exc.code, reason)
             from urllib.parse import quote
             return RedirectResponse(
                 url=f"/viewer/app.html?siwc_error={quote(exc.code)}"

@@ -16,6 +16,7 @@ class Spec:
     base_url: str = ""            # fixed for api providers, the default for local ones
     key: str = "none"             # required | optional | none
     default_model: str = ""
+    asks: bool = False            # a subscription the system can already send questions to
 
     @property
     def external(self) -> bool:
@@ -25,7 +26,7 @@ class Spec:
     @property
     def can_ask(self) -> bool:
         """Whether the system can send it a question."""
-        return self.kind != "subscription"
+        return self.kind != "subscription" or self.asks
 
 
 SPECS: dict[str, Spec] = {s.id: s for s in (
@@ -35,6 +36,7 @@ SPECS: dict[str, Spec] = {s.id: s for s in (
     Spec("deepseek", "api", "https://api.deepseek.com", "required"),
     Spec("ollama", "local", "http://127.0.0.1:11434"),
     Spec("openai_local", "local", "http://127.0.0.1:1234/v1", "optional"),
+    Spec("codex_cli", "subscription", default_model="default", asks=True),
     Spec("chatgpt_siwc", "subscription"),
     Spec("claude_cli", "subscription"),
 )}

@@ -24,6 +24,7 @@
 
 import { parseCub }       from "./cub-parser.js";
 import { buildFloorModel } from "./floor-model.js";
+import { wallEdges, routeThroughWalls } from "./link-route.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -136,6 +137,10 @@ let _devices = new Map();
 /** @type {Array<[number, number, string]>} doors from floor.json doors[] (schema v1 extension) */
 let _doors = [];
 let _freeWalls = [];   // [x0, y0, x1, y1] lines drawn by the user, in grid corners
+let _links = [];       // {from, to} device ids: connections recorded on the floor
+let _addresses = new Map();   // deviceId → IPv4, own floors only (for assumed connections)
+let _linkShow = "all";        // which lines to draw: "off" | "all" | "problem"
+const _routes = new Map();    // routed lines of the floor on screen, by end points
 /** @type {Map<string, string>} id → "ok"|"warn"|"down"|"lost" */
 const _statuses = new Map();
 /** @type {Map<string, string>} deviceId → type (fed by setDeviceTypes) */
@@ -217,6 +222,10 @@ function setDeviceTypes(map) {
 // Expose globally for WebSocket / external callers.
 window.setStatuses   = setStatuses;
 window.setDeviceTypes = setDeviceTypes;
+window.ownMap = {
+  active: () => _ownMode,
+  refresh: () => refreshOwnFloors(),
+};
 
 // ---------------------------------------------------------------------------
 // Floor loading
@@ -320,6 +329,10 @@ async function loadFloor(cubUrl, jsonUrl) {
   _doors   = Array.isArray(floorData.doors) ? floorData.doors : [];
   _freeWalls = (Array.isArray(floorData.walls) ? floorData.walls : []).filter(
     (w) => Array.isArray(w) && w.length === 4 && w.every(Number.isInteger));
+  _links = (Array.isArray(floorData.links) ? floorData.links : []).filter(
+    (l) => l && _devices.has(l.from) && _devices.has(l.to));
+  _addresses = new Map();
+  _routes.clear();
 
   // Default all to "unknown" (grey) until the server delivers statuses (FX-75).
   // WHY "unknown" not "ok": before the WS snapshot arrives every device has an
@@ -362,6 +375,7 @@ async function loadUserFloor(floorId) {
     const resp = await fetch(base);
     if (!resp.ok) return;   // the floor loader already reports the problem
     const plan = (await resp.json()).data.plan;
+    _addresses = new Map(plan.devices.filter((d) => d.ip).map((d) => [d.id, d.ip]));
     setDeviceTypes(Object.fromEntries(plan.devices.map((d) => [d.id, d.type])));
     _buildIconLegend();
     const code = document.querySelector(".title .code");
@@ -420,6 +434,126 @@ async function loadBuilding(buildingId) {
 
   _showFloorSelector(_buildingFloors);
   await switchFloor(0);
+}
+
+// ---------------------------------------------------------------------------
+// The user's own floors: what is really on the network (the app's map page)
+// ---------------------------------------------------------------------------
+
+const OWN_PICK_KEY = "vissanic-own-floor";
+let _ownMode = false;         // true on the app's map unless a sample floor was asked for
+let _ownPlans = [];           // [{id, name}]
+let _ownId = "";
+let _ownQueue = Promise.resolve();   // one load at a time, in the order asked
+
+/** Re-read the list of saved floors and draw the chosen one. */
+function refreshOwnFloors(wanted = "") {
+  _ownQueue = _ownQueue.then(() => _refreshOwn(wanted)).catch(() => _ownNotice("map.own_failed"));
+  return _ownQueue;
+}
+
+async function _refreshOwn(wanted) {
+  const resp = await fetch("/api/v1/floorplans", { cache: "no-store" });
+  if (!resp.ok) {
+    _clearPlan();
+    _ownNotice(resp.status === 403 ? "map.own_forbidden" : "map.own_failed");
+    return;
+  }
+  _ownPlans = (await resp.json()).data.plans
+    .filter((p) => !p.broken && USER_FLOOR_ID.test(p.id));
+  if (!_ownPlans.length) {
+    _clearPlan();
+    _ownNotice("map.own_none");
+    return;
+  }
+  let stored = "";
+  try { stored = localStorage.getItem(OWN_PICK_KEY) || ""; } catch (_e) { /* storage blocked */ }
+  const pick = [wanted, _ownId, stored].find((id) => _ownPlans.some((p) => p.id === id));
+  await _openOwnFloor(pick || _ownPlans[0].id);
+}
+
+async function _openOwnFloor(floorId) {
+  // Room ids repeat between floors: the old rooms' colours must not carry over.
+  for (const id of _rooms.keys()) _statuses.delete(id);
+  _ownId = floorId;
+  try { localStorage.setItem(OWN_PICK_KEY, floorId); } catch (_e) { /* storage blocked */ }
+  _ownNotice("");
+  _showOwnSelector();
+  await loadUserFloor(floorId);
+  // Ask for the current statuses now instead of waiting for the next poll.
+  document.dispatchEvent(new Event("vissanic:floorloaded"));
+}
+
+/** Floor buttons, only when there is more than one floor. */
+function _showOwnSelector() {
+  const existing = document.getElementById("floorSeg");
+  if (existing) existing.remove();
+  const topbar = document.querySelector(".topbar");
+  if (!topbar || _ownPlans.length < 2) return;
+  const seg = document.createElement("div");
+  seg.id = "floorSeg";
+  seg.className = "seg";
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", _tr("viewer.select_floor", "Select floor"));
+  for (const plan of _ownPlans) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(plan.id === _ownId));
+    btn.textContent = _safeLabel(plan.name); // textContent — safe
+    btn.addEventListener("click", () => {
+      _ownQueue = _ownQueue.then(() => _openOwnFloor(plan.id))
+        .catch(() => _ownNotice("map.own_failed"));
+    });
+    seg.appendChild(btn);
+  }
+  topbar.appendChild(seg);
+}
+
+/** Remove the drawn floor (none saved, or the list cannot be read). */
+function _clearPlan() {
+  _ownId = "";
+  _rooms = new Map();
+  _devices = new Map();
+  _doors = [];
+  _freeWalls = [];
+  _links = [];
+  _addresses = new Map();
+  _routes.clear();
+  for (const id of ["floorSeg"]) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  }
+  for (const id of ["plan", "alertRows", "devRows", "iconLegend"]) {
+    const el = document.getElementById(id);
+    if (el) el.replaceChildren();
+  }
+  for (const id of ["kpiDown", "kpiLost", "kpiWarn", "kpiOk", "summary", "alertCount"]) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = id === "alertCount" ? "" : "-";
+  }
+  const title = document.querySelector(".title h1");
+  if (title) _setKeyText(title, "view.map_title");
+  _setDynamicText(document.getElementById("floorLabel"), "-");
+  const empty = document.getElementById("alertEmpty");
+  if (empty) empty.style.display = "none";
+  const error = document.getElementById("loadError");
+  if (error) error.hidden = true;
+}
+
+/** Text that follows the language switch. */
+function _setKeyText(el, key) {
+  el.setAttribute("data-i18n", key);
+  el.textContent = _tr(key, key); // textContent — safe
+}
+
+/** The notice above the map; "" hides it. */
+function _ownNotice(key) {
+  const box = document.getElementById("ownNote");
+  if (!box) return;
+  box.hidden = !key;
+  if (key) _setKeyText(document.getElementById("ownNoteText"), key);
+  const add = document.getElementById("ownNoteAdd");
+  if (add) add.hidden = key !== "map.own_none";
 }
 
 /**
@@ -954,6 +1088,140 @@ function _drawDoors(svg) {
  *  Label placement: 10.5 px white text with navy halo, to the right of the badge.
  *  Labels that would overlap the room title band or a previously placed label are
  *  suppressed; they remain accessible via the <title> tooltip and the device table. */
+/** Centre of a device marker: its grid cell, moved below the room's title if needed. */
+function _markerCentre(dev, k) {
+  const cx = dev.pos[0] * CELL + CELL / 2;
+  let cy = dev.pos[1] * CELL + CELL / 2;
+  const box = dev.room ? _roomBounds(_rooms.get(dev.room)) : null;
+  const clear = box ? box.y + (22 + 10) * k : 0;   // title band + marker radius
+  if (box && cy < clear) cy = clear + 2;           // 2 px breathing room
+  return [cx, cy];
+}
+
+/**
+ * Connections to draw.  Recorded ones come from the floor.  On the user's own
+ * floor a device with an address and no recorded connection is shown as reached
+ * through the floor's only router when both share a /24: an assumption, drawn
+ * dashed, never saved and never used to explain an outage.
+ * @returns {Array<{from: string, to: string, assumed: boolean}>}
+ */
+function _connections() {
+  const lines = _links.map((l) => ({ from: l.from, to: l.to, assumed: false }));
+  if (!_ownMode) return lines;
+  const routers = Array.from(_devices.keys())
+    .filter((id) => _deviceTypes.get(id) === "router" && _addresses.has(id));
+  if (routers.length !== 1) return lines;
+  const router = routers[0];
+  const net = (id) => String(_addresses.get(id) || "").split(".").slice(0, 3).join(".");
+  const recorded = new Set(_links.flatMap((l) => [l.from, l.to]));
+  for (const id of _devices.keys()) {
+    if (id === router || recorded.has(id) || !_addresses.has(id)) continue;
+    if (net(id) === net(router)) lines.push({ from: router, to: id, assumed: true });
+  }
+  return lines;
+}
+
+/** A line is as bad as the worse of its two ends. */
+function _lineStatus(a, b) {
+  const both = [_statuses.get(a) || "unknown", _statuses.get(b) || "unknown"];
+  return ["down", "lost", "warn", "unknown"].find((s) => both.includes(s)) || "ok";
+}
+
+const LINK_RANK = { ok: 0, unknown: 1, warn: 2, lost: 3, down: 3 };
+
+/** The floor's size in cells, from its rooms and free walls. */
+function _floorCells() {
+  let width = 0, height = 0;
+  for (const [, room] of _rooms) {
+    const b = _roomBounds(room);
+    if (b) { width = Math.max(width, (b.x + b.w) / CELL); height = Math.max(height, (b.y + b.h) / CELL); }
+  }
+  for (const [x0, y0, x1, y1] of _freeWalls) {
+    width = Math.max(width, x0, x1);
+    height = Math.max(height, y0, y1);
+  }
+  return { width: Math.ceil(width), height: Math.ceil(height) };
+}
+
+function _drawLinks(svg) {
+  const k = _markerScale();
+  const known = _connections()
+    .map((l) => ({ ...l, status: _lineStatus(l.from, l.to) }))
+    .filter((l) => {
+      const a = _devices.get(l.from);
+      const b = _devices.get(l.to);
+      return a && b && a.pos && b.pos && a.pos.length === 2 && b.pos.length === 2;
+    });
+  const shown = _linkShow === "off" ? []
+    : _linkShow === "problem" ? known.filter((l) => ["warn", "down", "lost"].includes(l.status))
+    : known;
+  const size = _floorCells();
+  let walls = null;
+  // The worst lines are drawn last, so they stay on top where lines share a wall.
+  const ordered = shown.map((line, i) => ({ line, i }))
+    .sort((p, q) => LINK_RANK[p.line.status] - LINK_RANK[q.line.status]);
+  for (const { line, i } of ordered) {
+    const from = _markerCentre(_devices.get(line.from), k);
+    const to = _markerCentre(_devices.get(line.to), k);
+    const key = `${from}|${to}`;
+    let route = _routes.get(key);
+    if (!route) {
+      if (!walls) walls = wallEdges(_rooms.values(), _freeWalls);
+      route = routeThroughWalls(walls, [from[0] / CELL, from[1] / CELL], [to[0] / CELL, to[1] / CELL], size);
+      _routes.set(key, route);
+    }
+    // Lines sharing a wall run side by side instead of hiding one another.
+    const shift = ((i % 5) - 2) * 2.4 * k;
+    const points = route.map(([x, y]) => `${x * CELL + shift},${y * CELL + shift}`).join(" ");
+    const width = (line.assumed ? 1.6 : 2.2) * k;
+    const common = { points, fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" };
+    _el("polyline", { ...common, stroke: "#ffffff", "stroke-width": width + 1.8 * k,
+                      class: "link-casing" }, svg);
+    const el = _el("polyline", {
+      ...common, stroke: _statusColor(line.status), "stroke-width": width,
+      "stroke-dasharray": line.assumed ? `${5 * k} ${4 * k}` : "none",
+      class: "link " + line.status + (line.assumed ? " assumed" : ""),
+    }, svg);
+    const tip = document.createElementNS(NS, "title");
+    tip.textContent = `${line.from} → ${line.to}`
+      + (line.assumed ? " (" + _tr("map.key_assumed", "assumed") + ")" : ""); // textContent — safe
+    el.appendChild(tip);
+  }
+  _showLinkKeys(known, shown);
+}
+
+/** The key shows only the kinds of line on screen, and says why there are none. */
+function _showLinkKeys(known, shown) {
+  for (const [id, assumed] of [["keyLink", false], ["keyAssumed", true]]) {
+    const key = document.getElementById(id);
+    if (key) key.hidden = !shown.some((l) => l.assumed === assumed);
+  }
+  const none = document.getElementById("linkNone");
+  if (!none) return;
+  none.hidden = _linkShow === "off" || shown.length > 0;
+  if (!none.hidden) _setKeyText(none, known.length ? "map.links_no_problem" : "map.links_none");
+}
+
+/** The filter above the map.  Pages without it (the classic viewer) show every line. */
+function _wireLinkFilter() {
+  const buttons = typeof document.querySelectorAll === "function"
+    ? Array.from(document.querySelectorAll("#linkFilter [data-links]")) : [];
+  if (!buttons.length) return;
+  const choices = buttons.map((b) => b.getAttribute("data-links"));
+  let stored = "";
+  try { stored = localStorage.getItem("vissanic-map-links") || ""; } catch (_e) { /* storage blocked */ }
+  const pick = (value) => {
+    _linkShow = value;
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-links") === value)));
+  };
+  pick(choices.includes(stored) ? stored : "off");      // hidden until asked for
+  buttons.forEach((button) => button.addEventListener("click", () => {
+    pick(button.getAttribute("data-links"));
+    try { localStorage.setItem("vissanic-map-links", _linkShow); } catch (_e) { /* storage blocked */ }
+    if (_rooms.size) _safeRender();
+  }));
+}
+
 function _drawDevices(svg) {
   const BADGE_R    = 10;   // badge circle radius (px in SVG units)
   const k = _markerScale();
@@ -971,19 +1239,8 @@ function _drawDevices(svg) {
   for (const [id, dev] of _devices) {
     if (!dev.pos || dev.pos.length !== 2) continue;
 
-    // Nominal badge centre (centre of the grid cell).
-    const cxNom = dev.pos[0] * CELL + CELL / 2;
-    const cyNom = dev.pos[1] * CELL + CELL / 2;
-
-    // Nudge badge below title band if needed (draw position only — data unchanged).
-    let cy = cyNom;
-    if (dev.room) {
-      const rb = _roomBounds(_rooms.get(dev.room));
-      if (rb && cyNom < rb.y + TITLE_BAND + BADGE_R * k) {
-        cy = rb.y + TITLE_BAND + BADGE_R * k + 2; // 2 px breathing room
-      }
-    }
-    const cx = cxNom;
+    // Draw position only — data unchanged.
+    const [cx, cy] = _markerCentre(dev, k);
 
     const s    = _statuses.get(id) || "ok";
     const lost = s === "lost";
@@ -1102,6 +1359,7 @@ function _drawPlan() {
   _drawRooms(svg);
   _drawWalls(svg);
   _drawDoors(svg);   // door markers above walls, below labels and badges
+  _drawLinks(svg);   // under labels and badges
   _drawLabels(svg);
   _drawDevices(svg);
   _fitViewBox(svg);
@@ -1234,8 +1492,19 @@ function _renderAlertTable() {
     });
     tb.appendChild(tr);
   }
-  if (emptyEl) emptyEl.style.display = alerts.length ? "none" : "block";
-  if (countEl) countEl.textContent = String(alerts.length); // textContent — safe
+  if (emptyEl) {
+    // With no floor of one's own there is nothing to be quiet about.
+    const nothing = _ownMode && !_devices.size;
+    emptyEl.style.display = alerts.length || nothing ? "none" : "block";
+    if (_ownMode && _devices.size) {
+      // Never claim all is well while some device has not answered.
+      const unsure = Array.from(_devices.keys())
+        .some((id) => (_statuses.get(id) || "unknown") === "unknown");
+      emptyEl.hidden = false;
+      _setKeyText(emptyEl, unsure ? "map.own_some_unknown" : "map.own_quiet");
+    }
+  }
+  if (countEl) countEl.textContent = _ownMode && !_devices.size ? "" : String(alerts.length); // textContent — safe
 }
 
 /** Re-render full device list. */
@@ -1274,7 +1543,8 @@ function _updateKpis() {
   }
   const set = (id, v) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = String(v); // textContent — safe
+    // textContent — safe.  "-" when there is no floor: zero would read as "all counted".
+    if (el) el.textContent = _ownMode && !_devices.size ? "-" : String(v);
   };
   set("kpiDown", roomDown); set("kpiLost", lost + devDown); set("kpiWarn", warn); set("kpiOk", ok);
 
@@ -1334,6 +1604,7 @@ function _safeRender(errorEl) {
 
 /** Wire up UI controls and load the initial floor. */
 function _init() {
+  _wireLinkFilter();
   // Theme toggle.
   const btnTheme = document.getElementById("btnTheme");
   if (btnTheme) {
@@ -1358,6 +1629,21 @@ function _init() {
   const params       = new URLSearchParams(window.location.search);
   const buildingName = params.get("building");
   const floorName    = params.get("floor");
+
+  // The app's map shows the user's own floors.  Sample floors only on request.
+  const planEl = document.getElementById("plan");
+  if (planEl && planEl.dataset && planEl.dataset.live) {
+    const own = floorName !== null && USER_FLOOR_ID.test(floorName);
+    if (buildingName === null && (floorName === null || own)) {
+      _ownMode = true;
+      const add = document.getElementById("ownNoteAdd");
+      if (add) add.addEventListener("click", () => window.showView && window.showView("v-flr"));
+      refreshOwnFloors(floorName || "");
+      return;
+    }
+    const sample = document.getElementById("sampleNote");
+    if (sample) sample.hidden = false;
+  }
 
   if (buildingName !== null) {
     // Building mode: load building.json + show floor selector.

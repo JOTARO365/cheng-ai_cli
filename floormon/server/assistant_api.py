@@ -54,10 +54,10 @@ def create_router(
 
     @router.get("")
     async def state(request: Request) -> JSONResponse:
-        _, refused = _refuse(request, write=False)
+        session, refused = _refuse(request, write=False)
         if refused:
             return refused
-        return _ok(await asyncio.to_thread(service.active_state))
+        return _ok(await asyncio.to_thread(service.active_state, str(session.get("role"))))
 
     @router.post("/ask")
     async def ask(request: Request) -> JSONResponse:
@@ -82,7 +82,8 @@ def create_router(
                 return _err("store_error", "the data store cannot be read", 500)
             try:
                 answer = await asyncio.to_thread(
-                    service.converse, messages, assistant.system_prompt(status),
+                    service.converse, str(session.get("role")), messages,
+                    assistant.system_prompt(status),
                     "assistant_chat_with_status" if attach else "assistant_chat")
             except service.AIError as exc:
                 await audit.record(request, session, "assistant_ask", result=exc.code,

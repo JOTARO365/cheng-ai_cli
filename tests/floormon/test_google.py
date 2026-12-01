@@ -476,7 +476,7 @@ def test_full_sign_in(tmp_path):
     assert "httponly" in cookie and "samesite=lax" in cookie and "path=/auth/google" in cookie
     done = client.get(f"/auth/google/callback?state={query['state']}&code=abc")
     assert done.status_code == 303
-    assert done.headers["location"] == "/viewer/app.html?building=rpd"
+    assert done.headers["location"] == "/viewer/app.html"
     cookies = ", ".join(done.headers.get_list("set-cookie")).lower()
     assert "fm_session=" in cookies and "samesite=strict" in cookies
     assert client.get("/api/v1/status").status_code == 200

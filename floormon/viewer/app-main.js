@@ -599,7 +599,12 @@ async function _loadConnectors() {
 
 const _VIEW_LOADERS = {
   // Feature bar views
-  "v-map":  function () { _loadMapFeed(); _loadStatus(); },
+  "v-map":  function () {
+    // Own floors: viewer.js writes the live list itself, for the floor on screen.
+    if (window.ownMap && window.ownMap.active()) window.ownMap.refresh();
+    else _loadMapFeed();
+    _loadStatus();
+  },
   "v-inc":  function () { if (window.monitorViews) window.monitorViews.incidents(); },
   "v-appr": _loadApprovals,
   "v-wo":   _loadWorkorders,
@@ -671,6 +676,8 @@ function initApp() {
 
   // Show default view (also triggers _loadMapFeed + _loadStatus via _loadView).
   showView("v-map");
+  // Coming back from an AI provider's sign-in page: show its result.
+  if (window.aiViews && window.aiViews.fromSignIn()) showView("v-llm");
 
   // Load incidents count for the badge in the feature bar.
   window.apiFetch("/api/v1/incidents").then(function (r) {
@@ -688,6 +695,11 @@ function initApp() {
   setInterval(function () {
     _loadStatus();
   }, 15000);
+}
+
+// A floor has just been drawn: colour it without waiting for the next poll.
+if (typeof document.addEventListener === "function") {
+  document.addEventListener("vissanic:floorloaded", function () { _loadStatus(); });
 }
 
 // Reload the visible view after a language switch so its cards redraw.

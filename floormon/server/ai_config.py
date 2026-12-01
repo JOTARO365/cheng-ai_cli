@@ -93,6 +93,15 @@ PROVIDERS: list[dict[str, Any]] = [
         "icon": None,
     },
     {
+        "id": "codex_cli",
+        "label": "ChatGPT (Codex CLI)",
+        "kind": "external",
+        "description": "ChatGPT through the Codex CLI signed in on this machine; owner only, trial",
+        "trial_only": True,
+        "data_residency_warning": False,
+        "icon": "openai.svg",
+    },
+    {
         "id": "chatgpt_siwc",
         "label": "ChatGPT (Sign in with ChatGPT)",
         "kind": "external",

@@ -14,7 +14,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from floormon.ai import client
+from floormon.ai import client, codex_cli
 from floormon.ai.catalogue import SPECS, Spec
 from floormon.server import ai_config
 
@@ -129,6 +129,8 @@ def configured(spec: Spec) -> bool:
         return bool(key_of(spec))
     if spec.kind == "local":
         return bool(model_of(spec))
+    if spec.id == "codex_cli":
+        return codex_cli.looks_ready()
     if spec.id == "chatgpt_siwc":
         from floormon.server.siwc import load_credentials
         return bool(load_credentials().get("access_token"))
@@ -271,10 +273,17 @@ def _active() -> Spec:
     return SPECS[chosen]
 
 
-def active_state() -> dict:
-    """Which provider the system uses and whether it can answer ("reason" if not)."""
+def _check_asker(role: str, spec: Spec) -> None:
+    """A personal subscription answers its owner only, whoever activated it."""
+    if spec.kind == "subscription":
+        check(role, spec)
+
+
+def active_state(role: str) -> dict:
+    """Which provider the system uses and whether it can answer *role* ("reason" if not)."""
     try:
         spec = _active()
+        _check_asker(role, spec)
         _, model = _ready(spec)
     except AIError as exc:
         return {"available": False, "reason": exc.code}
@@ -282,10 +291,12 @@ def active_state() -> dict:
             "external": spec.external}
 
 
-def converse(messages: list[dict], system: str, data_class: str) -> dict:
+def converse(role: str, messages: list[dict], system: str, data_class: str) -> dict:
     """Send a conversation to the active provider, for any feature.  Blocking.
 
     The caller checks who may use the feature; only providers an administrator
-    activated and that can be asked ever answer.
+    activated and that can be asked ever answer, subscriptions to the owner only.
     """
-    return _send(_active(), messages, system, data_class)
+    spec = _active()
+    _check_asker(role, spec)
+    return _send(spec, messages, system, data_class)

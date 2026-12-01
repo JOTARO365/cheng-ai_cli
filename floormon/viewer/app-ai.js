@@ -197,7 +197,8 @@
     }
     // Only providers the system can send questions to are offered for system-wide use.
     if (!row.active && row.can_ask) actions.append(button(t("ai.use"), () => save(row, true), "primary"));
-    if (row.key_hint || (row.kind === "subscription" && row.configured)) {
+    // Codex keeps its own sign-in: there is nothing of ours to remove.
+    if (row.id !== "codex_cli" && (row.key_hint || (row.kind === "subscription" && row.configured))) {
       actions.append(button(t(confirming === row.id ? "ai.remove_confirm"
         : row.kind === "subscription" ? "ai.sign_out" : "ai.remove_key"), () => remove(row), "danger"));
     }
@@ -254,5 +255,22 @@
 
   if ($("aiAsk")) $("aiAsk").addEventListener("submit", ask);
 
-  global.aiViews = { providers: load };
+  /** Back from OpenAI's sign-in page (?siwc_success / ?siwc_error): remember what
+      happened and say whether the AI page should be shown. */
+  function fromSignIn() {
+    const query = new URLSearchParams(global.location.search);
+    const failed = query.get("siwc_error");
+    if (!failed && !query.has("siwc_success")) return false;
+    const code = failed && /^[a-z0-9_]{1,60}$/.test(failed) ? failed : failed ? "error" : "";
+    results.chatgpt_siwc = failed
+      ? { bad: true, text: () => t("ai.signin_failed") + " " + problem(code) }
+      : { bad: false, text: () => t("ai.signin_ok") };
+    query.delete("siwc_error");
+    query.delete("siwc_success");
+    const rest = query.toString();
+    global.history.replaceState(null, "", global.location.pathname + (rest ? "?" + rest : ""));
+    return true;
+  }
+
+  global.aiViews = { providers: load, fromSignIn };
 })(window);

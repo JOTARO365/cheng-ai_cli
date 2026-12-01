@@ -326,9 +326,12 @@ def test_only_these_pages_on_this_machine(llm, headers):
 def test_a_subscription_provider_cannot_answer():
     signed, _ = _app()
     service.save("owner", "chatgpt_siwc")
-    staff = signed("sam")
-    assert staff.get("/api/v1/assistant").json()["data"]["reason"] == "ask_unsupported"
-    assert _ask(staff).json()["error"]["code"] == "ask_unsupported"
+    boss = signed("boss")
+    assert boss.get("/api/v1/assistant").json()["data"]["reason"] == "ask_unsupported"
+    assert _ask(boss).json()["error"]["code"] == "ask_unsupported"
+    staff = signed("sam")                       # a personal sign-in is not theirs at all
+    assert staff.get("/api/v1/assistant").json()["data"]["reason"] == "owner_only"
+    assert _ask(staff).json()["error"]["code"] == "owner_only"
 
 
 @pytest.mark.parametrize("body", [{}, {"messages": []}, {"messages": "x"}])

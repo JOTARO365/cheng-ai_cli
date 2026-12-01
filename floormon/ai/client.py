@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from floormon.ai import codex_cli
 from floormon.ai.catalogue import Spec
 
 log = logging.getLogger(__name__)
@@ -112,6 +113,11 @@ def ask(
 
     *messages* are {"role": "user"|"assistant", "content": text}, the person first.
     """
+    if spec.id == "codex_cli":                 # a program on this machine, not HTTP
+        try:
+            return codex_cli.ask(messages, system, model)
+        except codex_cli.CodexError as exc:
+            raise ClientError(exc.code) from None
     base = base_url.rstrip("/")
     headers = _headers(spec, key)
     limit = _MAX_TOKENS.get(spec.id, 1024)

@@ -23,7 +23,7 @@ $env:FM_FLOOR_AI          = "codex"  # "add floor": Codex CLI draws rooms from a
 
 Write-Host ""
 Write-Host "VISSANIC demo server -> http://127.0.0.1:8765" -ForegroundColor Cyan
-Write-Host "  App (blueprint):  http://127.0.0.1:8765/viewer/app.html?building=rpd"
+Write-Host "  App (blueprint):  http://127.0.0.1:8765/viewer/app.html"
 Write-Host "  Classic viewer:   http://127.0.0.1:8765/viewer/index.html?building=rpd"
 Write-Host "  Break a device (2nd window): .\.venv\Scripts\python.exe -m floormon.lab down sw-core --scenario $env:FM_LAB_SCENARIO"
 Write-Host "  Bring it back:               .\.venv\Scripts\python.exe -m floormon.lab up sw-core --scenario $env:FM_LAB_SCENARIO"

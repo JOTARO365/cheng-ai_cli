@@ -77,6 +77,9 @@ def get_provider(brain: "Brain | None" = None) -> LLMProvider:
         saved_id = None
         _get_key = lambda pid: None  # noqa: E731
 
+    if saved_id == "codex_cli":
+        saved_id = None     # the web assistant's own lane; this older program cannot use it
+
     # ai_config saved provider takes precedence over env
     provider_name = (
         saved_id

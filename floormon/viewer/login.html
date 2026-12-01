@@ -69,8 +69,11 @@ body.card-in .card { opacity:1; transform:none; }
 .pane[hidden] { display:none; }
 .fld { display:block; font-size:12px; color:var(--muted); margin-top:6px; }
 .hint { margin:6px 0 0; font-size:12px; color:var(--muted); }
-.lang { font:500 11px var(--mono); border:1px solid var(--border); background:#fff; color:var(--ink-soft); border-radius:4px; padding:1px 6px; cursor:pointer; margin-right:8px; }
-.lang b { font-weight:500; opacity:.45; }
+.lang { font:500 11px var(--mono); border:1px solid var(--border); background:#fff; color:var(--ink-soft); padding:1px 7px; cursor:pointer; }
+.lang-seg { display:inline-flex; margin-right:8px; }
+.lang-seg .lang:first-child { border-radius:4px 0 0 4px; }
+.lang-seg .lang:last-child { border-radius:0 4px 4px 0; border-left:0; }
+.lang[aria-pressed="true"] { background:var(--ink); border-color:var(--ink); color:#fff; }
 .plogo { flex:none; width:26px; height:26px; border:1px solid var(--ink-faint); border-radius:6px; background:#fff;
   display:grid; place-items:center; color:var(--ink); }
 .plogo svg { width:16px; height:16px; fill:currentColor; }
@@ -148,7 +151,7 @@ body.docked .bp-panel { clip-path:inset(0 0 0 0); }
     <div class="meta">SHEET L-00 · SIGN-IN · REV 0.1</div>
   </div>
   <section class="card" id="card" aria-labelledby="t">
-    <div class="h"><button class="lang" id="langBtn" type="button" aria-label="Switch language">TH · <b>EN</b></button><span id="cardTag">AUTH · GOOGLE</span><span id="cardNote">invite-only</span></div>
+    <div class="h"><span class="lang-seg" role="group" aria-label="Language"><button class="lang" id="langTh" type="button" lang="th" aria-pressed="true">TH</button><button class="lang" id="langEn" type="button" lang="en" aria-pressed="false">EN</button></span><span id="cardTag">AUTH · GOOGLE</span><span id="cardNote">invite-only</span></div>
     <div class="b" id="step1">
       <button class="ai-chip" id="aiChip" type="button" title="สถานะการเชื่อมต่อ Claude AI (คลิกเพื่อลองสถานะอื่นในต้นแบบ)"><i></i><span>AI · ยังไม่เชื่อมต่อ</span></button>
       <h1 id="t" data-i18n="login.title">เข้าสู่ระบบ</h1>

@@ -40,7 +40,7 @@ COOKIE = "fm_session"
 STATE_COOKIE = "fm_google_state"
 GOOGLE_PATH = "/auth/google"
 LOGIN_PAGE = "/viewer/login.html"
-APP_PAGE = "/viewer/app.html?building=rpd"
+APP_PAGE = "/viewer/app.html"
 
 # Needs no sign-in.  /ingest/events checks its own signature; /auth/callback its own state.
 PUBLIC = frozenset({

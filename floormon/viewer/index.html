@@ -35,7 +35,9 @@
   </div>
   <span class="sp"></span>
   <!-- TH/EN language toggle (T-09d) -->
-  <button id="indexLangBtn" type="button" class="btn icon" aria-label="Toggle language TH/EN">TH/EN</button>
+  <div class="lang-seg" role="group" aria-label="Language">
+    <button type="button" data-lang-pick="th" lang="th" aria-pressed="true">TH</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">EN</button>
+  </div>
   <button id="btnTheme" type="button" class="btn icon" aria-label="Toggle theme">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
