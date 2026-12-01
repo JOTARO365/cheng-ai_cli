@@ -498,6 +498,7 @@ def main() -> None:
         irc_configured=bool(irc_host),
         accounts=accounts,
         lan_url=lambda: door["lan"].url if "lan" in door else "",
+        address_book=here.parent / "data" / "devices" / "addresses.json",
     )
 
     # Wire startup: start collector runtime and IRC bot inside uvicorn's event loop.
@@ -521,6 +522,14 @@ def main() -> None:
         if work is not None:
             from floormon.work.notices import watch_sla
             irc_tasks.append(asyncio.create_task(watch_sla(work, app.state), name="sla-watch"))
+        # Shared, changed or moved device addresses, to e-mail and the team chat.
+        book = getattr(getattr(app, "state", None), "addresses", None)
+        if book is not None:
+            from floormon.devices.addresses import watch as watch_addresses
+            from floormon.work.notices import send as send_notice
+            irc_tasks.append(asyncio.create_task(watch_addresses(
+                book, lambda kind, params: send_notice(app.state, kind, params)),
+                name="address-watch"))
         if accounts is not None and work is not None:
             from floormon.lan.app import create_lan_app
             from floormon.lan.control import Controller

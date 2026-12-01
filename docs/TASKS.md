@@ -633,3 +633,9 @@ S27 (แกน): T-89 → T-90 → T-92 → T-91 (ต่อจาก T-01/T-02/T
 - ทำแล้ว: floormon/lan/control.py, server/lan_api.py, viewer/app-server.js; เปิดปิดประตูระหว่างระบบทำงาน; ตัวเลือก 3 ส่วน
 - ยังไม่ทำ: QR code (ต้องเพิ่มแพ็กเกจ รอผู้ใช้), เปิดไฟร์วอลล์ให้อัตโนมัติ (งานของตัวติดตั้งแอป), แชททีมจากเครื่องพนักงาน
 - ยังไม่ได้ลอง: จากเครื่องอื่นจริง
+
+## ที่อยู่ของเครื่อง — S27 ส่วนแรก (ผู้ใช้สั่ง 2026-12-01 "สรุปแผนแล้วทำต่อ"; ยังไม่ audit)
+- สรุปเทียบแผน: docs/STATUS_VS_PLAN.md
+- ทำแล้ว (บางส่วนของ T-89..T-91): floormon/devices/addresses.py, server/address_api.py, viewer/app-addresses.js; จำ MAC, IP ชน, เครื่องเปลี่ยน, ย้าย IP, ยอมรับเครื่องใหม่, แจ้งเตือน (docs/ADDRESSES.md)
+- ต่างจากแผน: เก็บเป็นไฟล์ data/devices/addresses.json แทนตาราง fm_device (ไม่ต้องรอ migration)
+- ยังไม่ทำ: ip_plan.yaml, แนะนำ IP ว่าง, สถานะ lost/relocated, DHCP/ตาราง MAC ของ switch, ตัวหาตำแหน่ง; ยังไม่ได้ลองกับเครือข่ายจริง

@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 
 def create_router(*, service: WorkService, store: Any, floor_data: dict, user_floors: Any,
                   verifier: Any, allowed_origins: frozenset[str],
-                  printers: Any = None) -> APIRouter:
+                  printers: Any = None, addresses: Any = None) -> APIRouter:
     router = APIRouter(prefix="/api/v1/tickets")
     limiter = assistant.Limiter()
 
@@ -61,6 +61,8 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
         rows = device_rows(floor_data, user_floors, store)
         if printers is not None:              # what the printers themselves report
             rows = printers.annotate(rows)
+        if addresses is not None:             # shared, changed or moved addresses
+            rows = addresses.annotate(rows)
         return assistant.snapshot(rows, list(active_incidents(store)), datetime.now(timezone.utc))
 
     @router.get("/{ticket_id}/triage")

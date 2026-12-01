@@ -427,6 +427,11 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## Device addresses (added 2026-12-01; docs/ADDRESSES.md)
+- `GET /api/v1/addresses` -> `{devices:[{device_id,name,room,floor,ip,mac,since,accepted_by,state,finding}], checked_at, can_accept}`
+- `POST /api/v1/addresses/check`, `/find` (429 `busy`, 503 `scan_unavailable`) -> the same plus `new`
+- `POST /api/v1/addresses/{device_id}/accept {mac}` (owner/IT admin; 409 `changed`, `nothing_to_accept`)
+
 ## The Server page (added 2026-12-01; docs/LAN.md)
 - `GET /api/v1/server/lan` -> `{available, can_change, running, enabled, address, port, addresses, parts:{report,mine,answers}, url, error, from_command, fingerprint, agent_kit}`
 - `POST /api/v1/server/lan {enabled, address, port, parts}` (owner/IT admin; 403 `sign_in_again` to open or move; 400 `bad_address`, `bad_port`; 409 `port_busy`)

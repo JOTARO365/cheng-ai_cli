@@ -457,6 +457,7 @@ const _VIEW_LOADERS = {
     else _loadMapFeed();
     _loadStatus();
     if (window.printerViews) window.printerViews.map();
+    if (window.addressViews) window.addressViews.map();
   },
   "v-inc":  function () { if (window.monitorViews) window.monitorViews.incidents(); },
   "v-appr": function () { if (window.workViews) window.workViews.approvals(); },
@@ -480,6 +481,7 @@ const _VIEW_LOADERS = {
   "v-dev":    function () {
     if (window.monitorViews) window.monitorViews.devices();
     if (window.printerViews) window.printerViews.devices();
+    if (window.addressViews) window.addressViews.devices();
   },
   "v-alr":    function () { if (window.monitorViews) window.monitorViews.notifications(); },
   "v-llm":    function () { if (window.aiViews) window.aiViews.providers(); },

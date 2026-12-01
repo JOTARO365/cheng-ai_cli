@@ -1,0 +1,309 @@
+"""Remember the hardware address (MAC) behind each device on the user's floors, and
+say when something else answers, when two machines share an address, or when a
+device turns up at another address.
+
+Read only: it asks "who has this address?" (ARP) on this computer's own network
+and changes nothing there.  The first hardware seen at a device's address is
+remembered; IT accepts a new one after a replacement.  Limits, which the page
+states too: only the same network segment can be asked; a MAC can be copied; the
+randomised MACs of phones do not identify anything and are never remembered; two
+machines on one address are noticed when different ones answer at different
+times, not instantly.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import logging
+import os
+import sys
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from floormon.lan.net import is_lan_or_local
+from floormon.probes import arp, lan_scan
+
+log = logging.getLogger(__name__)
+
+SHARED_WINDOW = timedelta(minutes=15)      # two machines seen this close together: a conflict
+WATCH_SEC = 60.0
+SCAN_REUSE_SEC = 20.0
+SEEN_KEPT = 6
+
+
+class AddressError(Exception):
+    def __init__(self, code: str, status: int = 400) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status = status
+
+
+def mac_text(raw: bytes) -> str:
+    return "-".join(f"{b:02X}" for b in raw)
+
+
+def is_stable(mac: str) -> bool:
+    """A maker's address: not randomised (locally administered) and not a group address."""
+    try:
+        first = int(mac[:2], 16)
+    except ValueError:
+        return False
+    return len(mac) == 17 and not first & 0x03 and mac != "00-00-00-00-00-00"
+
+
+def ask_network(ip: str) -> str | None:
+    """The MAC that answers at *ip* now; "" if none answers; None if it cannot be asked."""
+    if sys.platform != "win32":
+        return None
+    try:
+        address = ipaddress.IPv4Address(ip)
+        interface = arp._direct_interface(address)
+        if interface is None:                      # behind a router, or this computer
+            return None
+        raw = arp.resolve_mac(address, interface)
+    except (ValueError, OSError, AttributeError) as exc:
+        log.debug("addresses: cannot ask %s: %s", ip, exc)
+        return None
+    return mac_text(raw) if raw else ""
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class AddressBook:
+    def __init__(self, path: Path | None, rows: Callable[[], list[dict]], *,
+                 resolve: Callable[[str], str | None] = ask_network,
+                 scan: Callable[[], dict] = lan_scan.scan_lan,
+                 clock: Callable[[], datetime] = _now) -> None:
+        self.path = path                       # None keeps everything in memory
+        self._rows = rows                      # monitored devices (monitor_api rows)
+        self._resolve = resolve
+        self._scan = scan
+        self._clock = clock
+        self._lock = threading.RLock()
+        self._data: dict | None = None
+        self._asked: dict[str, str] = {}       # what the last check heard, per device
+        self._checked_at = ""
+        self._scanned: tuple[datetime, dict] | None = None
+
+    # ── what is kept ────────────────────────────────────────────────────────
+
+    def _book(self) -> dict:
+        if self._data is None:
+            data: Any = {}
+            if self.path is not None:
+                try:
+                    data = json.loads(self.path.read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    data = {}
+                except (OSError, ValueError) as exc:
+                    log.error("addresses: cannot read %s (%s); starting empty",
+                              self.path, type(exc).__name__)
+                    data = {}
+            if not isinstance(data, dict):
+                data = {}
+            self._data = {key: data[key] if isinstance(data.get(key), dict) else {}
+                          for key in ("known", "seen", "findings")}
+        return self._data
+
+    def _save(self) -> None:
+        if self.path is None:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            staging = self.path.with_name(self.path.name + ".new")
+            staging.write_text(json.dumps(self._book(), ensure_ascii=False, indent=1),
+                               encoding="utf-8")
+            os.replace(staging, self.path)
+        except OSError as exc:
+            log.error("addresses: cannot save: %s", type(exc).__name__)
+
+    def _targets(self) -> dict[str, dict]:
+        return {d["id"]: d for d in self._rows()
+                if d.get("source") == "user" and d.get("ip") and is_lan_or_local(d["ip"])}
+
+    def _owner(self, mac: str, besides: str) -> str:
+        return next((i for i, k in self._book()["known"].items()
+                     if k["mac"] == mac and i != besides), "")
+
+    # ── findings ────────────────────────────────────────────────────────────
+
+    def _found(self, device_id: str, kind: str, row: dict, **facts: str) -> dict | None:
+        """Keep a finding.  Returns it when it is new (so IT is told once)."""
+        findings = self._book()["findings"]
+        before = findings.get(device_id)
+        finding = {"kind": kind, "ip": row["ip"], "since": self._clock().isoformat(), **facts}
+        same = before is not None and all(before.get(k) == v for k, v in finding.items()
+                                          if k != "since")
+        if same:
+            return None
+        findings[device_id] = finding
+        return {"device_id": device_id, "name": row["name"], **finding}
+
+    def _judge(self, device_id: str, row: dict, mac: str) -> dict | None:
+        book, now = self._book(), self._clock()
+        known = book["known"].get(device_id)
+        # The answers in the order they changed, newest first: one row per run of the same one.
+        history = [s for s in book["seen"].get(device_id, []) if s["ip"] == row["ip"]]
+        if history and history[0]["mac"] == mac:
+            history.pop(0)
+        history = [{"mac": mac, "ip": row["ip"], "at": now.isoformat()}] + history
+        book["seen"][device_id] = history[:SEEN_KEPT]
+        if not is_stable(mac):                     # nothing to remember or compare
+            return None
+        owner = self._owner(mac, device_id)
+        if known is None:
+            if owner:                              # another device's hardware is here
+                return self._found(device_id, "other_device", row, found=mac, expected="",
+                                   owner=owner)
+            book["known"][device_id] = {"mac": mac, "since": now.isoformat(), "accepted_by": ""}
+            book["findings"].pop(device_id, None)
+            return None
+        recent = [s["mac"] for s in book["seen"][device_id]
+                  if now - datetime.fromisoformat(s["at"]) <= SHARED_WINDOW
+                  and is_stable(s["mac"])]
+        other = next((m for m in recent if m != known["mac"]), "")
+        # Back and forth means two machines; a single change is a replacement.
+        if other and known["mac"] in recent and len(recent) >= 3:
+            return self._found(device_id, "shared", row, expected=known["mac"], found=other,
+                               owner=self._owner(other, device_id))
+        if mac != known["mac"]:
+            return self._found(device_id, "changed", row, expected=known["mac"], found=mac,
+                               owner=owner)
+        book["findings"].pop(device_id, None)      # the right one answers alone again, here
+        return None
+
+    # ── what others ask ─────────────────────────────────────────────────────
+
+    def check(self) -> list[dict]:
+        """Ask every device's address once.  Returns the findings that are new.  Blocking."""
+        targets = self._targets()
+        answers = {i: self._resolve(row["ip"]) for i, row in targets.items()}
+        with self._lock:
+            book, new = self._book(), []
+            on_plans = {d["id"] for d in self._rows() if d.get("source") == "user"}
+            for part in ("known", "seen", "findings"):     # forget devices taken off the plans
+                for gone in set(book[part]) - on_plans:
+                    del book[part][gone]
+            for device_id, mac in answers.items():
+                self._asked[device_id] = "cannot" if mac is None else mac
+                if mac:
+                    finding = self._judge(device_id, targets[device_id], mac)
+                    if finding:
+                        new.append(finding)
+            self._checked_at = self._clock().isoformat()
+            self._save()
+            return new
+
+    def find_moved(self) -> list[dict]:
+        """Look through the local network for remembered hardware at other addresses."""
+        now = self._clock()
+        if self._scanned is None or (now - self._scanned[0]).total_seconds() >= SCAN_REUSE_SEC:
+            try:
+                self._scanned = (now, self._scan())
+            except lan_scan.LanScanError as exc:
+                log.warning("addresses: cannot scan: %s", exc)
+                raise AddressError("scan_unavailable", 503) from None
+        at: dict[str, list[str]] = {}
+        for device in self._scanned[1].get("devices", []):
+            at.setdefault(str(device.get("mac", "")), []).append(str(device.get("ip", "")))
+        targets = self._targets()
+        with self._lock:
+            new = []
+            for device_id, known in self._book()["known"].items():
+                row = targets.get(device_id)
+                places = at.get(known["mac"])
+                if row is None or not places or row["ip"] in places:
+                    continue
+                finding = self._found(device_id, "moved", row, expected=known["mac"],
+                                      found=known["mac"], found_ip=places[0], owner="")
+                if finding:
+                    new.append(finding)
+            self._save()
+            return new
+
+    def accept(self, actor: str, device_id: str, mac: object) -> None:
+        """IT says the hardware now at this device's address is the right one."""
+        with self._lock:
+            book = self._book()
+            finding = book["findings"].get(device_id)
+            if finding is None or finding["kind"] not in ("changed", "shared", "other_device"):
+                raise AddressError("nothing_to_accept", 409)
+            if mac != finding["found"]:
+                raise AddressError("changed", 409)     # something newer was found meanwhile
+            for other, known in list(book["known"].items()):
+                if known["mac"] == mac and other != device_id:
+                    del book["known"][other]           # it belongs here now
+            book["known"][device_id] = {"mac": mac, "since": self._clock().isoformat(),
+                                        "accepted_by": actor}
+            book["seen"].pop(device_id, None)
+            del book["findings"][device_id]
+            self._save()
+
+    def listed(self) -> dict:
+        rows = {d["id"]: d for d in self._rows() if d.get("source") == "user"}
+        with self._lock:
+            book = self._book()
+            shown = []
+            for device_id, row in rows.items():
+                known = book["known"].get(device_id) or {}
+                finding = book["findings"].get(device_id)
+                if finding and finding.get("owner") in rows:
+                    finding = {**finding, "owner_name": rows[finding["owner"]]["name"]}
+                heard = self._asked.get(device_id)
+                if not row.get("ip"):
+                    state = "no_address"
+                elif heard is None:
+                    state = "not_checked"
+                elif heard == "cannot":
+                    state = "cannot_ask"
+                elif heard == "":
+                    state = "silent"
+                else:
+                    state = "answers" if is_stable(heard) else "random"
+                shown.append({"device_id": device_id, "name": row["name"], "room": row["room"],
+                              "floor": row["floor"], "ip": row.get("ip", ""),
+                              "mac": known.get("mac", ""), "since": known.get("since", ""),
+                              "accepted_by": known.get("accepted_by", ""), "state": state,
+                              "finding": finding})
+            shown.sort(key=lambda d: (d["finding"] is None, d["name"]))
+            return {"devices": shown, "checked_at": self._checked_at}
+
+    def annotate(self, rows: list[dict]) -> list[dict]:
+        """The device rows with a note on each address problem, for the AI's status text."""
+        words = {"shared": "two machines answer at its address",
+                 "changed": "different hardware answers at its address",
+                 "other_device": "another listed device answers at its address",
+                 "moved": "its hardware was found at another address"}
+        with self._lock:
+            found = {i: words[f["kind"]] for i, f in self._book()["findings"].items()
+                     if f.get("kind") in words}
+        return [{**d, "note": "; ".join(p for p in (d.get("note"), found[d["id"]]) if p)}
+                if d["id"] in found else d for d in rows]
+
+
+def notice_of(finding: dict) -> tuple[str, dict]:
+    """(notice kind, its words) for a new finding."""
+    return ("address_" + finding["kind"], {
+        "device": finding["name"], "ip": finding["ip"], "expected": finding.get("expected", ""),
+        "found": finding.get("found", ""), "found_ip": finding.get("found_ip", "")})
+
+
+async def watch(book: AddressBook, tell: Callable[[str, dict], Any], *,
+                every: float = WATCH_SEC) -> None:
+    """Check now and then while the system runs, and tell IT about what is new."""
+    import asyncio
+    failing = False
+    while True:
+        try:
+            for finding in await asyncio.to_thread(book.check):
+                tell(*notice_of(finding))
+            failing = False
+        except Exception:  # noqa: BLE001 - keep watching
+            if not failing:
+                log.exception("addresses: check failed; will keep trying")
+            failing = True
+        await asyncio.sleep(every)

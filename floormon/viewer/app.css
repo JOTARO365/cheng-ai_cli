@@ -858,3 +858,6 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .srv-fields input, .srv-fields select { font: inherit; }
 .srv-step { border-top: 1px dashed var(--ink-faint, #c9d8ef); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .srv-print { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ── Device addresses (app-addresses.js) ────────────────────────────────── */
+#devAddresses, #mapAddresses .card { margin-top: 12px; }

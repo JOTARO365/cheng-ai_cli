@@ -145,6 +145,7 @@ def create_app(
     accounts: Any = None,
     google: Any = None,
     lan_url: "str | Callable[[], str]" = "",
+    address_book: "str | os.PathLike | None" = None,
 ) -> FastAPI:
     """Create and configure the FastAPI app.
 
@@ -589,10 +590,18 @@ def create_app(
         from floormon.server.printer_api import create_router as _create_printer_router
         app.state.printers = _Printers(lambda: _device_rows(_floor, user_floors, store))
         app.include_router(_create_printer_router(printers=app.state.printers, verifier=_verifier))
+        from floormon.devices.addresses import AddressBook as _AddressBook
+        from floormon.server.address_api import create_router as _create_address_router
+        app.state.addresses = _AddressBook(
+            Path(address_book) if address_book else None,
+            lambda: _device_rows(_floor, user_floors, store))
+        app.include_router(_create_address_router(
+            book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.assistant_api import create_router as _create_assistant_router
         app.include_router(_create_assistant_router(
             store=store, floor_data=_floor, user_floors=user_floors,
-            verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers))
+            verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers,
+            addresses=app.state.addresses))
         from floormon.server.work_api import build_service as _work_service
         from floormon.server.work_api import create_router as _create_work_router
         app.state.work = _work_service(store, _floor, user_floors, accounts)
@@ -615,7 +624,8 @@ def create_app(
         from floormon.server.triage_api import create_router as _create_triage_router
         app.include_router(_create_triage_router(
             service=app.state.work, store=store, floor_data=_floor, user_floors=user_floors,
-            verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers))
+            verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers,
+            addresses=app.state.addresses))
         app.include_router(_create_monitor_router(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,
