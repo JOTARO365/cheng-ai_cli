@@ -67,6 +67,13 @@ class MemoryRepo:
         rows.sort(key=lambda p: -p["triage_id"])
         return rows
 
+    def rounds_of(self, ticket_id: int) -> list[dict]:
+        """Every look at the ticket, replaced ones too, oldest first."""
+        with self._lock:
+            rows = [copy.deepcopy(p) for p in self._proposals.values() if p["ticket_id"] == ticket_id]
+        rows.sort(key=lambda p: p["triage_id"])
+        return rows
+
     def supersede_proposals(self, ticket_id: int) -> None:
         """A new look replaces the one that still waits; decided ones stay."""
         with self._lock:
@@ -238,6 +245,10 @@ class PgRepo:
         return self._rows(
             "SELECT * FROM fm_ticket_triage WHERE ticket_id = ANY(%s)"
             " AND status <> 'superseded' ORDER BY triage_id DESC", (list(ticket_ids),))
+
+    def rounds_of(self, ticket_id: int) -> list[dict]:
+        return self._rows("SELECT * FROM fm_ticket_triage WHERE ticket_id = %s ORDER BY triage_id",
+                          (ticket_id,))
 
     def supersede_proposals(self, ticket_id: int) -> None:
         self._rows("UPDATE fm_ticket_triage SET status = 'superseded'"

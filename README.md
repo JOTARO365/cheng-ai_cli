@@ -107,6 +107,7 @@ cd deploy\db; docker compose up -d; cd ..\..             # PostgreSQL ที่ 
 [ที่อยู่ของเครื่อง](docs/ADDRESSES.md) ·
 [Backup / Cert](docs/WATCH.md) ·
 [คลังความรู้](docs/KNOWLEDGE.md) ·
+[AI ช่วยตั๋วและ profile](docs/AI_TICKETS.md) ·
 [File Doctor และหน้าช่าง](docs/FILE_DOCTOR.md) ·
 [วัดผล AI](docs/AI_EVAL.md) ·
 [ทะเบียนอุปกรณ์](docs/ASSETS.md) ·
@@ -133,8 +134,8 @@ cd deploy\db; docker compose up -d; cd ..\..             # PostgreSQL ที่ 
 node --test tests/floormon/viewer/*.mjs
 ```
 
-ผลบนเครื่องพัฒนา 2026-12-01: Python (`tests/floormon`, `tests/providers`) ผ่าน 2,980 ข้อ ข้าม 1,
-JavaScript ผ่าน 930 ข้อ บางชุดต้องมี PostgreSQL และใช้ฐานข้อมูลชั่วคราว
+ผลบนเครื่องพัฒนา 2026-12-01: Python (`tests/floormon`, `tests/providers`) ผ่าน 3,024 ข้อ ข้าม 1,
+JavaScript ผ่าน 931 ข้อ บางชุดต้องมี PostgreSQL และใช้ฐานข้อมูลชั่วคราว
 
 ## ข้อจำกัดตอนนี้
 - ฝ่าย IT ใช้จากเครื่องที่รันเซิร์ฟเวอร์เท่านั้น จากเครื่องอื่นใช้ได้เฉพาะหน้าแจ้งปัญหาของพนักงาน และยังไม่ได้ทดลองบนอุปกรณ์จริง

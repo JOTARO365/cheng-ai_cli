@@ -25,6 +25,8 @@
   let linkAsked = 0;               // the proposal whose approval was refused for a link
   let jobs = null;                 // the computer work of this ticket (app-jobs.js)
   let printer = null;              // what the ticket's printer reports (app-printers.js)
+  let profile = null;              // what is kept about the reporter (app-profile.js)
+  let added = "";                  // IT's note for the next round
 
   function el(tag, props, ...kids) {
     const node = Object.assign(doc.createElement(tag), props || {});
@@ -75,7 +77,9 @@
     if (row.status !== "proposed") {
       marks.append(pill(t("tri.s_" + row.status), row.status === "approved" ? "ok" : "off"));
     }
+    if (body.round) marks.append(pill(t("tri.round") + " " + body.round + "/" + found.rounds_max, "off"));
     box.append(marks);
+    if (body.note) box.append(part(t("tri.note_was"), body.note));
     if (row.action) {
       box.append(part(t("tri.proposed_action"),
         t("tri.a_" + row.action) + (body.device ? " · " + body.device : "")));
@@ -116,6 +120,9 @@
   }
 
   function askBox() {
+    if (found.rounds >= found.rounds_max) {
+      return el("div", { className: "tri-box" }, el("div", { className: "mon-warn", textContent: t("tri.rounds_used") }));
+    }
     const provider = found.provider || {};
     const who = provider.available
       ? [t("ai.name_" + provider.provider), provider.model,
@@ -126,13 +133,17 @@
     const send = button(t(busy ? "tri.sending" : found.proposal ? "tri.send_again" : "tri.send"), ask,
       found.proposal ? "" : "primary");
     send.disabled = busy || !provider.available;
+    const note = el("textarea", { id: "triNote", rows: 2, maxLength: 600, value: added, disabled: busy });
+    note.oninput = () => { added = note.value; };
     const sends = [found.sends, attach ? found.status_text : ""].filter(Boolean).join("\n\n");
     return el("div", { className: "tri-box" },
-      el("b", { textContent: t("tri.ask_title") }),
+      el("b", { textContent: t("tri.ask_title") + " — " + t("tri.round") + " " + (found.rounds + 1) + "/" + found.rounds_max }),
       el("div", { className: provider.available && !provider.external ? "sub" : "mon-warn", textContent: who }),
       el("div", { className: "sub", textContent: t("tri.sends") }),
       el("pre", { className: "tri-sends", textContent: sends }),
       el("label", { className: "wk-check" }, check, el("span", { textContent: t("tri.attach") })),
+      el("label", { className: "tri-part" }, el("b", { textContent: t("tri.note") }), note),
+      el("div", { className: "sub", textContent: t("tri.note_hint") }),
       el("div", { className: "mon-actions" }, send));
   }
 
@@ -150,6 +161,7 @@
       if (found.ready && !found.ended) parts.push(askBox());
     }
     if (jobs) parts.push(jobs.node);
+    if (profile) parts.push(profile.node);
     $("triBody").replaceChildren(...parts);
   }
 
@@ -194,8 +206,11 @@
     await load();
   }
 
-  const ask = () => send((id) => global.apiPost("/api/v1/tickets/" + id + "/triage",
-    { include_status: attach }, { timeoutMs: ASK_TIMEOUT_MS }), null);
+  const ask = () => send(async (id) => {
+    await global.apiPost("/api/v1/tickets/" + id + "/triage",
+      { include_status: attach, note: added, seen: found && found.seen }, { timeoutMs: ASK_TIMEOUT_MS });
+    added = "";
+  }, null);
 
   function decide(triageId, decision) {
     const reply = typed && typed.id === triageId ? typed.text : "";
@@ -215,6 +230,9 @@
     if (jobs) jobs.close();
     jobs = global.jobViews ? global.jobViews.box(row) : null;
     printer = global.printerViews && row.device_id ? global.printerViews.box(row.device_id) : null;
+    if (profile) profile.close();
+    profile = global.profileViews ? global.profileViews.box(row, load) : null;
+    added = "";
     found = null;
     typed = null;
     note = null;
@@ -234,11 +252,15 @@
       if (jobs) jobs.close();
       jobs = null;
       printer = null;
+      if (profile) profile.close();
+      profile = null;
+      added = "";
       $("triBody").replaceChildren();
     });
     doc.addEventListener("vissanic:langchange", () => {
       if (jobs) jobs.redraw();
       if (printer) printer.redraw();
+      if (profile) profile.redraw();
       draw();
     });
   }

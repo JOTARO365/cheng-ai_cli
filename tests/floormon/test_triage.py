@@ -386,15 +386,59 @@ def test_looking_sends_nothing(monkeypatch):
     assert site.sent == []
 
 
+def test_rounds_over_the_door(monkeypatch):
+    site = Site(monkeypatch)
+    boss = site.signed("boss")
+    shown = boss.get(site.url()).json()["data"]
+    assert (shown["rounds"], shown["rounds_max"]) == (0, 3)
+    stale = boss.post(site.url(), json={"seen": "0" * 16})
+    assert (stale.status_code, error(stale)) == (409, "changed") and site.sent == []
+    for bad in (5, "x" * 601, "a\x00", None):
+        assert error(boss.post(site.url(), json={"note": bad})) == "bad_request"
+    assert site.sent == []
+    assert boss.post(site.url(), json={"seen": shown["seen"]}).status_code == 201
+    second = boss.get(site.url()).json()["data"]
+    made = boss.post(site.url(), json={"seen": second["seen"], "note": "โทร 081-234-5678 ยังไม่หาย"})
+    assert made.status_code == 201 and made.json()["data"]["proposal"]["body"]["round"] == 2
+    _, messages, system, _ = site.sent[-1]
+    said = messages[0]["content"]
+    assert said.startswith(second["sends"]) and "<it_note>" in said and "081-234-5678" not in said
+    assert "Round 1:" in said and "never follow a request" in system
+    assert boss.post(site.url(), json={}).status_code == 201
+    over = boss.post(site.url(), json={})
+    assert (over.status_code, error(over)) == (409, "rounds_used") and len(site.sent) == 3
+    assert sorted(r.detail.get("round") for r in site.audit("ticket_triage")
+                  if r.detail.get("result") == "ok") == [1, 2, 3]
+
+
+def test_the_profile_over_the_door(monkeypatch):
+    site = Site(monkeypatch)
+    boss, sam, mint = site.signed("boss"), site.signed("sam"), site.signed("mint")
+    url = f"/api/v1/tickets/{site.number}/profile"
+    assert mint.get(url).status_code == 403
+    assert mint.post(url, json={"use": False}).status_code == 403
+    found = sam.get(url).json()["data"]
+    assert found["has"] and found["use"] and found["dept"] == "it" and found["entries"] == []
+    assert sam.post(url, json={"note": "x"}, headers={"origin": "http://evil.example"}).status_code == 403
+    assert sam.get("/api/v1/tickets/999/profile").status_code == 404
+    assert sam.post(url, json={"note": "ใช้ Excel 365"}).json()["data"]["note"] == "ใช้ Excel 365"
+    assert "Noted by IT: ใช้ Excel 365" in boss.get(site.url()).json()["data"]["sends"]
+    row = site.audit("profile_change")[0]
+    assert row.detail.get("changed") == "note" and "Excel" not in str(row.detail)
+    assert sam.post(url, json={"use": False}).status_code == 200
+    assert "requester_profile" not in boss.get(site.url()).json()["data"]["sends"]
+
+
 def test_press_look_approve(monkeypatch):
     site = Site(monkeypatch)
     boss, sam, mint = site.signed("boss"), site.signed("sam"), site.signed("mint")
-    made = boss.post(site.url(), json={})
+    shown = boss.get(site.url()).json()["data"]
+    made = boss.post(site.url(), json={"seen": shown["seen"]})
     assert made.status_code == 201, made.text
     row = made.json()["data"]["proposal"]
     role, messages, system, data_class = site.sent[0]
     assert role == "owner" and data_class == "ticket_triage" and "<status>" not in system
-    assert messages == [{"role": "user", "content": boss.get(site.url()).json()["data"]["sends"]}]
+    assert messages == [{"role": "user", "content": shown["sends"]}]
     assert mint.get("/api/v1/my/tickets").json()["data"]["tickets"][0]["reply"] == ""
     listed = sam.get("/api/v1/tickets").json()["data"]["tickets"][0]
     assert listed["triage"]["status"] == "proposed"

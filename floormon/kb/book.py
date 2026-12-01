@@ -263,6 +263,12 @@ class KnowledgeBook:
         with self._lock:
             return {g["id"]: g["keywords"] for g in self._book()["guides"] if g["status"] == "reviewed"}
 
+    def reviewed_fix(self, ticket_id: int) -> str:
+        """The newest reviewed note on what fixed this ticket, or ""."""
+        with self._lock:
+            return next((c["resolution"] for c in self._book()["cases"][::-1]
+                         if c["ticket_id"] == ticket_id and c.get("status") == "reviewed"), "")
+
     def noted_tickets(self) -> set[int]:
         with self._lock:
             return {c["ticket_id"] for c in self._book()["cases"]}

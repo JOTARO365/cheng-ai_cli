@@ -332,6 +332,15 @@ class RemoteService:
                 titles[ticket] = (self._work.repo.get_ticket(ticket) or {}).get("title", "")
         return [self._shown(j, computers[j["computer_id"]], titles[j["ticket_id"]]) for j in jobs]
 
+    def history(self, ticket_id: int) -> list[dict]:
+        """A ticket's work, oldest first, with the names to keep out of what leaves."""
+        if not self.ready():
+            return []
+        found = [self._settle(j) for j in self.repo.list_jobs(LIST_MAX, ticket_id=ticket_id)]
+        computers = {n: self.repo.get_computer(n) or {} for n in {j["computer_id"] for j in found}}
+        return [{**j, "hide": [computers[j["computer_id"]].get(k) or "" for k in ("hostname", "name")]}
+                for j in sorted(found, key=lambda j: j["job_id"])]
+
     def jobs(self, actor: str, role: str, fresh: bool, ticket_id: int | None = None) -> list[dict]:
         self._need()
         found = [self._settle(j) for j in self.repo.list_jobs(LIST_MAX, ticket_id=ticket_id)]

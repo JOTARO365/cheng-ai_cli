@@ -150,6 +150,7 @@ def create_app(
     knowledge_file: "str | os.PathLike | None" = None,
     files_dir: "str | os.PathLike | None" = None,
     auto_file: "str | os.PathLike | None" = None,
+    profile_file: "str | os.PathLike | None" = None,
     insight_file: "str | os.PathLike | None" = None,
     assets_file: "str | os.PathLike | None" = None,
     board_file: "str | os.PathLike | None" = None,
@@ -690,6 +691,17 @@ def create_app(
             Path(auto_file) if auto_file else None, app.state.work, is_staff=_is_staff,
             remote=lambda: app.state.remote, record=_auto_record)
         app.state.remote.auto_gate = app.state.auto.still_allows
+        from floormon.work.profile import Profiles as _Profiles
+
+        def _person(username: str) -> dict | None:
+            if not _is_staff(username):
+                return None
+            return {"dept": accounts.repo.get_user(username).get("dept", "")}
+
+        app.state.work.jobs_of = app.state.remote.history
+        app.state.work.profiles = _Profiles(
+            Path(profile_file) if profile_file else None, app.state.work, person=_person,
+            jobs=app.state.remote.history)
         app.include_router(_create_auto_router(
             approval=app.state.auto, remote=lambda: app.state.remote, staff=_staff,
             verifier=_verifier, allowed_origins=_allowed_origins))

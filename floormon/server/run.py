@@ -503,6 +503,7 @@ def main() -> None:
         knowledge_file=here.parent / "data" / "kb" / "knowledge.json",
         files_dir=here.parent / "data" / "files",
         auto_file=here.parent / "data" / "auto" / "policy.json",
+        profile_file=here.parent / "data" / "profile" / "profiles.json",
         insight_file=here.parent / "data" / "insight" / "settings.json",
         assets_file=here.parent / "data" / "assets" / "register.json",
         board_file=here.parent / "data" / "staff" / "board.json",

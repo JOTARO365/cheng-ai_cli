@@ -1,7 +1,9 @@
 """The AI's first look at a ticket, and IT's decision on it.
 
     GET  /api/v1/tickets/{id}/triage[?status=1]     what would be sent, and the last proposal
-    POST /api/v1/tickets/{id}/triage                {include_status}: send it to the AI
+    POST /api/v1/tickets/{id}/triage                {include_status, note, seen}: one round
+    GET  /api/v1/tickets/{id}/profile               the reporter's profile
+    POST /api/v1/tickets/{id}/profile               {use | note | hide | show}
     POST /api/v1/tickets/{id}/triage/{triage_id}    {decision: approve|reject, reply, links_ok}
 
 Signed-in IT users on this machine; writes also need an allowed Origin.  Nothing
@@ -26,6 +28,7 @@ from floormon.server import audit
 from floormon.server.api_v1 import _err, _is_direct_local_browser, _ok, _read_object
 from floormon.server.monitor_api import IT_ROLES, active_incidents, device_rows
 from floormon.server.work_api import _plain
+from floormon.work import session as session_rounds
 from floormon.work import triage
 from floormon.work.rules import WorkError
 from floormon.work.service import WorkService
@@ -91,6 +94,9 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
         if bad:
             return bad
         attach = body.get("include_status") is True
+        note, seen = body.get("note", ""), body.get("seen")
+        if not isinstance(note, str) or len(note) > session_rounds.NOTE_MAX or "\x00" in note:
+            return _err("bad_request", "triage: bad note", 400)
         user = str(session.get("user_id"))
         role = str(session.get("role"))
         try:
@@ -99,14 +105,14 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
             return _err(exc.code, f"triage: {exc.code}", exc.status)
         try:
             def run() -> dict:
-                text, devices = service.triage.prepare(ticket_id)   # before anything is sent
+                text, devices = service.triage.prepare(ticket_id, note, seen)  # before sending
                 answer = ai.converse(
                     role, [{"role": "user", "content": text}],
-                    triage.system_prompt(_status_text() if attach else None),
+                    triage.system_prompt(_status_text() if attach else None, text),
                     "ticket_triage_with_status" if attach else "ticket_triage")
                 proposal = triage.parse(answer["text"], devices)
                 return service.triage.save(user, ticket_id, proposal, answer["provider"],
-                                           answer["model"], attach)
+                                           answer["model"], attach, note)
 
             row, bad = await _do(run)
         finally:
@@ -117,7 +123,7 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
             return bad
         await audit.record(request, session, "ticket_triage", str(ticket_id), result="ok",
                            provider=row["provider"], model=row["model"], verdict=row["verdict"],
-                           step=row["action"], status_attached=attach)
+                           step=row["action"], status_attached=attach, round=row["body"].get("round"))
         outcome = None
         if approval is not None:              # the level the owner set may settle it now
             outcome, bad = await _do(approval.consider, row["ticket_id"], row)
@@ -125,6 +131,34 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
                 found, bad = await _do(service.triage.view, ticket_id)
                 row = found["proposal"] if found else row
         return _ok(_plain({"proposal": row, "auto": outcome}), status=201)
+
+    @router.get("/{ticket_id}/profile")
+    async def profile(ticket_id: int, request: Request) -> JSONResponse:
+        _, refused = _refuse(request, write=False)
+        if refused:
+            return refused
+        if service.profiles is None:
+            return _err("not_found", "profiles are not set up", 404)
+        found, bad = await _do(service.profiles.view, ticket_id)
+        return bad if bad is not None else _ok(_plain(found))
+
+    @router.post("/{ticket_id}/profile")
+    async def change_profile(ticket_id: int, request: Request) -> JSONResponse:
+        session, refused = _refuse(request, write=True)
+        if refused:
+            return refused
+        if service.profiles is None:
+            return _err("not_found", "profiles are not set up", 404)
+        body, bad = await _read_object(request)
+        if bad:
+            return bad
+        changed, bad = await _do(service.profiles.change, ticket_id, body)
+        if bad is not None:
+            return bad
+        await audit.record(request, session, "profile_change", str(ticket_id),
+                           changed=",".join(changed))
+        found, bad = await _do(service.profiles.view, ticket_id)
+        return bad if bad is not None else _ok(_plain(found))
 
     @router.post("/{ticket_id}/triage/{triage_id}")
     async def decide(ticket_id: int, triage_id: int, request: Request) -> JSONResponse:

@@ -36,6 +36,9 @@ class WorkService:
         self._clock = clock
         self.triage = Triage(self)
         self.knowledge: Any = None            # reviewed guides and past fixes (floormon.kb)
+        self.profiles: Any = None             # the reporter's profile (floormon.work.profile)
+        # What computers were asked to do for a ticket, oldest first (floormon.remote).
+        self.jobs_of: Callable[[int], list[dict]] = lambda ticket_id: []
 
     def now(self) -> datetime:
         return self._clock()

@@ -200,6 +200,9 @@ class AutoApproval:
             raise WorkError("too_old", 409)
         if any(e["ticket"] == ticket_id for e in state["used"]):
             raise WorkError("once_per_ticket", 409)
+        if any(p["status"] in ("approved", "rejected") and p["triage_id"] != row.get("triage_id")
+               for p in self._work.repo.rounds_of(ticket_id)):
+            raise WorkError("later_round", 409)      # a person has handled it: theirs now
         day = self._recent(state["used"], timedelta(days=1))
         if len(day) >= PER_DAY:
             raise WorkError("day_limit", 429)
@@ -298,7 +301,7 @@ class AutoApproval:
         try:
             text, devices = self._work.triage.prepare(number)
             answer = ai.converse(ACTOR, [{"role": "user", "content": text}],
-                                 triage.system_prompt(None), "ticket_triage_auto")
+                                 triage.system_prompt(None, text), "ticket_triage_auto")
             proposal = triage.parse(answer["text"], devices)
             row = self._work.triage.save(ACTOR, number, proposal, answer["provider"],
                                          answer["model"], False)
