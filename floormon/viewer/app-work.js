@@ -118,6 +118,8 @@
     const under = [row.device_id, row.incident_id ? t("work.from_incident") : ""].filter(Boolean).join(" · ");
     if (under) subject.append(el("div", { className: "sub", textContent: under }));
     if (row.detail) subject.title = row.detail;
+    const looked = global.triageView && global.triageView.badge(row.triage);
+    if (looked) subject.append(el("div", {}, looked));
 
     const level = choices(el("select", {}), priorityOptions(), row.priority);
     level.onchange = () => changeTicket(row.ticket_id, { priority: level.value });
@@ -133,6 +135,9 @@
     const sla = el("td", {}, pill(t("work.sla_" + row.sla), SLA_LOOK[row.sla] || "off"),
       el("div", { className: "sub", textContent: t("work.due") + " " + when(row.due_at) }));
     const actions = el("div", { className: "mon-actions" });
+    if (global.triageView && (!ended || row.triage)) {
+      actions.append(button(t("tri.open"), () => global.triageView.open(row)));
+    }
     if (row.wo_id) actions.append(button(t("work.view_order"), () => showOrder(row.wo_id)));
     if (!ended && !row.wo_id) actions.append(button(t("work.make_order"), () => makeOrder(row.ticket_id), "primary"));
     return el("tr", {},
@@ -499,11 +504,12 @@
     const rows = data.approvals || [];
     const waiting = rows.filter((r) => r.state === "pending");
     const cards = waiting.map(approvalCard);
-    if (!waiting.length) cards.push(el("div", { className: "empty-msg", textContent: t("work.no_approvals") }));
+    const more = global.jobViews ? await global.jobViews.approvals() : 0;
+    if (!waiting.length && !more) cards.push(el("div", { className: "empty-msg", textContent: t("work.no_approvals") }));
     const past = rows.filter((r) => r.state !== "pending").slice(0, 30);
     if (past.length) cards.push(el("b", { textContent: t("work.appr_history") }), ...past.map(approvalCard));
     list.replaceChildren(...cards);
-    countOnTab(waiting.length);
+    countOnTab(waiting.length + more);
   }
 
   function countOnTab(count) {
@@ -517,7 +523,8 @@
   async function badge() {
     try {
       const { data } = await global.apiFetch("/api/v1/approvals");
-      countOnTab((data.approvals || []).filter((r) => r.state === "pending").length);
+      const more = global.jobViews ? await global.jobViews.waiting() : 0;
+      countOnTab((data.approvals || []).filter((r) => r.state === "pending").length + more);
     } catch (err) {
       /* keep the last number */
     }
@@ -549,7 +556,10 @@
         el("div", { className: "grow" },
           el("div", { textContent: number("TKT", row.ticket_id) + " " + row.title }),
           el("div", { className: "m", textContent: [when(row.created_at),
-            ended ? "" : t(row.taken ? "work.my_taken" : "work.my_waiting")].filter(Boolean).join(" · ") })));
+            ended || (row.reply && !row.taken) ? "" : t(row.taken ? "work.my_taken" : "work.my_waiting")].filter(Boolean).join(" · ") }),
+          row.reply ? el("div", { className: "wk-reply" },
+            el("b", { textContent: t("work.my_answer") + " · " + when(row.replied_at) }),
+            el("div", { textContent: row.reply })) : ""));
     }));
   }
 

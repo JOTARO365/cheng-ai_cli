@@ -781,7 +781,8 @@ def databases():
     names = [f"fm_test_{uuid.uuid4().hex[:12]}" for _ in range(3)]
     files = sorted((ROOT / "floormon" / "store" / "migrations").glob("*.sql"))
     try:
-        older = [f for f in files if "tickets" not in f.name and "work_approvals" not in f.name]
+        older = [f for f in files if not any(part in f.name for part in
+                                               ("tickets", "work_approvals", "triage", "remote"))]
         middle = [f for f in files if "work_approvals" not in f.name]
         for name, wanted in zip(names, (files, older, middle)):
             with psycopg.connect(dsn("postgres", superuser, "postgres"), autocommit=True) as admin:

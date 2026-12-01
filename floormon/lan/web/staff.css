@@ -1,0 +1,38 @@
+/* The staff page: the blueprint look of the main app, small enough for a phone. */
+:root { --paper: #f7f9fc; --card: #fff; --ink: #1e4fa8; --soft: #5b7fc2; --faint: #c9d8ef; --fg: #101828; --muted: #5d6b82; --down: #b42318; --ok: #067647; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 "IBM Plex Sans Thai", "Leelawadee UI", system-ui, sans-serif; color: var(--fg); background: var(--paper);
+  background-image: linear-gradient(var(--faint) 1px, transparent 1px), linear-gradient(90deg, var(--faint) 1px, transparent 1px); background-size: 40px 40px; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--card); border-bottom: 1.5px solid var(--ink); }
+.logo { display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px solid var(--ink); border-radius: 6px; color: var(--ink); }
+.brand { color: var(--ink); font-weight: 600; }
+.sp { flex: 1; }
+main { max-width: 640px; margin: 0 auto; padding: 18px 14px 60px; }
+h1 { color: var(--ink); font-size: 22px; margin: 6px 0 12px; }
+h2 { color: var(--ink); font-size: 17px; margin: 22px 0 8px; }
+.card { background: var(--card); border: 1px solid var(--faint); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+label.check { flex-direction: row; align-items: center; gap: 8px; }
+input, textarea { font: inherit; color: var(--fg); border: 1.5px solid var(--faint); border-radius: 6px; padding: 8px 10px; width: 100%; }
+input[type="checkbox"] { width: auto; }
+textarea { resize: vertical; }
+input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--soft); outline-offset: 1px; }
+.btn { font: inherit; background: var(--card); color: var(--ink); border: 1.5px solid var(--faint); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn:disabled { opacity: .55; cursor: default; }
+.lang { display: inline-flex; }
+.lang button { font: 500 13px monospace; padding: 5px 10px; background: transparent; color: var(--soft); border: 1px solid var(--faint); cursor: pointer; }
+.lang button:first-child { border-radius: 6px 0 0 6px; }
+.lang button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.lang button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.sub { font-size: 13px; color: var(--muted); margin: 0; }
+.msg { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--ok); color: var(--ok); background: #e7f6ee; }
+.msg.bad { border-color: var(--down); color: var(--down); background: #fdecea; }
+.list { gap: 0; }
+.row { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px dashed var(--faint); }
+.row:last-child { border-bottom: 0; }
+.pill { font-size: 12px; border: 1px solid var(--soft); color: var(--ink); border-radius: 999px; padding: 0 10px; white-space: nowrap; }
+.pill.done { border-color: var(--ok); color: var(--ok); }
+.row div { min-width: 0; overflow-wrap: anywhere; }
+.reply { margin-top: 6px; border-left: 3px solid var(--ink); padding-left: 8px; white-space: pre-wrap; }
+[hidden] { display: none !important; }

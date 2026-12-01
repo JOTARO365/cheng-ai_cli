@@ -22,6 +22,12 @@ _TEXT = {
         "approval_requested": ("ขออนุมัติ ใบงาน {wo}", "{by} ขอทำขั้น {step} กับ {device} · ดูที่หน้ารออนุมัติ"),
         "approval_self": ("อนุมัติคำขอของตัวเอง ใบงาน {wo}", "{by} อนุมัติขั้น {step} กับ {device} ด้วยตัวเอง (ไม่มีผู้อนุมัติคนอื่น)"),
         "ticket_reported": ("พนักงานแจ้งปัญหา ตั๋ว {ticket} ({priority})", "{title} · แจ้งโดย {by}"),
+        "job_requested": ("ขออนุมัติสั่งงานเครื่อง ตั๋ว {ticket}", "{by} ขอ{runbook} บน {computer} · ดูที่หน้ารออนุมัติ"),
+        "job_self": ("อนุมัติคำขอของตัวเอง ตั๋ว {ticket}", "{by} อนุมัติ{runbook} บน {computer} ด้วยตัวเอง (ไม่มีผู้อนุมัติคนอื่น)"),
+        "job_failed": ("สั่งงานเครื่องไม่สำเร็จ ตั๋ว {ticket}", "{runbook} บน {computer} · ดูผลที่ตั๋ว"),
+        "runbooks": {"win_check_basics": "ตรวจสภาพเครื่อง", "win_flush_dns": "ล้างแคช DNS",
+                     "win_restart_spooler": "รีสตาร์ตบริการพิมพ์", "win_clear_print_queue": "ล้างคิวพิมพ์",
+                     "win_restart_computer": "รีสตาร์ตเครื่อง"},
         "nobody": "ยังไม่มี",
         "steps": {"restart": "รีสตาร์ตอุปกรณ์"},
     },
@@ -31,6 +37,12 @@ _TEXT = {
         "approval_requested": ("Approval wanted, work order {wo}", "{by} asks to {step} on {device} · see the Approvals page"),
         "approval_self": ("Own request approved, work order {wo}", "{by} approved their own {step} on {device} (no other approver)"),
         "ticket_reported": ("Problem reported, ticket {ticket} ({priority})", "{title} · reported by {by}"),
+        "job_requested": ("Computer work wants approval, ticket {ticket}", "{by} asks to {runbook} on {computer} · see the Approvals page"),
+        "job_self": ("Own request approved, ticket {ticket}", "{by} approved their own request to {runbook} on {computer} (no other approver)"),
+        "job_failed": ("Computer work failed, ticket {ticket}", "{runbook} on {computer} · see the ticket"),
+        "runbooks": {"win_check_basics": "check the computer", "win_flush_dns": "clear the DNS cache",
+                     "win_restart_spooler": "restart the print service", "win_clear_print_queue": "clear the print queue",
+                     "win_restart_computer": "restart the computer"},
         "nobody": "nobody yet",
         "steps": {"restart": "restart the device"},
     },
@@ -44,7 +56,7 @@ def _clean(value: Any, limit: int = 200) -> str:
 def render(kind: str, params: dict, language: str = "th") -> tuple[str, str]:
     """(subject, one line of detail) of a notice."""
     text = _TEXT.get(language, _TEXT["th"])
-    if kind not in text or kind in ("nobody", "steps"):
+    if kind not in text or kind in ("nobody", "steps", "runbooks"):
         return _clean(kind) or "?", ""
     values = {key: _clean(value) for key, value in params.items()}
     if "ticket" in params:
@@ -53,6 +65,8 @@ def render(kind: str, params: dict, language: str = "th") -> tuple[str, str]:
         values["wo"] = f"WO-{int(params['wo']):04d}"
     if "step" in values:
         values["step"] = text["steps"].get(values["step"], values["step"])
+    if "runbook" in values:
+        values["runbook"] = text["runbooks"].get(values["runbook"], values["runbook"])
     if "assignee" in values:
         values["assignee"] = values["assignee"] or text["nobody"]
     if values.get("due"):

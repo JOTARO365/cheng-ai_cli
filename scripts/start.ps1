@@ -1,6 +1,7 @@
 # start.ps1 - start VISSANIC on this machine (real sign-in, PostgreSQL, team chat).
 # Usage, from anywhere:  powershell -ExecutionPolicy Bypass -File scripts\start.ps1
-# Options are passed on: --no-sample  --floor-ai  --port 8785  --chat-port 8766
+# Options are passed on: --no-sample  --floor-ai  --lan [address]  --lan-port 8443
+#                        --port 8785  --chat-port 8766
 # Stop with Ctrl+C in this window.  See docs\RUNNING.md.
 # ASCII only on purpose: Windows PowerShell 5.1 misreads UTF-8 without BOM.
 

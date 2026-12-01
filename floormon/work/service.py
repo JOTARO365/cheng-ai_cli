@@ -12,6 +12,7 @@ from typing import Any, Callable
 from floormon.work import rules
 from floormon.work.repo import Duplicate
 from floormon.work.rules import WorkError
+from floormon.work.triage import Triage
 
 LIST_MAX = 300
 
@@ -33,6 +34,10 @@ class WorkService:
         self._people = people
         self._approvers = approvers
         self._clock = clock
+        self.triage = Triage(self)
+
+    def now(self) -> datetime:
+        return self._clock()
 
     def _need_tables(self) -> None:
         if not self.repo.ready():
@@ -64,8 +69,10 @@ class WorkService:
         orders = {}
         for order in self.repo.list_orders(LIST_MAX):
             orders.setdefault(order["ticket_id"], order["wo_id"])     # unfinished come first
-        return [{**self.shown(t), "wo_id": orders.get(t["ticket_id"])}
-                for t in self.repo.list_tickets(include_ended, LIST_MAX)]
+        found = self.repo.list_tickets(include_ended, LIST_MAX)
+        looked = self.triage.badges([t["ticket_id"] for t in found])
+        return [{**self.shown(t), "wo_id": orders.get(t["ticket_id"]),
+                 "triage": looked.get(t["ticket_id"])} for t in found]
 
     def open_ticket(self, actor: str, data: dict) -> tuple[dict, bool]:
         """(ticket, created).  An incident that already has a ticket returns that one."""
@@ -366,7 +373,7 @@ class WorkService:
         except Duplicate:
             raise WorkError("already_requested", 409) from None
 
-    def _other_approvers(self, requester: str) -> bool:
+    def other_approvers(self, requester: str) -> bool:
         return bool((self._approvers() if self._approvers else set()) - {requester})
 
     def _may_decide(self, row: dict, actor: str, role: str, fresh: bool) -> str:
@@ -375,7 +382,7 @@ class WorkService:
             return "not_an_approver"
         if row["requested_by"] != actor:
             return ""
-        if self._other_approvers(actor):
+        if self.other_approvers(actor):
             return "self_not_allowed"
         return "" if fresh else "sign_in_again"
 
@@ -429,16 +436,21 @@ class WorkService:
     # ── staff reporting their own problems ──────────────────────────────────
 
     @staticmethod
-    def _member_view(ticket: dict) -> dict:
-        """Only what the person who reported it needs: no internal notes or devices."""
+    def _member_view(ticket: dict, answered: dict | None = None) -> dict:
+        """Only what the person who reported it needs: no internal notes or devices.
+        *answered* is the message IT approved for them, if any."""
         return {"ticket_id": ticket["ticket_id"], "title": ticket["title"],
                 "status": ticket["status"], "priority": ticket["priority"],
                 "taken": bool(ticket["assignee"]), "created_at": ticket["created_at"],
-                "closed_at": ticket["closed_at"]}
+                "closed_at": ticket["closed_at"],
+                "reply": answered["reply"] if answered else "",
+                "replied_at": answered["replied_at"] if answered else None}
 
     def my_tickets(self, actor: str) -> list[dict]:
         self._need_tables()
-        return [self._member_view(t) for t in self.repo.tickets_by(actor, 50)]
+        mine = self.repo.tickets_by(actor, 50)
+        answers = self.triage.replies([t["ticket_id"] for t in mine])
+        return [self._member_view(t, answers.get(t["ticket_id"])) for t in mine]
 
     def report(self, actor: str, name: str, data: dict) -> dict:
         self._need_tables()

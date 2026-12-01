@@ -26,7 +26,7 @@ import time
 import logging
 import os
 from pathlib import Path
-from typing import Any
+from typing import Callable, Any
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -144,6 +144,7 @@ def create_app(
     irc_configured: bool = False,
     accounts: Any = None,
     google: Any = None,
+    lan_url: "str | Callable[[], str]" = "",
 ) -> FastAPI:
     """Create and configure the FastAPI app.
 
@@ -583,15 +584,38 @@ def create_app(
         from floormon.server.audit import AuditTrail
         from floormon.server.monitor_api import create_router as _create_monitor_router
         app.state.audit = AuditTrail(store)
+        from floormon.printers.status import Printers as _Printers
+        from floormon.server.monitor_api import device_rows as _device_rows
+        from floormon.server.printer_api import create_router as _create_printer_router
+        app.state.printers = _Printers(lambda: _device_rows(_floor, user_floors, store))
+        app.include_router(_create_printer_router(printers=app.state.printers, verifier=_verifier))
         from floormon.server.assistant_api import create_router as _create_assistant_router
         app.include_router(_create_assistant_router(
             store=store, floor_data=_floor, user_floors=user_floors,
-            verifier=_verifier, allowed_origins=_allowed_origins))
+            verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers))
         from floormon.server.work_api import build_service as _work_service
         from floormon.server.work_api import create_router as _create_work_router
         app.state.work = _work_service(store, _floor, user_floors, accounts)
         app.include_router(_create_work_router(
             service=app.state.work, verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.remote import repo as _remote_repo
+        from floormon.remote.service import RemoteService as _RemoteService
+        from floormon.server.remote_api import create_router as _create_remote_router
+        _pool = getattr(store, "pool", None)
+        app.state.remote = _RemoteService(
+            _remote_repo.PgRepo(_pool) if _pool is not None else _remote_repo.MemoryRepo(),
+            app.state.work)
+        app.include_router(_create_remote_router(
+            remote=app.state.remote, verifier=_verifier, allowed_origins=_allowed_origins,
+            lan_url=lan_url))
+        if accounts is not None:
+            from floormon.server.lan_api import create_router as _create_lan_router
+            app.include_router(_create_lan_router(
+                verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.server.triage_api import create_router as _create_triage_router
+        app.include_router(_create_triage_router(
+            service=app.state.work, store=store, floor_data=_floor, user_floors=user_floors,
+            verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers))
         app.include_router(_create_monitor_router(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,
@@ -604,7 +628,7 @@ def create_app(
             app.state.audit = AuditTrail(store)
         app.include_router(_create_auth_router(
             accounts, allowed_origins=_allowed_origins,
-            secure_cookie=public_base_url.startswith("https://")))
+            secure_cookie=public_base_url.startswith("https://"), lan_url=lan_url))
     app.include_router(_api_router)
     install_error_envelope(app)
 

@@ -427,6 +427,31 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## The Server page (added 2026-12-01; docs/LAN.md)
+- `GET /api/v1/server/lan` -> `{available, can_change, running, enabled, address, port, addresses, parts:{report,mine,answers}, url, error, from_command, fingerprint, agent_kit}`
+- `POST /api/v1/server/lan {enabled, address, port, parts}` (owner/IT admin; 403 `sign_in_again` to open or move; 400 `bad_address`, `bad_port`; 409 `port_busy`)
+- `GET /api/v1/server/lan/certificate` -> the CA certificate file
+- Staff door: `/api/me` and sign-in replies carry `parts`; a switched-off part answers 403 `part_off`.
+
+## Printer reports (added 2026-12-01; docs/PRINTERS.md)
+- `GET /api/v1/printers[?device=ID][&again=1]` (IT, this machine) -> `{printers:[{device_id,name,room,floor,ip,online,askable,checked_at,report:{via,model,state,problems:[{code,severity,text}],supplies:[{name,percent}],jobs,pages,panel}|null}]}`. Read only.
+
+## Approved work on computers (added 2026-12-01; docs/AGENT.md)
+- `GET /api/v1/computers` -> `{ready, computers, runbooks:[{id,script,sha256,disturbs}], server, manage}`
+- `POST /api/v1/computers {name}`, `/computers/{id}/code`, `/computers/{id}/revoke` (approver roles; 409 `lan_off`, `name_taken`)
+- `GET /api/v1/jobs[?ticket=]`; `POST /api/v1/tickets/{id}/jobs {computer_id, runbook, reason}`; `POST /api/v1/jobs/{id}/decision {decision: approve|reject|cancel, note}` (403 `not_an_approver`, `self_not_allowed`, `sign_in_again`; 409 `expired`, `already_decided`, `runbook_changed`)
+- Staff door only, bearer key, no Origin or cookie: `POST /agent/enroll {code, hostname}`, `POST /agent/next`, `POST /agent/result {job_id, exit_code, output, refused}`
+
+## AI first look at a ticket (added 2026-12-01; docs/TICKETS.md)
+- `GET /api/v1/tickets/{id}/triage[?status=1]` -> `{ready, ended, sends, status_text, provider, proposal}`; sends nothing.
+- `POST /api/v1/tickets/{id}/triage {include_status}` -> 201 `{proposal}`; 409 `ticket_ended`, 429 `busy`, 502 `bad_answer` or a provider code, 403 `owner_only` for a subscription, 503 `db_update_needed`.
+- `POST /api/v1/tickets/{id}/triage/{triage_id} {decision: approve|reject, reply}` -> `{proposal}`; 409 `changed`.
+- Ticket rows carry `triage`; `my/tickets` (and the staff door's `/api/tickets`) carry `reply`, `replied_at`.
+
+## Invitation links and the staff door (added 2026-12-01; docs/LAN.md)
+- Main server: `POST /api/v1/users/{username}/invite` (admin, this machine) -> 201 `{url, expires_at}`; 409 `lan_off`, `invite_staff_only`, `user_disabled`; 503 `db_update_needed`. `GET /api/v1/users` carries `lan`.
+- Staff door (separate HTTPS app, only with `--lan`): `/`, `/join#token`, `POST /api/invite/check|accept`, `POST /api/login|logout|password`, `GET /api/me`, `GET|POST /api/tickets`. Nothing else exists there.
+
 ## Approvals and staff reports (added 2026-12-01; docs/TICKETS.md)
 - `POST /api/v1/workorders/{id}/approval` `{step_index, reason?}` -> 201 `{approval}`; 409 `already_requested`, `step_done`.
 - `GET /api/v1/approvals` -> `{ready, approvals}`; pending rows carry `blocked` ("" | `not_an_approver` | `self_not_allowed` | `sign_in_again`) and `mine`.

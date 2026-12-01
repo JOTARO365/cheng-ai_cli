@@ -818,3 +818,43 @@ button.fe-found.used { cursor: default; opacity: .55; }
 #apprBadge[hidden] { display: none; }
 /* a department member sees exactly one page: reporting a problem */
 :root[data-role="dept_member"] main > section#v-my.view:not([hidden]) { display: block !important; }
+
+/* ── The AI first look at a ticket (app-triage.js) ──────────────────────── */
+.acc-dialog.tri-dialog { width: min(640px, 94vw); max-height: 88vh; overflow: auto; }
+.tri-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.tri-dialog p { overflow-wrap: anywhere; }
+#triBody { display: flex; flex-direction: column; gap: 12px; }
+.tri-box { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--ink-faint, #c9d8ef); padding-top: 10px; overflow-wrap: anywhere; }
+.tri-marks { display: flex; gap: 6px; flex-wrap: wrap; }
+.tri-part { display: flex; flex-direction: column; gap: 2px; }
+.tri-part > div { white-space: pre-wrap; }
+.tri-part ol { margin: 0; padding-left: 20px; }
+.tri-part textarea { font: inherit; width: 100%; resize: vertical; }
+.tri-sends { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; border: 1px solid var(--ink-faint, #c9d8ef); border-radius: var(--radius); padding: 8px; }
+.wk-reply { margin-top: 6px; border-left: 3px solid var(--ink); padding-left: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ── Approved work on computers (app-jobs.js) ───────────────────────────── */
+.job-card { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.job-card textarea { font: 12px monospace; width: 100%; resize: vertical; }
+.job-script summary { cursor: pointer; color: var(--ink); font-size: 13px; }
+.job-script pre { margin-top: 6px; max-height: 360px; }
+.tri-part select { font: inherit; max-width: 100%; }
+#jobList:empty, #pcExtra:empty { display: none; }
+
+/* ── Printer reports (app-printers.js) ──────────────────────────────────── */
+#devPrinters, #mapPrinters .card { margin-top: 12px; }
+.prn-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; }
+.prn-supply { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 8px; align-items: center; font-size: 13px; }
+.prn-supply meter { width: 90px; }
+.prn-supply .sub { grid-column: 2 / -1; }
+.prn-panel { white-space: pre-wrap; border: 1px solid var(--ink-faint, #c9d8ef); border-radius: var(--radius); padding: 6px 8px; font-size: 12px; }
+.prn-line { border-top: 1px dashed var(--ink-faint, #c9d8ef); padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ── The Server page (app-server.js) ────────────────────────────────────── */
+#srvBody { max-width: 760px; }
+.srv-copy { display: flex; gap: 8px; align-items: flex-start; }
+.srv-copy input, .srv-copy textarea { flex: 1; min-width: 0; font: 13px monospace; resize: vertical; }
+.srv-fields { display: flex; gap: 12px; flex-wrap: wrap; }
+.srv-fields input, .srv-fields select { font: inherit; }
+.srv-step { border-top: 1px dashed var(--ink-faint, #c9d8ef); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.srv-print { font-size: 12px; overflow-wrap: anywhere; }

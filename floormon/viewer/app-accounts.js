@@ -116,6 +116,11 @@
       reset.onclick = () => openReset(user.username);
       actions.append(toggle, reset);
     }
+    if (data.lan && managed && active && user.role === "dept_member") {
+      const invite = el("button", { className: "btn", type: "button", textContent: t("acc.invite") });
+      invite.onclick = () => makeInvite(user.username);
+      actions.append(invite);
+    }
     if (data.google && (managed || (own && me.role === "owner"))) {
       const google = el("button", { className: "btn", type: "button", textContent: t("acc.google_button") });
       google.onclick = () => openEmail(user);
@@ -232,6 +237,35 @@
 
   // ── passwords ─────────────────────────────────────────────────────────────
 
+  /** A one-time link for this person.  Shown once; making another cancels it. */
+  async function makeInvite(username) {
+    say("accMsg", "");
+    let data;
+    try {
+      ({ data } = await global.apiPost("/api/v1/users/" + encodeURIComponent(username) + "/invite", {}));
+    } catch (err) {
+      const key = "acc.invite_err_" + err.code;
+      say("accMsg", t(key) === key ? t("msg.error_prefix") + err.message : t(key), true);
+      return;
+    }
+    $("inviteWho").textContent = username;
+    $("inviteUrl").value = data.url;
+    $("inviteUntil").textContent = t("acc.invite_until") + " " + when(data.expires_at);
+    say("inviteMsg", "");
+    $("inviteDialog").showModal();
+    $("inviteUrl").select();
+  }
+
+  async function copyInvite() {
+    $("inviteUrl").select();
+    try {
+      await global.navigator.clipboard.writeText($("inviteUrl").value);
+      say("inviteMsg", t("acc.invite_copied"));
+    } catch (e) {
+      say("inviteMsg", t("acc.invite_copy_by_hand"), true);
+    }
+  }
+
   function openReset(username) {
     resetFor = username;
     $("resetWho").textContent = username;
@@ -284,6 +318,12 @@
     $("emailForm").addEventListener("submit", saveEmail);
     $("emailCancel").onclick = () => $("emailDialog").close();
     $("resetCancel").onclick = () => { $("resetForm").reset(); $("resetDialog").close(); };
+    if ($("inviteDialog")) {
+      $("inviteCopy").onclick = copyInvite;
+      // The link must not stay in the page after the window is closed.
+      $("inviteDialog").addEventListener("close", () => { $("inviteUrl").value = ""; });
+      $("inviteClose").onclick = () => $("inviteDialog").close();
+    }
     $("pwOpen").onclick = () => {
       $("pwForm").reset();
       say("pwMsg", "");

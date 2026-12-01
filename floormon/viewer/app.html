@@ -91,6 +91,9 @@
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
       <span data-i18n="nav.devices">อุปกรณ์และการตรวจ</span>
     </a>
+    <a href="#" data-view="v-pc">
+      <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><span data-i18n="nav.computers">คอมพิวเตอร์ที่สั่งงานได้</span>
+    </a>
     <a href="#" data-view="v-alr">
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       <span data-i18n="nav.alerts">การแจ้งเตือน</span>
@@ -248,6 +251,8 @@
             <!-- Approval notice inline -->
             <div id="apprCard" hidden></div>
           </div>
+          <!-- mapPrinters: app-printers.js, only printers that need a look -->
+          <div id="mapPrinters"></div>
         </div>
       </section>
 
@@ -276,6 +281,7 @@
         <div class="title"><h1 data-i18n="view.appr_title">รออนุมัติ</h1><span class="code">FM-APR</span></div>
         <div class="fe-msg" id="apprMsg" role="status" hidden></div>
         <p class="sub" data-i18n="work.appr_note">ขั้นตอนที่กระทบการใช้งานต้องให้เจ้าของหรือผู้ดูแล IT อนุมัติ ปกติต้องไม่ใช่คนที่ขอ</p>
+        <div class="stack" id="jobList"></div>
         <div class="stack" id="apprList"></div>
       </section>
 
@@ -488,7 +494,8 @@
       <!-- ── Settings stubs (not_implemented views) ─────────────── -->
       <section class="view" id="v-server" hidden>
         <div class="title"><h1 data-i18n="view.server_title">เซิร์ฟเวอร์</h1><span class="code">SET-SRV</span></div>
-        <div class="empty"><b data-i18n="msg.no_backend">ยังไม่มี backend</b><span data-i18n="msg.backend_later">หน้านี้จะแสดงข้อมูลจริงเมื่อเชื่อม server</span></div>
+        <p class="sub" data-i18n="srv.intro">ให้พนักงานแจ้งปัญหาจากเครื่องในวง LAN ส่วนอื่นของระบบเปิดได้จากเครื่องนี้เท่านั้นเหมือนเดิม</p>
+        <div class="stack" id="srvBody"></div>
       </section>
       <section class="view" id="v-flr" hidden>
         <div class="title"><h1 data-i18n="view.floors_title">ผังอาคารและชั้น</h1><span class="code">SET-FLR</span>
@@ -627,9 +634,28 @@
             </table>
           </div>
         </div>
+        <div class="stack" id="devPrinters"></div>
       </section>
       <!-- devRows: hidden table body used by viewer.js for its device-status table (D19) -->
       <div hidden aria-hidden="true"><table><tbody id="devRows"></tbody></table></div>
+      <section class="view" id="v-pc" hidden>
+        <div class="title"><h1 data-i18n="view.pc_title">คอมพิวเตอร์ที่สั่งงานได้</h1><span class="code">SET-PC</span></div>
+        <p class="sub" data-i18n="job.intro">เครื่องที่ติดตั้งตัวช่วยแล้วรันได้เฉพาะคำสั่งในรายการด้านล่าง และเฉพาะงานที่อนุมัติแล้ว</p>
+        <div class="stack" id="pcExtra"></div>
+        <form class="card wk-form" id="pcForm" hidden>
+          <label class="wide"><span data-i18n="job.pc_name">ชื่อเครื่อง (เช่น PC บัญชี 02)</span><input name="name" maxlength="60" required autocomplete="off"></label>
+          <div class="mon-actions wide"><button class="btn primary" type="submit" data-i18n="job.add_pc">เพิ่มเครื่องและรับรหัสติดตั้ง</button></div>
+        </form>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="job.computer">เครื่อง</th><th data-i18n="job.hostname">ชื่อใน Windows</th><th data-i18n="table.status">สถานะ</th><th data-i18n="job.seen">ติดต่อล่าสุด</th><th data-i18n="table.action">การกระทำ</th></tr></thead>
+              <tbody id="pcRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="stack" id="pcBooks"></div>
+      </section>
       <section class="view" id="v-alr" hidden>
         <div class="title"><h1 data-i18n="view.alr_title">การแจ้งเตือน</h1><span class="code">SET-ALR</span></div>
         <div class="card">
@@ -753,6 +779,23 @@
     <div class="acc-buttons"><button class="btn" type="button" id="emailCancel" data-i18n="acc.close">ปิด</button><button class="btn primary" type="submit" data-i18n="acc.save">บันทึก</button></div>
   </form>
 </dialog>
+<dialog class="acc-dialog tri-dialog" id="triDialog" aria-labelledby="triTitle">
+  <h2 id="triTitle" data-i18n="tri.title">AI วิเคราะห์เคส</h2>
+  <p class="mono" id="triTicket"></p>
+  <div class="fe-msg" id="triMsg" role="status" hidden></div>
+  <div id="triBody"></div>
+  <div class="acc-buttons"><button class="btn" type="button" id="triClose" data-i18n="acc.close">ปิด</button></div>
+</dialog>
+<dialog class="acc-dialog" id="inviteDialog" aria-labelledby="inviteTitle">
+  <form method="dialog" autocomplete="off">
+    <h2 id="inviteTitle" data-i18n="acc.invite_title">ลิงก์เชิญเข้าใช้</h2>
+    <p class="mono" id="inviteWho"></p>
+    <label><span data-i18n="acc.invite_note">ส่งให้เจ้าตัวเท่านั้น ใช้ได้ครั้งเดียว ปิดหน้าต่างแล้วดูอีกไม่ได้</span><input id="inviteUrl" type="text" readonly spellcheck="false"></label>
+    <p class="sub" id="inviteUntil"></p>
+    <div class="fe-msg" id="inviteMsg" role="status" hidden></div>
+    <div class="acc-buttons"><button class="btn" type="button" id="inviteClose" data-i18n="acc.close">ปิด</button><button class="btn primary" type="button" id="inviteCopy" data-i18n="acc.invite_copy">คัดลอกลิงก์</button></div>
+  </form>
+</dialog>
 <dialog class="acc-dialog" id="resetDialog" aria-labelledby="resetTitle">
   <form id="resetForm" autocomplete="off">
     <h2 id="resetTitle" data-i18n="acc.reset_title">ตั้งรหัสชั่วคราว</h2>
@@ -773,6 +816,10 @@
 <script src="app-accounts.js"></script>
 <script src="app-ai.js"></script>
 <script src="app-assistant.js"></script>
+<script src="app-jobs.js"></script>
+<script src="app-server.js"></script>
+<script src="app-printers.js"></script>
+<script src="app-triage.js"></script>
 <script src="app-work.js"></script>
 <script src="app-main.js"></script>
 <script src="chat.js"></script>

@@ -97,8 +97,10 @@ def snapshot(devices: list[dict], incidents: list, now: datetime) -> str:
             extra.append("critical")
         if d.get("sleeps"):
             extra.append("may sleep")
+        note = _clean(d.get("note"), 300)          # e.g. what a printer reports
         lines.append(f"- {_clean(d['id'], 60)} {d['status']} since={_clean(d.get('since'), 25)} "
-                     f"where={where or '-'} ({', '.join(e for e in extra if e)})")
+                     f"where={where or '-'} ({', '.join(e for e in extra if e)})"
+                     + (f" {note}" if note else ""))
     if len(shown) > DEVICES_SHOWN:
         lines.append(f"... and {len(shown) - DEVICES_SHOWN} more")
     return "\n".join(lines)[:SNAPSHOT_MAX]

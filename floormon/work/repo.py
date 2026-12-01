@@ -18,6 +18,9 @@ APPROVAL_FIELDS = ("wo_id", "step_index", "step_key", "device_id", "impact", "re
 APPROVAL_CHANGES = frozenset({"status", "expires_at", "decided_by", "decided_at", "decision_note",
                               "self_approved", "used_at"})
 _OPEN_APPROVAL = ("pending", "approved")
+PROPOSAL_FIELDS = ("ticket_id", "status", "verdict", "action", "body", "provider", "model",
+                   "requested_by", "created_at")
+PROPOSAL_CHANGES = frozenset({"status", "decided_by", "decided_at", "reply"})
 ORDER_FIELDS = ("ticket_id", "status", "body", "created_at", "created_by", "updated_at",
                 "closed_at")
 ORDER_CHANGES = frozenset({"status", "body", "updated_at", "closed_at"})
@@ -34,6 +37,52 @@ class MemoryRepo:
         self._tickets: dict[int, dict] = {}
         self._orders: dict[int, dict] = {}
         self._approvals: dict[int, dict] = {}
+        self._proposals: dict[int, dict] = {}
+
+    def ready_triage(self) -> bool:
+        return True
+
+    def add_proposal(self, fields: dict) -> dict:
+        with self._lock:
+            if fields["status"] == "proposed" and any(
+                    p["ticket_id"] == fields["ticket_id"] and p["status"] == "proposed"
+                    for p in self._proposals.values()):
+                raise Duplicate()
+            number = len(self._proposals) + 1
+            self._proposals[number] = {
+                "triage_id": number, "decided_by": "", "decided_at": None, "reply": "",
+                **{k: copy.deepcopy(fields[k]) for k in PROPOSAL_FIELDS}}
+            return copy.deepcopy(self._proposals[number])
+
+    def get_proposal(self, triage_id: int) -> dict | None:
+        with self._lock:
+            return copy.deepcopy(self._proposals.get(triage_id))
+
+    def proposals_of(self, ticket_ids: list[int]) -> list[dict]:
+        """Those not replaced by a newer one, newest first."""
+        wanted = set(ticket_ids)
+        with self._lock:
+            rows = [copy.deepcopy(p) for p in self._proposals.values()
+                    if p["ticket_id"] in wanted and p["status"] != "superseded"]
+        rows.sort(key=lambda p: -p["triage_id"])
+        return rows
+
+    def supersede_proposals(self, ticket_id: int) -> None:
+        """A new look replaces the one that still waits; decided ones stay."""
+        with self._lock:
+            for row in self._proposals.values():
+                if row["ticket_id"] == ticket_id and row["status"] == "proposed":
+                    row["status"] = "superseded"
+
+    def update_proposal(self, triage_id: int, was: str, changes: dict) -> dict | None:
+        """None unless the proposal still has the status *was*."""
+        assert set(changes) <= PROPOSAL_CHANGES
+        with self._lock:
+            row = self._proposals.get(triage_id)
+            if row is None or row["status"] != was:
+                return None
+            row.update(changes)
+            return copy.deepcopy(row)
 
     def ready(self) -> bool:
         return True
@@ -169,6 +218,39 @@ class PgRepo:
         self._pool = pool
         self._ready = False
         self._ready_more = False
+        self._ready_triage = False
+
+    def ready_triage(self) -> bool:
+        """Whether migration 202612010007 is applied.  Asked again until it is."""
+        if not self._ready_triage:
+            self._ready_triage = bool(self._rows(
+                "SELECT to_regclass('fm_ticket_triage') AS t")[0]["t"])
+        return self._ready_triage
+
+    def add_proposal(self, fields: dict) -> dict:
+        return self._insert("fm_ticket_triage", PROPOSAL_FIELDS, fields)
+
+    def get_proposal(self, triage_id: int) -> dict | None:
+        rows = self._rows("SELECT * FROM fm_ticket_triage WHERE triage_id = %s", (triage_id,))
+        return rows[0] if rows else None
+
+    def proposals_of(self, ticket_ids: list[int]) -> list[dict]:
+        return self._rows(
+            "SELECT * FROM fm_ticket_triage WHERE ticket_id = ANY(%s)"
+            " AND status <> 'superseded' ORDER BY triage_id DESC", (list(ticket_ids),))
+
+    def supersede_proposals(self, ticket_id: int) -> None:
+        self._rows("UPDATE fm_ticket_triage SET status = 'superseded'"
+                   " WHERE ticket_id = %s AND status = 'proposed' RETURNING triage_id",
+                   (ticket_id,))
+
+    def update_proposal(self, triage_id: int, was: str, changes: dict) -> dict | None:
+        assert changes and set(changes) <= PROPOSAL_CHANGES
+        sets = ", ".join(f"{name} = %s" for name in changes)
+        rows = self._rows(
+            f"UPDATE fm_ticket_triage SET {sets} WHERE triage_id = %s AND status = %s"
+            " RETURNING *", (*changes.values(), triage_id, was))
+        return rows[0] if rows else None
 
     def _rows(self, sql: str, params: tuple = ()) -> list[dict]:
         with self._pool.connection() as conn:

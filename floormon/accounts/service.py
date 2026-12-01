@@ -32,6 +32,8 @@ SESSION_LIFETIME = timedelta(hours=12)
 SESSION_IDLE = timedelta(hours=2)
 TOUCH_EVERY = timedelta(seconds=60)
 SESSIONS_PER_USER = 10
+INVITE_LIFETIME = timedelta(hours=72)
+INVITED_ROLE = "dept_member"      # a link never sets up an account that can change things
 
 FAILS_BEFORE_LOCK = 5
 LOCK_SEC = 900.0
@@ -408,6 +410,8 @@ class AccountService:
             relinked = "email" in changed and username != actor["username"]
             if relinked or {"role", "dept", "status"} & set(changed):
                 self.repo.delete_user_sessions(username)
+            if {"role", "status"} & set(changed):
+                self._revoke_invites(username)
             return public_user(self.repo.get_user(username)), changed
 
     def reset_password(self, actor: dict, username: str, password: object) -> None:
@@ -425,4 +429,70 @@ class AccountService:
             self.repo.update_user(username, password_hash=passwords.hash_password(password),
                                   must_change=True)
             self.repo.delete_user_sessions(username)
+            self._revoke_invites(username)
             self._succeeded(username)
+
+    # ── invitation links ────────────────────────────────────────────────────
+
+    def _revoke_invites(self, username: str) -> None:
+        if self.repo.invites_ready:
+            self.repo.revoke_invites(username)
+
+    def _need_invites(self) -> None:
+        if not self.repo.invites_ready:
+            raise AccountError("db_update_needed", 503)
+
+    def create_invite(self, actor: dict, username: str) -> tuple[str, datetime]:
+        """(token, expiry) of a new one-time link.  Earlier links of the user stop working."""
+        with self._admin:
+            user = self.repo.get_user(username)
+            if user is None:
+                raise AccountError("unknown_user", 404)
+            self._may_manage(actor, user["role"])
+            if user["role"] != INVITED_ROLE:
+                raise AccountError("invite_staff_only", 409)
+            if user["status"] != "active":
+                raise AccountError("user_disabled", 409)
+            self._need_invites()
+            now = self._now()
+            token = secrets.token_urlsafe(32)
+            self.repo.revoke_invites(username)
+            self.repo.add_invite({
+                "token_hash": _hash_token(token), "username": username,
+                "created_by": actor["username"], "created_at": now,
+                "expires_at": now + INVITE_LIFETIME})
+            return token, now + INVITE_LIFETIME
+
+    def _invite(self, token: object) -> tuple[str, dict, dict]:
+        """(hash, invitation, user) of a link that still works."""
+        self._need_invites()
+        if isinstance(token, str) and 20 <= len(token) <= 200:
+            token_hash = _hash_token(token)
+            invite = self.repo.get_invite(token_hash)
+            user = self.repo.get_user(invite["username"]) if invite else None
+            if (invite and user and user["status"] == "active" and user["role"] == INVITED_ROLE
+                    and not invite["revoked"] and invite["used_at"] is None
+                    and self._now() < invite["expires_at"]):
+                return token_hash, invite, user
+        raise AccountError("invite_invalid", 404)   # unknown, used, old: one answer
+
+    def invite_info(self, token: object) -> dict:
+        _, invite, user = self._invite(token)
+        return {"username": user["username"], "name": user["name"],
+                "expires_at": invite["expires_at"].isoformat()}
+
+    def accept_invite(self, token: object, password: object) -> str:
+        """Set the invited person's own password.  The link then stops working."""
+        with self._admin:
+            token_hash, _, user = self._invite(token)
+            name = user["username"]
+            why = passwords.problem(password, name)
+            if why:
+                raise AccountError(why)             # the link stays usable
+            hashed = passwords.hash_password(password)
+            if not self.repo.claim_invite(token_hash, self._now()):
+                raise AccountError("invite_invalid", 404)
+            self.repo.update_user(name, password_hash=hashed, must_change=False)
+            self.repo.delete_user_sessions(name)
+            self._succeeded(name)
+            return name

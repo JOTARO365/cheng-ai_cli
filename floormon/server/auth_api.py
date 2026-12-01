@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any
+from typing import Callable, Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -212,8 +212,13 @@ def create_router(
     *,
     allowed_origins: frozenset[str],
     secure_cookie: bool = False,
+    lan_url: "str | Callable[[], str]" = "",
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
+
+    def _door() -> str:
+        """Where staff go now: it can be switched on and off while we run."""
+        return lan_url() if callable(lan_url) else lan_url
 
     def _local(request: Request, *, write: bool) -> JSONResponse | None:
         if not _is_direct_local_browser(request):
@@ -347,7 +352,7 @@ def create_router(
         google, failed = await _call(lambda: accounts.repo.google_ready)
         if failed:
             return failed
-        return _ok({"users": found, "google": google,
+        return _ok({"users": found, "google": google, "lan": bool(_door()),
                     "roles": list(ROLES), "departments": list(DEPARTMENTS),
                     "me": {"username": who["username"], "role": who["role"]}})
 
@@ -402,6 +407,23 @@ def create_router(
             return failed
         await audit.record(request, {"user_id": who["username"]}, "user_reset_password", username)
         return _ok({"reset": True})
+
+    @router.post("/users/{username}/invite")
+    async def invite(username: str, request: Request) -> JSONResponse:
+        who, refused = await _admin(request, write=True)
+        if refused:
+            return refused
+        door = _door()
+        if not door:
+            return _err("lan_off", "access from the local network is not switched on", 409)
+        made, failed = await _call(accounts.create_invite, who, username)
+        if failed:
+            return failed
+        token, expires = made
+        await audit.record(request, {"user_id": who["username"]}, "user_invite", username)
+        # The token travels in the #fragment: browsers never send it to a server log.
+        return _ok({"url": f"{door.rstrip('/')}/join#{token}",
+                    "expires_at": expires.isoformat()}, status=201)
 
     @router.get("/departments")
     async def departments(request: Request) -> JSONResponse:

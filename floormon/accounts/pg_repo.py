@@ -16,6 +16,34 @@ class PgRepo:
     def __init__(self, pool: Any) -> None:
         self._pool = pool
         self._google: bool | None = None
+        self._invites = False
+
+    @property
+    def invites_ready(self) -> bool:
+        """Whether migration 202612010006 is applied.  Asked again until it is."""
+        if not self._invites:
+            self._invites = bool(self._rows("SELECT to_regclass('fm_invite') AS t")[0]["t"])
+        return self._invites
+
+    def add_invite(self, invite: dict) -> None:
+        self._run("INSERT INTO fm_invite (token_hash, username, created_by, created_at, expires_at)"
+                  " VALUES (%s, %s, %s, %s, %s)",
+                  tuple(invite[k] for k in ("token_hash", "username", "created_by", "created_at",
+                                            "expires_at")))
+
+    def get_invite(self, token_hash: str) -> dict | None:
+        rows = self._rows("SELECT * FROM fm_invite WHERE token_hash = %s", (token_hash,))
+        return rows[0] if rows else None
+
+    def revoke_invites(self, username: str) -> None:
+        self._run("UPDATE fm_invite SET revoked = true WHERE username = %s AND used_at IS NULL",
+                  (username,))
+
+    def claim_invite(self, token_hash: str, now: datetime) -> bool:
+        """Use a live invitation up.  Only one caller can."""
+        return bool(self._rows(
+            "UPDATE fm_invite SET used_at = %s WHERE token_hash = %s AND used_at IS NULL"
+            " AND NOT revoked AND expires_at > %s RETURNING username", (now, token_hash, now)))
 
     @property
     def google_ready(self) -> bool:

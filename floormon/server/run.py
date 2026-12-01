@@ -432,6 +432,20 @@ def main() -> None:
         if os.getenv("FM_STORE", "memory").strip().lower() != "postgres":
             raise SystemExit("refusing to start: FM_AUTH=password needs FM_STORE=postgres")
 
+    # The staff door on the local network (floormon/lan): off unless turned on, on the
+    # Server page or by the start command.
+    door: dict = {}                    # its controller, once the server is running
+    lan_bind = os.getenv("FM_LAN_BIND", "").strip()
+    lan_port = int(os.getenv("FM_LAN_PORT", "8443"))
+    if lan_bind:
+        from floormon.lan.net import check_bind
+        if auth_mode != "password":
+            raise SystemExit("refusing to start: FM_LAN_BIND needs FM_AUTH=password")
+        try:
+            lan_bind = check_bind(lan_bind)
+        except ValueError as exc:
+            raise SystemExit(f"refusing to start: {exc}") from None
+
     # Create shared objects.
     store = _make_store()
     accounts = _make_accounts(store) if auth_mode == "password" else None
@@ -483,6 +497,7 @@ def main() -> None:
         monitoring=True,
         irc_configured=bool(irc_host),
         accounts=accounts,
+        lan_url=lambda: door["lan"].url if "lan" in door else "",
     )
 
     # Wire startup: start collector runtime and IRC bot inside uvicorn's event loop.
@@ -506,6 +521,25 @@ def main() -> None:
         if work is not None:
             from floormon.work.notices import watch_sla
             irc_tasks.append(asyncio.create_task(watch_sla(work, app.state), name="sla-watch"))
+        if accounts is not None and work is not None:
+            from floormon.lan.app import create_lan_app
+            from floormon.lan.control import Controller
+            from floormon.server import ai_config
+
+            def _staff_app(url: str, parts):
+                return create_lan_app(
+                    repo=accounts.repo, work=work, remote=getattr(app.state, "remote", None),
+                    base_url=url, parts=parts, audit=getattr(app.state, "audit", None),
+                    state=app.state)
+
+            made = here.parent / "data" / "lan"
+            controller = Controller(
+                folder=ai_config._secrets_dir() / "lan", publish=made / "vissanic-ca.crt",
+                kit=made / "agent-kit", make_app=_staff_app,
+                from_command={"address": lan_bind, "port": lan_port} if lan_bind else None)
+            app.state.lan = door["lan"] = controller
+            app.router.on_shutdown.insert(0, controller.close)
+            await controller.start_saved()
         # Start CollectorRuntime from the lab scenario.
         if lab_scenario_path:
             scenario_path = Path(lab_scenario_path)

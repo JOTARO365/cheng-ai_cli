@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VISSANIC · แจ้งปัญหา IT</title>
+<link rel="stylesheet" href="/staff.css">
+</head>
+<body>
+<header>
+  <b class="logo">V</b><span class="brand">VISSANIC</span>
+  <span class="sp"></span>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="th" lang="th" aria-pressed="true">TH</button><button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button>
+  </div>
+  <button type="button" class="btn" id="logout" data-t="logout" hidden></button>
+</header>
+<main>
+  <p class="msg" id="msg" role="status" hidden></p>
+
+  <section id="loginBox" hidden>
+    <h1 data-t="login_title"></h1>
+    <form class="card" id="loginForm">
+      <label><span data-t="username"></span><input name="username" autocomplete="username" maxlength="32" required></label>
+      <label><span data-t="password"></span><input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <button class="btn primary" type="submit" data-t="login"></button>
+      <p class="sub" data-t="login_note"></p>
+    </form>
+  </section>
+
+  <section id="inviteBox" hidden>
+    <h1 data-t="invite_title"></h1>
+    <form class="card" id="inviteForm">
+      <p id="inviteWho"></p>
+      <input name="username" autocomplete="username" readonly hidden>
+      <label><span data-t="new_password"></span><input name="password" type="password" autocomplete="new-password" maxlength="128" required></label>
+      <label><span data-t="again"></span><input name="again" type="password" autocomplete="new-password" maxlength="128" required></label>
+      <button class="btn primary" type="submit" data-t="set_password"></button>
+      <p class="sub" data-t="password_rule"></p>
+    </form>
+  </section>
+
+  <section id="changeBox" hidden>
+    <h1 data-t="change_title"></h1>
+    <form class="card" id="changeForm">
+      <label><span data-t="current"></span><input name="current" type="password" autocomplete="current-password" maxlength="128" required></label>
+      <label><span data-t="new_password"></span><input name="password" type="password" autocomplete="new-password" maxlength="128" required></label>
+      <label><span data-t="again"></span><input name="again" type="password" autocomplete="new-password" maxlength="128" required></label>
+      <button class="btn primary" type="submit" data-t="set_password"></button>
+      <p class="sub" data-t="password_rule"></p>
+    </form>
+  </section>
+
+  <section id="reportBox" hidden>
+    <h1 data-t="report_title"></h1>
+    <p class="sub" id="who"></p>
+    <p class="card sub" id="nothing" data-t="nothing" hidden></p>
+    <form class="card" id="reportForm">
+      <label><span data-t="what"></span><input name="title" maxlength="200" required autocomplete="off"></label>
+      <label><span data-t="place"></span><input name="place" maxlength="100" autocomplete="off"></label>
+      <label><span data-t="detail"></span><textarea name="detail" maxlength="1500" rows="4"></textarea></label>
+      <label class="check"><input type="checkbox" name="urgent"> <span data-t="urgent"></span></label>
+      <button class="btn primary" type="submit" data-t="send"></button>
+    </form>
+    <h2 data-t="mine" id="mineHead"></h2>
+    <div class="card list" id="list"></div>
+  </section>
+</main>
+<script src="/staff.js"></script>
+</body>
+</html>

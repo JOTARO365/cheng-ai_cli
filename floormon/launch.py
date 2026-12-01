@@ -1,6 +1,7 @@
 """Start VISSANIC on this machine: chat relay, web server and chat gateway together.
 
     .venv\\Scripts\\python.exe -m floormon.launch            (or scripts\\start.ps1)
+    ... -m floormon.launch --lan     also let staff report problems from the local network
 
 Real sign-in and PostgreSQL, everything on 127.0.0.1.  Ctrl+C stops it all.
 Nothing here changes the database; a missing update is only reported.
@@ -20,10 +21,16 @@ import urllib.request
 from pathlib import Path
 
 from floormon.irc.local_server import LocalRelay
+from floormon.remote import catalogue
+from floormon.lan import certs
+from floormon.lan.net import check_bind, primary_address
+from floormon.lan.server import open_socket
+from floormon.server import ai_config
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_PORT = 8785             # the address registered for Google sign-in on the test machine
 DEFAULT_CHAT_PORT = 8766
+DEFAULT_LAN_PORT = 8443
 START_TIMEOUT_SEC = 60
 
 # Settings of the person's own that are passed on; every other FM_ variable is
@@ -32,7 +39,7 @@ KEPT_SETTINGS = (
     "FM_PG_HOST", "FM_PG_PORT", "FM_PG_DB", "FM_PG_USER", "FM_PG_PASS_FILE",
     "FM_PG_AUDIT_USER", "FM_PG_AUDIT_PASS_FILE", "FM_SECRETS_DIR", "FM_GOOGLE_CLIENT_FILE",
     "FM_EMAIL_CONFIG", "FM_USER_FLOORS_DIR", "FM_ALERT_LANG", "FM_CODEX_MODEL",
-    "FM_PING_INTERVAL_S",
+    "FM_PING_INTERVAL_S", "FM_SNMP_COMMUNITY",
 )
 
 
@@ -40,8 +47,46 @@ class LaunchError(Exception):
     """A reason the system cannot start, written for the person starting it."""
 
 
+def prepare_lan(options: argparse.Namespace) -> dict | None:
+    """Address and certificates of the staff door, or None when it is not asked for."""
+    if not options.lan:
+        return None
+    try:
+        address = primary_address() if options.lan == "auto" else check_bind(options.lan)
+    except ValueError as exc:
+        raise LaunchError(str(exc)) from None
+    try:
+        open_socket(address, options.lan_port).close()
+    except OSError:
+        raise LaunchError(f"cannot use {address}:{options.lan_port}: the port is taken, or this "
+                          "machine does not have that address") from None
+    files = certs.ensure(address, ai_config._secrets_dir() / "lan",
+                         REPO / "data" / "lan" / "vissanic-ca.crt")
+    return {**files, "address": address, "port": options.lan_port,
+            "url": f"https://{address}:{options.lan_port}",
+            "agent_kit": agent_kit(files["authority"])}
+
+
+def agent_kit(authority: Path) -> Path:
+    return catalogue.build_kit(REPO / "data" / "lan" / "agent-kit", authority)
+
+
+def lan_notes(lan: dict) -> list[str]:
+    """What the person still has to do for staff to get in."""
+    return [
+        f"staff (department members only) open:  {lan['url']}",
+        f"install this certificate once on each staff device:  {lan['authority']}",
+        f"certificate fingerprint (SHA-256):  {lan['fingerprint']}",
+        f"to let IT run approved work on a computer, copy this folder to it:  {lan['agent_kit']}",
+        "if they cannot connect, allow the port on PRIVATE networks only, in an administrator "
+        "PowerShell (this program does not change the firewall):",
+        f'  New-NetFirewallRule -DisplayName "VISSANIC staff" -Direction Inbound -Protocol TCP '
+        f'-LocalPort {lan["port"]} -Profile Private -Action Allow',
+    ]
+
+
 def build_env(options: argparse.Namespace, chat_password: str, relay_port: int,
-              scenario: Path | None, base: dict | None = None) -> dict:
+              scenario: Path | None, base: dict | None = None, lan: dict | None = None) -> dict:
     """The environment of the server and the gateway."""
     source = os.environ if base is None else base
     env = {k: v for k, v in source.items()
@@ -59,6 +104,8 @@ def build_env(options: argparse.Namespace, chat_password: str, relay_port: int,
                    FM_LAB_SCENARIO=str(scenario), FM_PROBE_INTERVAL_S="3")
     if options.floor_ai:
         env["FM_FLOOR_AI"] = "codex"
+    if lan is not None:
+        env.update(FM_LAN_BIND=lan["address"], FM_LAN_PORT=str(lan["port"]))
     return env
 
 
@@ -96,6 +143,15 @@ def check_database(env: dict) -> list[str]:
     if "fm_work_approval" not in tables:
         notes.append("approvals and SLA warnings need a database update: apply "
                      "202612010005_work_approvals.sql (docs/TICKETS.md)")
+    if "fm_invite" not in tables:
+        notes.append("invitation links need a database update: apply "
+                     "202612010006_invites.sql (docs/LAN.md)")
+    if "fm_ticket_triage" not in tables:
+        notes.append("the AI first look at tickets needs a database update: apply "
+                     "202612010007_triage.sql (docs/TICKETS.md)")
+    if "fm_job" not in tables:
+        notes.append("approved work on computers needs a database update: apply "
+                     "202612010008_remote.sql (docs/AGENT.md)")
     return notes
 
 
@@ -149,7 +205,8 @@ async def run(options: argparse.Namespace) -> None:
     files: list = []
     try:
         await relay.start()
-        env = build_env(options, chat_password, relay.port, scenario)
+        lan = prepare_lan(options)
+        env = build_env(options, chat_password, relay.port, scenario, lan=lan)
         notes = check_database(env)
         for name, module in (("server", "floormon.server.run"), ("gateway", "floormon.irc.gateway")):
             files.append(_open_log(logs, name))
@@ -160,6 +217,8 @@ async def run(options: argparse.Namespace) -> None:
         for note in notes:
             print("note:", note)
         print(f"VISSANIC is running:  http://127.0.0.1:{options.port}/viewer/login.html")
+        for line in lan_notes(lan) if lan else []:
+            print(line)
         print(f"logs: {logs}")
         print("press Ctrl+C to stop", flush=True)
         while all(p.poll() is None for p in processes):
@@ -179,6 +238,10 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-sample", action="store_true", help="do not simulate the sample building")
     parser.add_argument("--floor-ai", action="store_true",
                         help="let the Codex CLI draw floors from pictures (pictures go to OpenAI)")
+    parser.add_argument("--lan", nargs="?", const="auto", default="", metavar="ADDRESS",
+                        help="let staff report problems from the local network, over HTTPS")
+    parser.add_argument("--lan-port", type=int, default=DEFAULT_LAN_PORT,
+                        help="port of the staff page (default 8443)")
     return parser.parse_args(argv)
 
 

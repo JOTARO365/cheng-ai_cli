@@ -456,12 +456,14 @@ const _VIEW_LOADERS = {
     if (window.ownMap && window.ownMap.active()) window.ownMap.refresh();
     else _loadMapFeed();
     _loadStatus();
+    if (window.printerViews) window.printerViews.map();
   },
   "v-inc":  function () { if (window.monitorViews) window.monitorViews.incidents(); },
   "v-appr": function () { if (window.workViews) window.workViews.approvals(); },
   "v-my":   function () { if (window.workViews) window.workViews.mine(); },
   "v-wo":   function () { if (window.workViews) window.workViews.orders(); },
   "v-tkt":  function () { if (window.workViews) window.workViews.tickets(); },
+  "v-pc":   function () { if (window.jobViews) window.jobViews.computers(); },
   "v-fdr":  _loadFiledoctor,
   "v-aud":  _loadDevAudit,
   "v-bkp":  _loadBackups,
@@ -475,14 +477,17 @@ const _VIEW_LOADERS = {
     if (window.accountViews && window.accountViews.active()) window.accountViews.departments();
     else _loadDept();
   },
-  "v-dev":    function () { if (window.monitorViews) window.monitorViews.devices(); },
+  "v-dev":    function () {
+    if (window.monitorViews) window.monitorViews.devices();
+    if (window.printerViews) window.printerViews.devices();
+  },
   "v-alr":    function () { if (window.monitorViews) window.monitorViews.notifications(); },
   "v-llm":    function () { if (window.aiViews) window.aiViews.providers(); },
   "v-con":    _loadConnectors,
   "v-audlog": function () { if (window.monitorViews) window.monitorViews.auditlog(); },
   "v-chat": function () { if (window.assistantView) window.assistantView.show(); },
-  // Stubs: server/wizard have no backend yet
-  "v-server": function () {},
+  // Stub: the wizard has no backend yet
+  "v-server": function () { if (window.serverView) window.serverView.show(); },
   "v-flr":    function () { if (window.floorEditor) window.floorEditor.show(); },
   "v-wiz":    function () {},
 };

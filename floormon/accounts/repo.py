@@ -31,11 +31,39 @@ class MemoryRepo:
 
     def __init__(self) -> None:
         self._users: dict[str, dict] = {}
+        self._invites: dict[str, dict] = {}
         self._sessions: dict[str, dict] = {}
         self._lock = threading.Lock()
 
     def check(self) -> None:
         """Raise if the storage cannot be used."""
+
+    invites_ready = True
+
+    def add_invite(self, invite: dict) -> None:
+        with self._lock:
+            self._invites[invite["token_hash"]] = {**invite, "used_at": None, "revoked": False}
+
+    def get_invite(self, token_hash: str) -> dict | None:
+        with self._lock:
+            invite = self._invites.get(token_hash)
+            return dict(invite) if invite else None
+
+    def revoke_invites(self, username: str) -> None:
+        with self._lock:
+            for invite in self._invites.values():
+                if invite["username"] == username and invite["used_at"] is None:
+                    invite["revoked"] = True
+
+    def claim_invite(self, token_hash: str, now: datetime) -> bool:
+        """Use a live invitation up.  Only one caller can."""
+        with self._lock:
+            invite = self._invites.get(token_hash)
+            if (invite is None or invite["revoked"] or invite["used_at"] is not None
+                    or now >= invite["expires_at"]):
+                return False
+            invite["used_at"] = now
+            return True
 
     def get_user(self, username: str) -> dict | None:
         with self._lock:

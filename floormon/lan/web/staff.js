@@ -1,0 +1,274 @@
+/*
+ * The staff page on the local network: accept an invitation, sign in, report a
+ * problem, see one's own reports.  Text from the server or from people is only
+ * ever written with textContent.
+ */
+(function () {
+  "use strict";
+
+  const WORDS = {
+    th: {
+      logout: "ออกจากระบบ", login_title: "แจ้งปัญหา IT", username: "ชื่อผู้ใช้", password: "รหัสผ่าน",
+      login: "เข้าสู่ระบบ", login_note: "สำหรับพนักงานแผนก ฝ่าย IT ใช้งานที่เครื่องเซิร์ฟเวอร์ · ลืมรหัสให้ติดต่อฝ่าย IT",
+      invite_title: "ตั้งรหัสผ่านของคุณ", hello: "สวัสดี", new_password: "รหัสผ่านใหม่", again: "พิมพ์อีกครั้ง",
+      set_password: "บันทึกรหัสผ่าน", password_rule: "อย่างน้อย 10 ตัว และไม่มีชื่อผู้ใช้อยู่ข้างใน",
+      change_title: "เปลี่ยนรหัสผ่านชั่วคราว", current: "รหัสชั่วคราว", report_title: "แจ้งปัญหา IT",
+      what: "เกิดอะไรขึ้น", place: "อยู่ที่ไหน", detail: "รายละเอียด (ห้ามใส่รหัสผ่าน)", urgent: "ทำงานต่อไม่ได้",
+      send: "ส่งเรื่อง", mine: "เรื่องที่ฉันแจ้ง", none: "ยังไม่เคยแจ้งเรื่อง", sent: "ส่งเรื่องแล้ว เลขที่",
+      saved: "ตั้งรหัสผ่านแล้ว เข้าสู่ระบบได้เลย", taken: "มีผู้รับเรื่องแล้ว", waiting: "รอฝ่าย IT รับเรื่อง", answer: "คำตอบจากฝ่าย IT",
+      t_open: "เปิด", t_in_progress: "กำลังทำ", t_done: "เสร็จ", t_cancelled: "ยกเลิก",
+      e_invalid_login: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", e_too_many_attempts: "ลองหลายครั้งเกินไป รอสักครู่",
+      e_invite_invalid: "ลิงก์นี้ใช้ไม่ได้แล้ว ขอลิงก์ใหม่จากฝ่าย IT", e_password_short: "รหัสผ่านต้องมีอย่างน้อย 10 ตัว",
+      e_password_long: "รหัสผ่านยาวเกินไป", e_password_has_username: "รหัสผ่านต้องไม่มีชื่อผู้ใช้อยู่ข้างใน",
+      e_password_common: "รหัสนี้เดาง่ายเกินไป", e_password_unchanged: "รหัสใหม่ต้องต่างจากรหัสเดิม",
+      e_password_mismatch: "รหัสสองช่องไม่ตรงกัน", e_wrong_password: "รหัสชั่วคราวไม่ถูกต้อง",
+      e_too_many: "แจ้งถี่เกินไปหรือมีเรื่องค้างหลายเรื่องแล้ว ติดต่อฝ่าย IT โดยตรง",
+      e_title_required: "ต้องบอกว่าเกิดอะไรขึ้น", e_too_long: "ข้อความยาวเกินไป",
+      e_unauthorized: "หมดเวลา เข้าสู่ระบบอีกครั้ง", e_db_update_needed: "ระบบยังตั้งค่าไม่ครบ ติดต่อฝ่าย IT",
+      e_network: "เชื่อมต่อไม่ได้ ตรวจ Wi-Fi หรือแจ้งฝ่าย IT", e_generic: "ทำรายการไม่สำเร็จ",
+      e_part_off: "ฝ่าย IT ปิดส่วนนี้ไว้", nothing: "ตอนนี้ฝ่าย IT ปิดการแจ้งปัญหาผ่านหน้านี้ ติดต่อฝ่าย IT โดยตรง",
+    },
+    en: {
+      logout: "Sign out", login_title: "Report an IT problem", username: "User name", password: "Password",
+      login: "Sign in", login_note: "For department staff. IT works at the server computer. Ask IT if you forget your password.",
+      invite_title: "Set your password", hello: "Hello", new_password: "New password", again: "Type it again",
+      set_password: "Save password", password_rule: "At least 10 characters, without your user name",
+      change_title: "Replace the temporary password", current: "Temporary password", report_title: "Report an IT problem",
+      what: "What happened", place: "Where", detail: "Details (never a password)", urgent: "I cannot work",
+      send: "Send", mine: "My reports", none: "Nothing reported yet", sent: "Sent. Number",
+      saved: "Password saved. You can sign in now.", taken: "Someone is on it", waiting: "Waiting for IT", answer: "Answer from IT",
+      t_open: "Open", t_in_progress: "In progress", t_done: "Done", t_cancelled: "Cancelled",
+      e_invalid_login: "Wrong user name or password", e_too_many_attempts: "Too many attempts. Wait a little.",
+      e_invite_invalid: "This link no longer works. Ask IT for a new one.", e_password_short: "The password needs at least 10 characters",
+      e_password_long: "The password is too long", e_password_has_username: "The password must not contain your user name",
+      e_password_common: "That password is too easy to guess", e_password_unchanged: "The new password must differ",
+      e_password_mismatch: "The two passwords differ", e_wrong_password: "The temporary password is wrong",
+      e_too_many: "Too many reports for now. Contact IT directly.",
+      e_title_required: "Say what happened", e_too_long: "The text is too long",
+      e_unauthorized: "Timed out. Sign in again.", e_db_update_needed: "The system is not fully set up. Ask IT.",
+      e_network: "Cannot connect. Check Wi-Fi or tell IT.", e_generic: "That did not work",
+      e_part_off: "IT has switched this part off", nothing: "IT has switched this page off for now. Contact IT directly.",
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const BOXES = ["loginBox", "inviteBox", "changeBox", "reportBox"];
+  let lang = "th";
+  try { lang = localStorage.getItem("vissanic-lang") === "en" ? "en" : "th"; } catch (e) { /* blocked */ }
+  let note = null;                 // {key, extra, bad}: redrawn when the language changes
+  let reports = [];
+  let myName = "";
+  let parts = { report: true, mine: true, answers: true };     // what IT lets staff use
+  // The token is taken out of the address bar at once, so it is not left in history.
+  let token = location.pathname === "/join" ? location.hash.slice(1) : "";
+  if (token) history.replaceState(null, "", "/join");
+
+  const word = (key) => WORDS[lang][key] || key;
+
+  function say(key, extra, bad) {
+    note = key ? { key, extra: extra || "", bad: Boolean(bad) } : null;
+    drawNote();
+  }
+  function drawNote() {
+    const box = $("msg");
+    box.hidden = !note;
+    if (!note) return;
+    box.textContent = (WORDS[lang][note.key] || word("e_generic")) + (note.extra ? " " + note.extra : "");
+    box.className = "msg" + (note.bad ? " bad" : "");
+  }
+  const problem = (error) => say("e_" + error.message, "", true);
+
+  function show(name) {
+    for (const id of BOXES) $(id).hidden = id !== name;
+    $("logout").hidden = name !== "reportBox" && name !== "changeBox";
+  }
+
+  async function call(path, body) {
+    let reply, data;
+    try {
+      reply = await fetch(path, body === undefined ? { cache: "no-store" }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+      data = await reply.json();
+    } catch (e) {
+      throw new Error("network");
+    }
+    if (!reply.ok) throw new Error((data && data.error && data.error.code) || "generic");
+    return data.data;
+  }
+
+  function drawReports() {
+    const list = $("list");
+    $("who").textContent = myName;
+    if (!reports.length) {
+      const empty = document.createElement("p");
+      empty.className = "sub";
+      empty.textContent = word("none");
+      list.replaceChildren(empty);
+      return;
+    }
+    list.replaceChildren(...reports.map((row) => {
+      const ended = row.status === "done" || row.status === "cancelled";
+      const line = document.createElement("div");
+      line.className = "row";
+      const state = document.createElement("span");
+      state.className = "pill" + (row.status === "done" ? " done" : "");
+      state.textContent = word("t_" + row.status);
+      const text = document.createElement("div");
+      const title = document.createElement("div");
+      title.textContent = "TKT-" + String(row.ticket_id).padStart(4, "0") + " " + row.title;
+      const sub = document.createElement("p");
+      sub.className = "sub";
+      const when = new Date(row.created_at).toLocaleString(lang === "en" ? "en-GB" : "th-TH",
+        { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      sub.textContent = [when, ended || (row.reply && !row.taken) ? "" : word(row.taken ? "taken" : "waiting")].filter(Boolean).join(" · ");
+      text.append(title, sub);
+      if (row.reply) {
+        const answer = document.createElement("div");
+        answer.className = "reply";
+        const head = document.createElement("b");
+        head.textContent = word("answer");
+        const body = document.createElement("div");
+        body.textContent = row.reply;
+        answer.append(head, body);
+        text.append(answer);
+      }
+      line.append(state, text);
+      return line;
+    }));
+  }
+
+  async function loadReports() {
+    try {
+      reports = (await call("/api/tickets")).tickets;
+    } catch (error) {
+      if (error.message === "unauthorized") { show("loginBox"); }
+      problem(error);
+      if (error.message === "part_off") await partsChanged();
+      return;
+    }
+    drawReports();
+  }
+
+  /** Show only the parts IT allows.  The server refuses the others anyway. */
+  function useParts(chosen) {
+    parts = chosen || parts;
+    $("reportForm").hidden = !parts.report;
+    $("mineHead").hidden = $("list").hidden = !parts.mine;
+    $("nothing").hidden = parts.report || parts.mine;
+  }
+
+  async function enter(person) {
+    myName = person.name;
+    useParts(person.parts);
+    if (person.must_change) { show("changeBox"); return; }
+    show("reportBox");
+    $("who").textContent = myName;
+    if (parts.mine) await loadReports();
+  }
+
+  /** IT changed the parts while this page was open. */
+  async function partsChanged() {
+    try { await enter(await call("/api/me")); } catch (error) { problem(error); }
+  }
+
+  /** One form submit at a time; the button waits with it. */
+  function onSubmit(id, work) {
+    $(id).addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = event.target.querySelector("button[type=submit]");
+      if (button.disabled) return;
+      button.disabled = true;
+      try { await work(event.target.elements); } catch (error) {
+        problem(error);
+        if (error.message === "part_off") await partsChanged();
+      }
+      button.disabled = false;
+    });
+  }
+
+  onSubmit("loginForm", async (f) => {
+    const person = await call("/api/login", { username: f.username.value.trim(), password: f.password.value });
+    $("loginForm").reset();
+    say("");
+    await enter(person);
+  });
+
+  onSubmit("inviteForm", async (f) => {
+    if (f.password.value !== f.again.value) throw new Error("password_mismatch");
+    const done = await call("/api/invite/accept", { token, password: f.password.value });
+    token = "";
+    $("inviteForm").reset();
+    history.replaceState(null, "", "/");
+    show("loginBox");
+    $("loginForm").elements.username.value = done.username;
+    say("saved");
+  });
+
+  onSubmit("changeForm", async (f) => {
+    if (f.password.value !== f.again.value) throw new Error("password_mismatch");
+    const person = await call("/api/password", { current: f.current.value, new: f.password.value });
+    $("changeForm").reset();
+    say("");
+    await enter(person);
+  });
+
+  onSubmit("reportForm", async (f) => {
+    const made = await call("/api/tickets", { title: f.title.value, place: f.place.value,
+      detail: f.detail.value, urgent: f.urgent.checked });
+    $("reportForm").reset();
+    say("sent", "TKT-" + String(made.ticket_id).padStart(4, "0"));
+    if (parts.mine) await loadReports();
+  });
+
+  $("logout").addEventListener("click", async () => {
+    try { await call("/api/logout", {}); } catch (error) { problem(error); return; }
+    reports = [];
+    myName = "";
+    $("list").replaceChildren();
+    $("who").textContent = "";
+    $("reportForm").reset();
+    say("");
+    show("loginBox");
+  });
+
+  function applyLanguage() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = word(el.dataset.t); });
+    document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+    drawNote();
+    if (!$("reportBox").hidden) drawReports();
+    const invited = $("inviteWho").dataset.name;
+    if (invited) $("inviteWho").textContent = word("hello") + " " + invited;
+  }
+  document.querySelectorAll("[data-lang]").forEach((button) => button.addEventListener("click", () => {
+    lang = button.dataset.lang;
+    try { localStorage.setItem("vissanic-lang", lang); } catch (e) { /* blocked */ }
+    applyLanguage();
+  }));
+
+  async function start() {
+    applyLanguage();
+    if (token) {
+      try {
+        const invite = await call("/api/invite/check", { token });
+        $("inviteWho").dataset.name = invite.name + " (" + invite.username + ")";
+        $("inviteForm").elements.username.value = invite.username;
+        show("inviteBox");
+        applyLanguage();
+        return;
+      } catch (error) {
+        token = "";
+        show("loginBox");
+        problem(error);
+        return;
+      }
+    }
+    try {
+      await enter(await call("/api/me"));
+    } catch (error) {
+      show("loginBox");
+      if (error.message !== "unauthorized") problem(error);
+    }
+  }
+  start();
+})();

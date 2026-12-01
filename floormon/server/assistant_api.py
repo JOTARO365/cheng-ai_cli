@@ -34,6 +34,7 @@ def create_router(
     user_floors: Any,
     verifier: Any,
     allowed_origins: frozenset[str],
+    printers: Any = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/assistant")
     limiter = assistant.Limiter()
@@ -49,8 +50,10 @@ def create_router(
         return session, None
 
     def _status_text() -> str:
-        return assistant.snapshot(device_rows(floor_data, user_floors, store),
-                                  list(active_incidents(store)), datetime.now(timezone.utc))
+        rows = device_rows(floor_data, user_floors, store)
+        if printers is not None:              # what the printers themselves report
+            rows = printers.annotate(rows)
+        return assistant.snapshot(rows, list(active_incidents(store)), datetime.now(timezone.utc))
 
     @router.get("")
     async def state(request: Request) -> JSONResponse:

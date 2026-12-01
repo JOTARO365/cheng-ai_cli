@@ -3,3 +3,5 @@
 deploy/ops/* text eol=lf
 # The migration runner records a checksum of each file's bytes.
 floormon/store/migrations/*.sql text eol=lf
+# A computer runs a runbook only if its bytes equal the approved ones.
+floormon/remote/runbooks/*.ps1 text eol=lf
