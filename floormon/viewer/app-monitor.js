@@ -77,6 +77,9 @@
       box.append(ack);
     }
     const asking = confirming === row.incident_id;
+    const ticket = el("button", { className: "btn", type: "button", textContent: t("work.open_ticket") });
+    ticket.onclick = () => { if (global.workViews) global.workViews.fromIncident(row.incident_id); };
+    box.append(ticket);
     const close = el("button", { className: "btn danger", type: "button",
       textContent: t(asking ? "mon.close_confirm" : "mon.close") });
     close.onclick = () => {

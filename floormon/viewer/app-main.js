@@ -224,53 +224,6 @@ async function _sendDecision(apprId, decision, el) {
     _setError(el, err.message);
   }
 }
-
-// ---------------------------------------------------------------------------
-// Work orders view
-// ---------------------------------------------------------------------------
-
-async function _loadWorkorders() {
-  const list = document.getElementById("woList");
-  const countEl = document.getElementById("woCount");
-  if (!list) return;
-  _setLoading(list);
-  try {
-    const { source, data } = await window.apiFetch("/api/v1/workorders");
-    _setMockBadge(source === "mock");
-    const wos = data.workorders || [];
-    if (countEl) countEl.textContent = wos.length + ((typeof window.t === "function") ? window.t("msg.items_count") : " items");
-    list.textContent = "";
-    if (wos.length === 0) { _setEmpty(list); return; }
-    for (const w of wos) {
-      const row = document.createElement("div");
-      row.className = "row click";
-      row.setAttribute("role", "button");
-      row.setAttribute("tabindex", "0");
-
-      const statusEl = document.createElement("span");
-      statusEl.className = "pill info";
-      statusEl.textContent = w.status || "";
-
-      const grow = document.createElement("div");
-      grow.className = "grow";
-
-      const main = document.createElement("div");
-      main.textContent = (w.id || "") + " " + (w.title || "");
-      const sub = document.createElement("div");
-      sub.className = "m";
-      sub.textContent = (w.room || w.device || "");
-
-      grow.appendChild(main);
-      grow.appendChild(sub);
-      row.appendChild(statusEl);
-      row.appendChild(grow);
-      list.appendChild(row);
-    }
-  } catch (err) {
-    _setError(list, err.message);
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Map view: initial alert feed from /api/v1/incidents
 // ---------------------------------------------------------------------------
@@ -377,35 +330,6 @@ async function _loadDept() {
     _setError(tbody, err.message);
   }
 }
-
-// ---------------------------------------------------------------------------
-// Tickets
-// ---------------------------------------------------------------------------
-
-async function _loadTickets() {
-  const tbody = document.getElementById("tktRows");
-  if (!tbody) return;
-  _setLoading(tbody);
-  try {
-    const { source, data } = await window.apiFetch("/api/v1/tickets");
-    _setMockBadge(source === "mock");
-    const tickets = data.tickets || [];
-    tbody.textContent = "";
-    if (tickets.length === 0) { _setEmpty(tbody); return; }
-    for (const t of tickets) {
-      const tr = document.createElement("tr");
-      [t.id, t.subject || t.title || "", t.reporter || "", t.priority || "", t.status || ""].forEach(function (text) {
-        const td = document.createElement("td");
-        td.textContent = text;
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    }
-  } catch (err) {
-    _setError(tbody, err.message);
-  }
-}
-
 // ---------------------------------------------------------------------------
 // File Doctor
 // ---------------------------------------------------------------------------
@@ -607,8 +531,8 @@ const _VIEW_LOADERS = {
   },
   "v-inc":  function () { if (window.monitorViews) window.monitorViews.incidents(); },
   "v-appr": _loadApprovals,
-  "v-wo":   _loadWorkorders,
-  "v-tkt":  _loadTickets,
+  "v-wo":   function () { if (window.workViews) window.workViews.orders(); },
+  "v-tkt":  function () { if (window.workViews) window.workViews.tickets(); },
   "v-fdr":  _loadFiledoctor,
   "v-aud":  _loadDevAudit,
   "v-bkp":  _loadBackups,

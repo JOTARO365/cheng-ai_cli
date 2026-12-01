@@ -419,6 +419,14 @@ Returns audit log entries.
 
 ---
 
+## Tickets and work orders (added 2026-12-01; docs/TICKETS.md)
+IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes.
+- `GET /api/v1/tickets[?closed=1]` -> `{ready, tickets, people, devices, sla_hours}`; `ready:false` until migration 202612010004.
+- `POST /api/v1/tickets` `{title, detail?, reporter?, priority?, assignee?, device_id?}` or `{incident_id}` -> 201 `{ticket, created:true}`; 200 with the existing ticket for an incident that has one.
+- `POST /api/v1/tickets/{id}` `{status?, priority?, assignee?}`.
+- `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
+- `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
+
 ## AI assistant (added 2026-12-01)
 IT roles, this machine; POST needs an allowed `Origin`.
 - `GET /api/v1/assistant` → `{available, reason}` or `{available, provider, model, external}`.

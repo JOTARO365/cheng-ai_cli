@@ -314,17 +314,33 @@
         </div>
       </section>
 
+
       <!-- ── Tickets ────────────────────────────────────────────── -->
       <section class="view" id="v-tkt" hidden>
-        <div class="title"><h1 data-i18n="view.tkt_title">ตั๋วงาน / SLA</h1><span class="code">FM-TKT</span></div>
+        <div class="title"><h1 data-i18n="view.tkt_title">ตั๋วงาน / SLA</h1><span class="code">FM-TKT</span>
+          <div class="actions">
+            <label class="wk-check"><input type="checkbox" id="tkClosed"> <span data-i18n="work.show_closed">แสดงที่ปิดแล้ว</span></label>
+            <button class="btn primary" type="button" id="tkNew" data-i18n="work.new_ticket">+ เปิดตั๋ว</button>
+          </div></div>
+        <div class="fe-msg" id="tkMsg" role="status" hidden></div>
+        <form class="card wk-form" id="tkForm" hidden>
+          <label class="wide"><span data-i18n="table.subject">เรื่อง</span><input name="title" maxlength="200" required autocomplete="off"></label>
+          <label><span data-i18n="work.f_reporter">แจ้งโดย</span><input name="reporter" maxlength="100" autocomplete="off"></label>
+          <label><span data-i18n="table.level">ระดับ</span><select name="priority"></select></label>
+          <label><span data-i18n="table.device">อุปกรณ์</span><select name="device_id"></select></label>
+          <label><span data-i18n="work.f_assignee">ผู้รับผิดชอบ</span><select name="assignee"></select></label>
+          <label class="wide"><span data-i18n="work.f_detail">รายละเอียด (ห้ามใส่รหัสผ่าน)</span><textarea name="detail" maxlength="2000" rows="3"></textarea></label>
+          <div class="mon-actions wide"><button class="btn primary" type="submit" data-i18n="work.save">บันทึก</button><button class="btn" type="button" id="tkCancel" data-i18n="floor.cancel">ยกเลิก</button></div>
+        </form>
         <div class="card">
           <div class="tscroll">
             <table>
-              <thead><tr><th data-i18n="table.ticket">ตั๋ว</th><th data-i18n="table.subject">เรื่อง</th><th data-i18n="table.reporter">แจ้งจาก</th><th data-i18n="table.level">ระดับ</th><th data-i18n="table.status">สถานะ</th></tr></thead>
-              <tbody id="tktRows"></tbody>
+              <thead><tr><th data-i18n="table.ticket">ตั๋ว</th><th data-i18n="table.subject">เรื่อง</th><th data-i18n="table.reporter">แจ้งจาก</th><th data-i18n="table.level">ระดับ</th><th>SLA</th><th data-i18n="work.f_assignee">ผู้รับผิดชอบ</th><th data-i18n="table.status">สถานะ</th><th data-i18n="table.action">การกระทำ</th></tr></thead>
+              <tbody id="tkRows"></tbody>
             </table>
           </div>
         </div>
+        <p class="sub" data-i18n="work.sla_note">เวลา SLA นับต่อเนื่องตลอด 24 ชั่วโมง: P1 1 ชม. · P2 4 ชม. · P3 8 ชม. · P4 24 ชม.</p>
       </section>
 
       <!-- ── File Doctor ────────────────────────────────────────── -->
@@ -739,6 +755,7 @@
 <script src="app-accounts.js"></script>
 <script src="app-ai.js"></script>
 <script src="app-assistant.js"></script>
+<script src="app-work.js"></script>
 <script src="app-main.js"></script>
 <script src="chat.js"></script>
 <script src="app-links.js"></script>

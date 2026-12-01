@@ -790,3 +790,22 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .map-filter .lang-seg button { font-family: inherit; }
 .map-filter .lang-seg button:not(:first-child):not(:last-child) { border-left: 0; }
 .map-filter-none[hidden] { display: none; }
+/* ── tickets and work orders (app-work.js) ───────────────────────────────── */
+.wk-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.wk-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 14px; padding: 14px; margin-bottom: 12px; }
+.wk-form[hidden] { display: none; }
+.wk-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.wk-form .wide { grid-column: 1 / -1; }
+.wk-form textarea, .wk-body textarea { font: inherit; border: 1.5px solid var(--border); border-radius: var(--radius); padding: 6px 10px; background: var(--card); color: var(--fg); resize: vertical; width: 100%; }
+#tkRows select { max-width: 140px; }
+.wk-item { width: 100%; text-align: left; font: inherit; background: transparent; border-width: 0 0 1px; }
+.wk-item.on { background: var(--paper); box-shadow: inset 3px 0 0 var(--ink); }
+.wk-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 14px 16px; }
+.wk-body .fe-msg { margin: 0; }
+.wk-part { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.wk-part textarea { align-self: stretch; }
+.wk-step { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wk-step label { display: inline-flex; align-items: center; gap: 8px; }
+.wk-step.done label span { text-decoration: line-through; color: var(--muted); }
+.wk-add { display: flex; gap: 8px; align-self: stretch; }
+.wk-add input { flex: 1; min-width: 0; }

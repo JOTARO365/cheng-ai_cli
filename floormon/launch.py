@@ -1,0 +1,196 @@
+"""Start VISSANIC on this machine: chat relay, web server and chat gateway together.
+
+    .venv\\Scripts\\python.exe -m floormon.launch            (or scripts\\start.ps1)
+
+Real sign-in and PostgreSQL, everything on 127.0.0.1.  Ctrl+C stops it all.
+Nothing here changes the database; a missing update is only reported.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from floormon.irc.local_server import LocalRelay
+
+REPO = Path(__file__).resolve().parents[1]
+DEFAULT_PORT = 8785             # the address registered for Google sign-in on the test machine
+DEFAULT_CHAT_PORT = 8766
+START_TIMEOUT_SEC = 60
+
+# Settings of the person's own that are passed on; every other FM_ variable is
+# dropped, so a leftover test switch (stub sign-in, tunnel) cannot apply.
+KEPT_SETTINGS = (
+    "FM_PG_HOST", "FM_PG_PORT", "FM_PG_DB", "FM_PG_USER", "FM_PG_PASS_FILE",
+    "FM_PG_AUDIT_USER", "FM_PG_AUDIT_PASS_FILE", "FM_SECRETS_DIR", "FM_GOOGLE_CLIENT_FILE",
+    "FM_EMAIL_CONFIG", "FM_USER_FLOORS_DIR", "FM_ALERT_LANG", "FM_CODEX_MODEL",
+    "FM_PING_INTERVAL_S",
+)
+
+
+class LaunchError(Exception):
+    """A reason the system cannot start, written for the person starting it."""
+
+
+def build_env(options: argparse.Namespace, chat_password: str, relay_port: int,
+              scenario: Path | None, base: dict | None = None) -> dict:
+    """The environment of the server and the gateway."""
+    source = os.environ if base is None else base
+    env = {k: v for k, v in source.items()
+           if not k.upper().startswith("FM_") or k.upper() in KEPT_SETTINGS}
+    env.update(
+        FM_SERVER_HOST="127.0.0.1", FM_SERVER_PORT=str(options.port),
+        FM_GW_HOST="127.0.0.1", FM_GW_PORT=str(options.chat_port),
+        FM_STORE="postgres", FM_AUTH="password",
+        FM_IRC_HOST="127.0.0.1", FM_IRC_PORT=str(relay_port), FM_IRC_PASS=chat_password,
+        FM_MOCK_API="1",                       # sample data for the pages not built yet
+        PYTHONIOENCODING="utf-8",
+    )
+    if scenario is not None:                   # the sample building, simulated
+        env.update(FM_MONITOR_FLOORS="rpd/rpd1,rpd/rpd2,rpd/rpd3",
+                   FM_LAB_SCENARIO=str(scenario), FM_PROBE_INTERVAL_S="3")
+    if options.floor_ai:
+        env["FM_FLOOR_AI"] = "codex"
+    return env
+
+
+def port_busy(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.settimeout(1.0)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def check_database(env: dict) -> list[str]:
+    """Reach the database as the server will.  Returns notes; LaunchError if unusable."""
+    import psycopg
+
+    user = env.get("FM_PG_USER", "fm_control")
+    secret = Path(env.get("FM_PG_PASS_FILE") or REPO / "deploy" / "db" / "secrets" / f"{user}_password")
+    try:
+        password = secret.read_text(encoding="utf-8").strip()
+    except OSError:
+        raise LaunchError(f"cannot read the database password file {secret} (docs/DB_SETUP.md)") from None
+    try:
+        with psycopg.connect(host=env.get("FM_PG_HOST", "127.0.0.1"),
+                             port=env.get("FM_PG_PORT", "5434"), dbname=env.get("FM_PG_DB", "cheng"),
+                             user=user, password=password, connect_timeout=8) as conn:
+            tables = {row[0] for row in conn.execute(
+                "select tablename from pg_tables where schemaname = current_schema()")}
+    except psycopg.Error:
+        raise LaunchError("cannot connect to PostgreSQL; is Docker running and the "
+                          "cheng_pg container started? (docs/DB_SETUP.md)") from None
+    if "fm_user" not in tables:
+        raise LaunchError("the database has no user table; apply the migrations first (docs/ACCOUNTS.md)")
+    notes = []
+    if "fm_ticket" not in tables:
+        notes.append("tickets and work orders need a database update: apply "
+                     "202612010004_tickets.sql (docs/TICKETS.md)")
+    return notes
+
+
+def wait_until_up(port: int, processes: list, timeout: float = START_TIMEOUT_SEC) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if any(p.poll() is not None for p in processes):
+            break
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2):
+                return
+        except OSError:
+            time.sleep(0.5)
+    raise LaunchError("the server did not come up; see data\\logs\\server.log")
+
+
+def _open_log(folder: Path, name: str):
+    path = folder / f"{name}.log"
+    if path.exists():
+        os.replace(path, folder / f"{name}.previous.log")
+    return path.open("wb")
+
+
+def _stop(processes: list) -> None:
+    for process in processes:
+        if process.poll() is None:
+            process.terminate()
+    for process in processes:
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
+
+async def run(options: argparse.Namespace) -> None:
+    for port in (options.port, options.chat_port):
+        if port_busy(port):
+            raise LaunchError(f"port {port} is already in use; is VISSANIC already running?")
+    data = REPO / "data"
+    logs, work = data / "logs", data / "run"
+    logs.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
+    scenario = None
+    if not options.no_sample:
+        scenario = work / "sample_scenario.json"      # a copy: tests may change the shipped one
+        shutil.copy(REPO / "floormon" / "lab" / "scenarios" / "rpd_all_ok.json", scenario)
+
+    chat_password = secrets.token_urlsafe(24)          # new every start, never written down
+    relay = LocalRelay(chat_password)
+    processes: list = []
+    files: list = []
+    try:
+        await relay.start()
+        env = build_env(options, chat_password, relay.port, scenario)
+        notes = check_database(env)
+        for name, module in (("server", "floormon.server.run"), ("gateway", "floormon.irc.gateway")):
+            files.append(_open_log(logs, name))
+            processes.append(subprocess.Popen(
+                [sys.executable, "-m", module], cwd=REPO, env=env,
+                stdin=subprocess.DEVNULL, stdout=files[-1], stderr=files[-1]))
+        await asyncio.to_thread(wait_until_up, options.port, processes)
+        for note in notes:
+            print("note:", note)
+        print(f"VISSANIC is running:  http://127.0.0.1:{options.port}/viewer/login.html")
+        print(f"logs: {logs}")
+        print("press Ctrl+C to stop", flush=True)
+        while all(p.poll() is None for p in processes):
+            await asyncio.sleep(1)
+        raise LaunchError("a part of the system stopped; see the logs in data\\logs")
+    finally:
+        _stop(processes)
+        await relay.close()
+        for handle in files:
+            handle.close()
+
+
+def parse(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="floormon.launch", description="Start VISSANIC on this machine.")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="web address port (default 8785)")
+    parser.add_argument("--chat-port", type=int, default=DEFAULT_CHAT_PORT, help="chat port (default 8766)")
+    parser.add_argument("--no-sample", action="store_true", help="do not simulate the sample building")
+    parser.add_argument("--floor-ai", action="store_true",
+                        help="let the Codex CLI draw floors from pictures (pictures go to OpenAI)")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    options = parse(argv)
+    try:
+        asyncio.run(run(options))
+    except KeyboardInterrupt:
+        print("stopped")
+        return 0
+    except LaunchError as exc:
+        print("cannot start:", exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
