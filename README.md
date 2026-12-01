@@ -1,144 +1,123 @@
-# CHENG AI CLI
+# VISSANIC — AI IT monitor สำหรับบริษัทขนาดเล็ก
 
-A **local-first AI assistant for your terminal** — a small, hand-rolled **agent
-harness** over [Ollama](https://ollama.com) with a full tool belt (files, Excel,
-shell, web search, MCP, memory, skills) and a Claude-Code-style UI. It started as a
-**100% offline** Windows AD / on-prem IT monitor ("PC ไหนปิดอยู่?", "login fail
-วันนี้กี่ครั้ง?") and grew into a general-purpose coding/ops assistant you can point
-at any folder.
+ดูสถานะเครือข่ายจาก **ผังชั้นของจริง** รู้ว่าอะไรล่ม ที่ห้องไหน แล้วตามงานต่อจนปิดได้ในที่เดียว
+สำหรับฝ่าย IT ที่มีคนน้อย ใช้ได้ทั้งภาษาไทยและอังกฤษ
 
-> **Two postures, one codebase.** The **IT monitor** stays strictly offline and
-> read-only. The **workspace assistant** can reach the web and edit files — every
-> write or shell command goes through an explicit confirmation gate, and web access
-> is opt-out (`--no-web`).
+> **In English:** a prototype IT monitoring system for a small company. It pings real devices placed
+> on floor plans you draw, groups an outage into one incident, turns it into a ticket and an on-site
+> work order, and lets IT staff ask an AI assistant about the current state. Python (FastAPI),
+> PostgreSQL and plain JavaScript. Runs on one machine; not security audited.
 
-## Why it works
-The proven insight behind the project: **the harness — not the model size — is the
-enabler.** In our eval, `qwen2.5:3b` *with the tool harness* scored 100% on grounded
-fact questions while the bare model scored 0%. Learning lives in the harness store
-(memory + skills + tools), not in frozen model weights.
+**สถานะ: prototype** — เปิดใช้ได้บนเครื่องเดียว (`127.0.0.1`) ยังไม่ผ่านการ security audit
 
-## Highlights
-- **Local LLM** — Ollama only (dev `qwen2.5:3b`, prod `qwen2.5:14b`). Swap via `.env` or `/model`.
-- **Real agent harness** (not just a chat): a ReAct tool-calling loop the *code* owns —
-  stop condition, tool registry, permission gating, path sandbox, streaming, and a
-  language guard that keeps a Chinese-origin model answering in Thai/English.
-- **Full tool belt** (workspace mode):
+## ทำอะไรได้
 
-  | tool group | what the model can do |
-  |---|---|
-  | **files** | list / glob / grep / read / **edit** / **write** (sandboxed to the folder) |
-  | **excel** | read & write `.xlsx` sheets (openpyxl) |
-  | **shell** | `run_command` — confirmed before each run |
-  | **web** | `web_search` (DuckDuckGo via Google/Bing backend — free, no API key) + `fetch_url` |
-  | **mcp** | connect external MCP servers; their tools become callable |
-  | **memory** | `remember` / `recall` durable facts (SQLite) |
-  | **skills** | progressive-loading `SKILL.md` runbooks, toggled per-skill |
+| เรื่อง | รายละเอียด |
+|---|---|
+| ผังและสถานะ | วาดผังเอง (ห้อง กำแพง ประตู หรือลอกเส้นจากรูป) ค้นอุปกรณ์ในวง LAN แล้วลากลงผัง สถานะมาจากการ ping จริง และดู ARP เพิ่มบน Windows |
+| เส้นเชื่อมต่อ | กรองดูได้ (ซ่อน / ทั้งหมด / เฉพาะที่มีปัญหา) เส้นเดินตามกำแพง การต่อที่ยังไม่ได้บันทึกแสดงเป็นเส้นประและบอกว่าเป็นการคาด |
+| เหตุการณ์ | อุปกรณ์ต้นทางล่มจนปลายทางหายตาม นับเป็นเหตุเดียวพร้อมต้นเหตุ รับทราบและปิดได้ |
+| ตั๋วงานและใบงาน | เปิดตั๋วจากเหตุการณ์ มีเวลา SLA; ใบงานมีรายการตรวจตามชนิดอุปกรณ์ ขั้นที่กระทบการใช้งานต้องยืนยันการอนุมัติ ปิดงานทั้งที่อุปกรณ์ยังไม่ปกติต้องบันทึกผล |
+| แจ้งเตือน | อีเมล (SMTP ผ่าน TLS) และ IRC; แชททีมในหน้าเว็บ |
+| ผู้ใช้ | ชื่อผู้ใช้และรหัสผ่าน หรือ Google sign-in (เฉพาะคนที่ได้รับเชิญ) 5 บทบาท 7 แผนก |
+| Audit log | บันทึกว่าใครทำอะไร ต่อกันเป็น hash chain และตรวจความต่อเนื่องได้ |
+| ผู้ช่วย AI | ถามเรื่องปัญหา IT โดยเลือกแนบสถานะระบบได้ (ตัดเลข IPv4 ออก) เลือกผู้ให้บริการ: Claude, OpenAI, Gemini, DeepSeek API, โมเดลในเครื่อง (Ollama หรือแบบ OpenAI-compatible) หรือ Codex CLI (ทดลอง เฉพาะเจ้าของ) |
 
-- **Username/password login** (`--login`) — PBKDF2-HMAC-SHA256 + per-user salt,
-  temporary lockout after repeated failures. First run bootstraps an admin.
-- **Anti-hallucination** — an opt-in verifier sub-agent (`--verify`) checks each
-  answer against the tool evidence; a deterministic degeneracy detector catches
-  small-model meltdown; auto web-search fallback when the model says "I don't know".
-- **Scales context** — `fan_out_summarize` splits a big file across sub-agents
-  (context firewall) and merges; specialist routing splits by domain.
-- **Hybrid runtimes** over the *same* tools + prompts: the built-in `Brain` (light,
-  offline), a **LangGraph** adapter (memory/checkpoint), and a **PydanticAI** adapter
-  (native human-in-the-loop approval + MCP).
+### หน้าเว็บ
+ใช้งานจริง 12 หน้า: ผังและสถานะ, เหตุการณ์, ผู้ช่วย AI, ใบงาน, ตั๋วงาน/SLA, ผังอาคารและชั้น,
+อุปกรณ์และการตรวจ, การแจ้งเตือน, ผู้ใช้, แผนกและบทบาท, ผู้ให้บริการ AI, Audit log
 
-## Modes
-One shared backend (Ollama + SQLite), four entrypoints:
+ยังเป็นข้อมูลตัวอย่างหรือหน้าเปล่า 8 หน้า: รออนุมัติ, File Doctor, Device Audit, Backup,
+คลังความรู้, ตัวเชื่อม, เซิร์ฟเวอร์, Setup Wizard
 
-| command | mode | what it does |
-|---|---|---|
-| `cheng-mon` / `python cheng.py` | monitor | **offline, read-only** IT tools: offline nodes, login fails, lockouts, alerts |
-| `cheng-ai` / `python cheng.py --workspace` | file assistant | read/edit/write files in the current folder + web/excel/shell — writes ask first |
-| `cheng-team` / `python cheng.py --team` | specialist routing | a supervisor routes each question to a security / network / service agent |
-| `cheng-tui` / `python cheng_tui.py` | full TUI | a Textual full-screen interface (status bar / chat log / input) |
+## โครงสร้างระบบ
 
-## Quickstart
+```mermaid
+flowchart LR
+  B["เบราว์เซอร์<br/>HTML + JavaScript"] -->|HTTP, WebSocket| S["web server<br/>FastAPI"]
+  B -->|WebSocket| G["chat gateway"]
+  G <--> R["chat relay / IRC"]
+  S <--> R
+  S <--> DB[("PostgreSQL")]
+  S -->|ping, ARP| D["อุปกรณ์ในวง LAN"]
+  S -->|SMTP| M["อีเมล"]
+  S -.->|เมื่อผู้ใช้ถาม| AI["ผู้ให้บริการ AI"]
+```
+
+## ลองดูเร็ว ๆ (ไม่ต้องมีฐานข้อมูล)
+
+ข้อมูลจำลอง เก็บในหน่วยความจำ และ **ข้ามการล็อกอิน** ใช้บนเครื่องตัวเองเท่านั้น
+พัฒนาและทดสอบบน Windows 11 กับ Python 3.11
+
 ```powershell
-# 1. install Ollama + pull the model (dev box)
-ollama pull qwen2.5:3b
-
-# 2. python deps
-pip install -r requirements.txt
-
-# 3. (optional) seed demo data so there's something to chat about
-python -m sandbox.seed_demo
-
-# 4. run
-python cheng.py                                   # monitor REPL (offline)
-python cheng.py --workspace --ask "what files are here?"
-python cheng.py --workspace --login               # require sign-in first
-python cheng.py --team                            # specialist routing
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File scripts\dev\run_demo.ps1
 ```
 
-Optional extras (only if you want those runtimes):
-`pip install -r requirements-langchain.txt` · `pip install -r requirements-pydantic.txt`
+เปิด http://127.0.0.1:8765/viewer/app.html?building=rpd (อาคารตัวอย่าง)
+ลองทำให้อุปกรณ์ล่มจากอีกหน้าต่างหนึ่ง แล้วสั่งคืนค่า:
 
-### Global command (any terminal)
-`bin/` holds portable launchers (`cheng-ai.cmd`, `cheng-mon.cmd`, `cheng-team.cmd`,
-`cheng-tui.cmd`). Add `bin/` to your PATH and type `cheng-ai` in any folder to launch
-the assistant scoped to that folder.
-
-## In-session commands
-```
-/help                 show commands              /status    system status (no model)
-/model [name]         list / switch the model    /clear     reset the conversation
-/remember <fact>      save a durable fact         /memory    list what's remembered
-/skills [on|off|dir]  list · toggle · load a dir  /summarize fan-out summarize a file
-/whoami               show the signed-in user     /passwd    change your password
-/users [add|passwd|del <name>]                    admin-only user management
-```
-Type `/` for a pop-up command menu (↑↓ to choose).
-
-## Web search & MCP
-Workspace mode is **online by default** (`--no-web` to disable). `web_search` uses
-DuckDuckGo's Google/Bing backends for clean results with **no API key**, plus query
-cleanup, language-aware region, and junk/duplicate filtering.
-
-For a real Google-quality backend, run the in-repo MCP search server, which picks a
-backend from env (Google Custom Search API → SearXNG → Google-scrape → DuckDuckGo):
 ```powershell
-python cheng.py --workspace --mcp mcp_servers/search.mcp.json
-```
-See `mcp_servers/README.md` for the free Google Custom Search setup.
-
-## Architecture
-```
-collectors ─▶ Rule Engine (harness) ─┬─▶ Alert engine
- (ping/eventlog/wmi/ldap)            └─▶ Ollama brain ─▶ findings
-                                                  ▲
-                            IT admin ── chat (CHENG AI CLI / TUI) ──┘
-```
-The chat layer talks to Ollama and reaches live data through tools. See
-`docs/HARNESS.md` for the harness contract and `docs/architecture.md` for the full flow.
-
-## Layout
-```
-cheng.py            CLI entrypoint (monitor / --workspace / --team / --login)
-cheng_tui.py        Textual full-screen TUI
-ai/                  brain (ReAct loop), auth, fs/excel/shell/web tools, memory,
-                     skills, verify, parallel fan-out, specialists, mcp client, adapters
-engine/              rule engine + tunable thresholds
-collectors/          ping + Windows Event Log collectors
-storage/db.py        SQLite store — nodes/events/alerts/memory/users (all DB access here)
-mcp_servers/         in-repo MCP search server (pluggable backend)
-eval/                harness-vs-bare evaluation harness
-docs/                setup, architecture, HARNESS contract
-tests/               pytest suite (offline; mocks Ollama/AD/network)
+.\.venv\Scripts\python.exe -m floormon.lab down sw-core --scenario floormon/lab/scenarios/rpd_all_ok.json
+.\.venv\Scripts\python.exe -m floormon.lab reset --scenario floormon/lab/scenarios/rpd_all_ok.json
 ```
 
-## Tests
+## ติดตั้งแบบใช้จริง (ล็อกอินจริง + PostgreSQL)
+
+ต้องมี Docker Desktop เพิ่ม
+
 ```powershell
-python -m pytest -q          # 153 tests, fully offline (Ollama/AD/network mocked)
+.\scripts\db\generate_passwords.ps1                      # สร้างไฟล์รหัสผ่านฐานข้อมูล (ไม่อยู่ใน git)
+cd deploy\db; docker compose up -d; cd ..\..             # PostgreSQL ที่ 127.0.0.1:5434
+.\.venv\Scripts\python.exe -m floormon.store.migration_runner --password-file deploy\db\secrets\pg_superuser_password
+# ตั้งรหัสให้ role ของฐานข้อมูล: docs/DB_SETUP.md หัวข้อ "Set role passwords"
+.\.venv\Scripts\python.exe -m floormon.accounts.cli create-owner
+.\scripts\start.cmd
 ```
 
-## Safety
-The **IT monitor** is read-only and offline: no AD writes, no auto-remediation, no
-internet. In the **workspace assistant**, file writes are sandboxed to the chosen
-folder and shell commands each require a `y/N` confirmation; the web tools are the one
-place the assistant reaches the internet — for looking things up, never for sending
-your data out. Passwords are stored hashed (PBKDF2 + salt), never plaintext, and the
-`*.db` store is gitignored.
+เปิด http://127.0.0.1:8785/viewer/login.html · หยุดด้วย Ctrl+C
+(ยังไม่ได้ลองติดตั้งจากเครื่องเปล่ารวดเดียวครบทุกขั้น)
+
+คู่มือแยกเรื่อง: [เปิดระบบ](docs/RUNNING.md) · [ฐานข้อมูล](docs/DB_SETUP.md) ·
+[บัญชีและ Google sign-in](docs/ACCOUNTS.md) · [ผู้ให้บริการ AI](docs/AI_PROVIDERS.md) ·
+[ตั๋วงานและใบงาน](docs/TICKETS.md) · [อีเมล](docs/EMAIL_SETUP.md) · [API](docs/API_V1.md)
+
+## ความปลอดภัยที่ทำไว้
+- โหมดล็อกอินจริงฟังเฉพาะ `127.0.0.1`; คำขอที่ผ่าน proxy หรือ tunnel ถูกปฏิเสธเป็นค่าเริ่มต้น
+- เมื่อเปิดล็อกอินจริง API ปิดไว้ก่อน ต้องมีบทบาทที่อนุญาต; คำขอเขียนตรวจ Origin
+- รหัสผ่านเก็บเป็น scrypt hash; session cookie เป็น HttpOnly และ SameSite=Strict
+- หน้าเว็บใช้ CSP และแสดงข้อความจากผู้ใช้เป็นข้อความล้วน
+- รหัสผ่านฐานข้อมูล API key และ client secret อยู่นอก git
+- ระบบส่งข้อความให้ AI ภายนอกเฉพาะเมื่อผู้ใช้สั่ง (ถามผู้ช่วย ลองส่งข้อความ หรือให้ AI วาดผังจากรูป)
+
+รายละเอียดการออกแบบ: [docs/SECURITY.md](docs/SECURITY.md) (บางข้อเป็นแผน ยังไม่ได้ทำ)
+
+## ทดสอบ
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\floormon\test_work.py -q     # ทีละไฟล์ (เครื่องแรมน้อย)
+node --test tests/floormon/viewer/*.mjs
+```
+
+ผลบนเครื่องพัฒนา 2026-12-01: Python (`tests/floormon`, `tests/providers`) ผ่าน 1,754 ข้อ ข้าม 1,
+JavaScript ผ่าน 914 ข้อ บางชุดต้องมี PostgreSQL และใช้ฐานข้อมูลชั่วคราว
+
+## ข้อจำกัดตอนนี้
+- ใช้จากเครื่องที่รันเซิร์ฟเวอร์เท่านั้น การใช้จากเครื่องอื่นต้องมี HTTPS ซึ่งยังไม่ได้ทำ
+- ระบบหา topology ของสายเองไม่ได้ (ต้องอ่านจากสวิตช์ที่จัดการได้)
+- ตัวตรวจ loop / flapping / packet loss และแบนด์วิดท์ มีตรรกะและชุดทดสอบด้วยข้อมูลจำลอง ยังไม่ต่อกับอุปกรณ์จริง
+- ผู้ให้บริการ AI แบบคลาวด์และโมเดลในเครื่องทดสอบด้วยตัวจำลองเท่านั้น; Sign in with ChatGPT ยังเข้าไม่สำเร็จ
+- ขั้นตอนในใบงานเป็นแม่แบบที่ยังไม่ผ่านการทบทวนโดยฝ่าย IT; ยังไม่มีแจ้งเตือนตาม SLA
+- การแก้อุปกรณ์อัตโนมัติ, chatbot สำหรับพนักงาน และ agent ต่อแผนก อยู่ในแผน ยังไม่ได้สร้าง
+
+## โครงสร้างโฟลเดอร์
+
+| โฟลเดอร์ | เนื้อหา |
+|---|---|
+| `floormon/` | ระบบ VISSANIC: server, viewer, ผังของผู้ใช้, analyzer, บัญชี, AI, ตั๋วงาน |
+| `floormon/store/migrations/` | โครงสร้างฐานข้อมูล |
+| `deploy/`, `scripts/` | PostgreSQL ใน Docker และสคริปต์เปิดระบบ |
+| `tests/` | ชุดทดสอบ |
+| `docs/` | การออกแบบ ([architecture](docs/ARCHITECTURE_FLOORMON.md)), รายการงาน, ผลตรวจรับ |
+| `ai/`, `main.py`, `cheng.py` และอื่น ๆ | โปรแกรม agent ในเทอร์มินัลที่เป็นจุดเริ่มต้น: [docs/CLI_AGENT.md](docs/CLI_AGENT.md) |
