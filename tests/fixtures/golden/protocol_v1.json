@@ -1,0 +1,112 @@
+{
+  "_comment": "Golden shapes for WS protocol v1 (AF §5.5). Used by server, viewer (net.js), and gateway tests. Values with '<...>' are placeholders — only key names and types are normative. All messages carry v:1.",
+
+  "hello": {
+    "v": 1,
+    "kind": "hello",
+    "floor_id": "test-floor"
+  },
+
+  "snapshot": {
+    "v": 1,
+    "kind": "snapshot",
+    "floor": {},
+    "statuses": [],
+    "open_incidents": []
+  },
+
+  "snapshot_status": {
+    "device_id": "sw-core",
+    "status": "OK",
+    "since": "2026-01-01T00:00:00+00:00"
+  },
+
+  "snapshot_required_keys": ["v", "kind", "floor", "statuses", "open_incidents"],
+
+  "event_status_changed": {
+    "v": 1,
+    "kind": "event",
+    "event": {
+      "v": 1,
+      "kind": "status_changed",
+      "device_id": "sw-core",
+      "room_id": "srv",
+      "old": "OK",
+      "new": "DOWN",
+      "since": "2026-01-01T00:00:00+00:00",
+      "detail": "sim-override-down"
+    }
+  },
+
+  "event_incident_opened": {
+    "v": 1,
+    "kind": "event",
+    "event": {
+      "v": 1,
+      "kind": "incident_opened",
+      "incident_id": "<uuid>",
+      "root_device": "sw-core",
+      "affected": ["sw-core"],
+      "status": "open",
+      "summary": "<text>",
+      "probable_cause": "<text>",
+      "ts": "2026-01-01T00:00:00+00:00"
+    }
+  },
+
+  "event_incident_closed": {
+    "v": 1,
+    "kind": "event",
+    "event": {
+      "v": 1,
+      "kind": "incident_closed",
+      "incident_id": "<uuid>",
+      "ts": "2026-01-01T00:00:00+00:00"
+    }
+  },
+
+  "error_version_mismatch": {
+    "v": 1,
+    "kind": "error",
+    "code": "version_mismatch",
+    "msg": "server speaks v1; client sent v999"
+  },
+
+  "error_required_keys": ["v", "kind", "code", "msg"],
+
+  "chat_send": {
+    "v": 1,
+    "kind": "chat_send",
+    "channel": "#it-help",
+    "text": "<text>"
+  },
+
+  "chat_ready": {
+    "v": 1,
+    "kind": "chat_ready",
+    "nick": "<nick>",
+    "name": "<display name>",
+    "channels": [{ "name": "#it-help", "write": true }]
+  },
+
+  "chat_msg": {
+    "v": 1,
+    "kind": "chat_msg",
+    "channel": "#it-help",
+    "nick": "<nick>",
+    "name": "<display name>",
+    "text": "<text>",
+    "ts": "2026-01-01T00:00:00+00:00"
+  },
+
+  "error_forbidden": {
+    "v": 1,
+    "kind": "error",
+    "code": "forbidden",
+    "msg": "<text>"
+  },
+
+  "event_wrapper_required_keys": ["v", "kind", "event"],
+
+  "incident_opened_required_keys": ["kind", "incident_id", "root_device", "affected", "status", "summary", "ts"]
+}

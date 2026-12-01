@@ -1,0 +1,5 @@
+[
+  {"id": "kb-001", "title": "แก้ sw-core ล่ม", "status": "approved", "tags": ["switch", "network"], "summary": "ตรวจสาย, ตรวจ console, รีสตาร์ต"},
+  {"id": "kb-002", "title": "กู้ไฟล์ Excel เสียหาย", "status": "approved", "tags": ["excel", "filedoctor"], "summary": "ใช้ File Doctor ตรวจก่อนแตะต้นฉบับ"},
+  {"id": "kb-003", "title": "ตั้งค่า AP ใหม่", "status": "draft", "tags": ["ap", "wifi"], "summary": "ร่างจากเคส WO-002"}
+]

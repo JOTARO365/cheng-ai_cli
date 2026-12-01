@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype Viewer 3D</title>
+<style>
+:root{
+  --bg:#eef1f5; --panel:rgba(255,255,255,.88); --text:#1b2330; --muted:#5b6678; --border:#c7cfdb;
+  --ok:#1f9d55; --warn:#d69e00; --down:#d93a3a; --wall:#8c96a6; --floor:#cfd5de; --ceil:#e6eaf0;
+}
+:root[data-theme="dark"]{
+  --bg:#0f141b; --panel:rgba(22,29,40,.88); --text:#e7ecf3; --muted:#9aa6b8; --border:#33405a;
+  --ok:#3ecf7a; --warn:#f0c030; --down:#ff5c5c; --wall:#5a6578; --floor:#1b2230; --ceil:#141a26;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans Thai","Segoe UI",Tahoma,sans-serif;height:100vh;overflow:hidden}
+#stage{position:relative;width:100vw;height:100vh}
+canvas#view{width:100%;height:100%;display:block;image-rendering:pixelated}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;backdrop-filter:blur(4px)}
+#hud{top:12px;left:12px;min-width:220px}
+#hud h1{font-size:15px;margin:0 0 6px}
+#hud .row{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;background:var(--ok)}
+.dot.warn{background:var(--warn)} .dot.down{background:var(--down)}
+#mapbox{top:12px;right:12px}
+#mapbox canvas{display:block;width:220px;height:auto;border-radius:6px}
+#legend{display:flex;gap:10px;font-size:12px;margin-top:6px;color:var(--muted)}
+#bar{bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+button{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
+button:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button.danger{border-color:var(--down)}
+#note{position:absolute;bottom:12px;right:12px;font-size:11px;color:var(--muted);max-width:260px;text-align:right}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" width="640" height="400" aria-label="มุมมอง 3D ของสำนักงาน"></canvas>
+  <div id="hud" class="panel">
+    <h1 id="hudRoom">-</h1>
+    <div class="row"><span id="hudDot" class="dot"></span><span id="hudStatus">-</span></div>
+    <div class="row" id="hudSummary" style="margin-top:6px"></div>
+  </div>
+  <div id="mapbox" class="panel">
+    <canvas id="mini" width="240" height="140" aria-label="แผนที่ย่อ"></canvas>
+    <div id="legend">
+      <span><span class="dot"></span> ปกติ</span>
+      <span><span class="dot warn"></span> เฝ้าระวัง</span>
+      <span><span class="dot down"></span> ล่ม</span>
+    </div>
+  </div>
+  <div id="bar" class="panel">
+    <span>W A S D / ลูกศร = เดิน/หัน</span>
+    <button id="btnTheme" type="button">สลับธีม สว่าง/มืด</button>
+    <button id="btnSim" type="button" class="danger">จำลอง: server ล่ม/กลับ</button>
+  </div>
+  <div id="note">ต้นแบบข้อมูลปลอม ใช้ดูหน้าตาและการใช้งานเท่านั้น ไม่ใช่โค้ดจริงของ T-04</div>
+</div>
+<script>
+"use strict";
+// ---- fake floor: rooms as rects; walls derived from room ids (no external files) ----
+const W = 24, H = 14;
+const ROOMS = {
+  A: {name: "ห้องประชุม",    rect: [1,1,6,5],   status: "ok"},
+  B: {name: "ห้องบัญชี",      rect: [8,1,13,5],  status: "warn"},
+  C: {name: "ห้อง server",   rect: [15,1,22,5], status: "down"},
+  K: {name: "ทางเดิน",        rect: [1,7,22,7],  status: "ok"},
+  D: {name: "ห้องผลิต",       rect: [1,9,10,12], status: "ok"},
+  E: {name: "ห้องออฟฟิศ",    rect: [12,9,21,12],status: "ok"}
+};
+const DOORS = [[3,6],[10,6],[18,6],[5,8],[16,8]];
+const STATUS_TH = {ok: "ปกติ", warn: "เฝ้าระวัง", down: "ล่ม"};
+const grid = [], roomAt = [];
+for (let y = 0; y < H; y++) { grid.push(new Array(W).fill(1)); roomAt.push(new Array(W).fill("")); }
+for (const [id, r] of Object.entries(ROOMS))
+  for (let y = r.rect[1]; y <= r.rect[3]; y++)
+    for (let x = r.rect[0]; x <= r.rect[2]; x++) { grid[y][x] = 0; roomAt[y][x] = id; }
+for (const [x, y] of DOORS) grid[y][x] = 0;
+
+// wall cell takes the room of any open 4-neighbour (so each wall shows its room's status)
+function wallRoom(x, y) {
+  for (const [dx, dy] of [[0,1],[0,-1],[1,0],[-1,0]]) {
+    const nx = x + dx, ny = y + dy;
+    if (nx >= 0 && ny >= 0 && nx < W && ny < H && roomAt[ny][nx]) return roomAt[ny][nx];
+  }
+  return "";
+}
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function hexToRgb(h) { h = h.replace("#", ""); return [0,2,4].map(i => parseInt(h.substr(i, 2), 16)); }
+
+// ---- state ----
+const cam = {x: 3.5, y: 7.5, a: 0, fov: Math.PI * 0.37};
+const keys = new Set();
+const view = document.getElementById("view"), vctx = view.getContext("2d");
+const mini = document.getElementById("mini"), mctx = mini.getContext("2d");
+const zbuf = new Float32Array(view.width);
+
+window.setStatuses = function (map) { for (const [id, s] of Object.entries(map)) if (ROOMS[id]) ROOMS[id].status = s; };
+
+function castRay(angle) {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let mx = Math.floor(cam.x), my = Math.floor(cam.y);
+  const ddx = Math.abs(1 / (dx || 1e-9)), ddy = Math.abs(1 / (dy || 1e-9));
+  let sx, sy, sdx, sdy;
+  if (dx < 0) { sx = -1; sdx = (cam.x - mx) * ddx; } else { sx = 1; sdx = (mx + 1 - cam.x) * ddx; }
+  if (dy < 0) { sy = -1; sdy = (cam.y - my) * ddy; } else { sy = 1; sdy = (my + 1 - cam.y) * ddy; }
+  let side = 0;
+  for (let i = 0; i < 64; i++) {
+    if (sdx < sdy) { sdx += ddx; mx += sx; side = 0; } else { sdy += ddy; my += sy; side = 1; }
+    if (mx < 0 || my < 0 || mx >= W || my >= H || grid[my][mx] === 1) break;
+  }
+  const dist = side === 0 ? sdx - ddx : sdy - ddy;
+  return {dist: Math.max(dist, 0.01), side, mx, my};
+}
+
+function statusColor(s) { return hexToRgb(cssVar(s === "down" ? "--down" : s === "warn" ? "--warn" : "--ok")); }
+
+function render() {
+  const w = view.width, h = view.height;
+  vctx.fillStyle = cssVar("--ceil"); vctx.fillRect(0, 0, w, h / 2);
+  vctx.fillStyle = cssVar("--floor"); vctx.fillRect(0, h / 2, w, h / 2);
+  const wall = hexToRgb(cssVar("--wall"));
+  for (let col = 0; col < w; col++) {
+    const ang = cam.a - cam.fov / 2 + (col / w) * cam.fov;
+    const r = castRay(ang);
+    const perp = r.dist * Math.cos(ang - cam.a); // no fisheye
+    zbuf[col] = perp;
+    const lh = Math.min(h * 2, h / perp);
+    const room = (r.mx >= 0 && r.my >= 0 && r.mx < W && r.my < H) ? wallRoom(r.mx, r.my) : "";
+    let c = wall;
+    if (room && ROOMS[room].status !== "ok") {
+      const t = statusColor(ROOMS[room].status);
+      c = c.map((v, i) => Math.round(v * 0.45 + t[i] * 0.55));
+    }
+    const shade = (r.side ? 0.78 : 1) * Math.max(0.35, 1 - perp / 14);
+    vctx.fillStyle = "rgb(" + c.map(v => Math.round(v * shade)).join(",") + ")";
+    vctx.fillRect(col, (h - lh) / 2, 1, lh);
+  }
+  drawLabels();
+}
+
+// room-name billboards: projected, hidden behind walls via z-buffer
+function drawLabels() {
+  const w = view.width, h = view.height;
+  vctx.font = "bold 15px 'Noto Sans Thai','Segoe UI',sans-serif";
+  vctx.textAlign = "center";
+  for (const [id, r] of Object.entries(ROOMS)) {
+    const px = (r.rect[0] + r.rect[2] + 1) / 2, py = (r.rect[1] + r.rect[3] + 1) / 2;
+    const dx = px - cam.x, dy = py - cam.y, d = Math.hypot(dx, dy);
+    let rel = Math.atan2(dy, dx) - cam.a;
+    rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+    if (Math.abs(rel) > cam.fov / 2 || d < 0.8) continue;
+    const col = Math.round((0.5 + rel / cam.fov) * w);
+    if (col < 0 || col >= w || zbuf[col] < d * Math.cos(rel) - 0.2) continue;
+    const y = h / 2 - Math.min(90, h / d / 2.2);
+    const txt = r.name;
+    const tw = vctx.measureText(txt).width + 18;
+    vctx.fillStyle = "rgba(0,0,0,.55)"; vctx.fillRect(col - tw / 2, y - 16, tw, 22);
+    const sc = statusColor(r.status);
+    vctx.fillStyle = "rgb(" + sc.join(",") + ")"; vctx.fillRect(col - tw / 2, y - 16, 4, 22);
+    vctx.fillStyle = "#fff"; vctx.fillText(txt, col + 2, y);
+  }
+}
+
+function drawMini() {
+  const s = mini.width / W;
+  mctx.clearRect(0, 0, mini.width, mini.height);
+  mctx.fillStyle = cssVar("--bg"); mctx.fillRect(0, 0, mini.width, mini.height);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (grid[y][x] === 1) { mctx.fillStyle = cssVar("--wall"); }
+    else { const id = roomAt[y][x]; mctx.fillStyle = id ? "rgb(" + statusColor(ROOMS[id].status).join(",") + ")" : cssVar("--floor"); mctx.globalAlpha = id && ROOMS[id].status === "ok" ? 0.25 : 0.75; }
+    mctx.fillRect(x * s, y * s, s, s); mctx.globalAlpha = 1;
+  }
+  mctx.fillStyle = cssVar("--text");
+  mctx.beginPath(); mctx.arc(cam.x * s, cam.y * s, 3.5, 0, 7); mctx.fill();
+  mctx.beginPath(); mctx.moveTo(cam.x * s, cam.y * s);
+  mctx.lineTo((cam.x + Math.cos(cam.a) * 1.6) * s, (cam.y + Math.sin(cam.a) * 1.6) * s);
+  mctx.strokeStyle = cssVar("--text"); mctx.lineWidth = 2; mctx.stroke();
+}
+
+function updateHud() {
+  const id = roomAt[Math.floor(cam.y)] && roomAt[Math.floor(cam.y)][Math.floor(cam.x)];
+  const r = id ? ROOMS[id] : null;
+  document.getElementById("hudRoom").textContent = r ? r.name : "ช่องประตู";
+  const st = r ? r.status : "ok";
+  document.getElementById("hudStatus").textContent = r ? "สถานะ: " + STATUS_TH[st] : "-";
+  document.getElementById("hudDot").className = "dot" + (st === "ok" ? "" : " " + st);
+  const bad = Object.values(ROOMS).filter(x => x.status !== "ok").length;
+  document.getElementById("hudSummary").textContent = bad ? "ห้องที่มีปัญหา: " + bad + " จาก " + Object.keys(ROOMS).length : "ทุกห้องปกติ";
+}
+
+function walkable(x, y) { return grid[Math.floor(y)] && grid[Math.floor(y)][Math.floor(x)] === 0; }
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const turn = 2.1 * dt, step = 3.0 * dt;
+  if (keys.has("ArrowLeft") || keys.has("q")) cam.a -= turn;
+  if (keys.has("ArrowRight") || keys.has("e")) cam.a += turn;
+  let mv = 0, sd = 0;
+  if (keys.has("w") || keys.has("ArrowUp")) mv += 1;
+  if (keys.has("s") || keys.has("ArrowDown")) mv -= 1;
+  if (keys.has("d")) sd += 1;
+  if (keys.has("a")) sd -= 1;
+  const vx = (Math.cos(cam.a) * mv - Math.sin(cam.a) * sd) * step;
+  const vy = (Math.sin(cam.a) * mv + Math.cos(cam.a) * sd) * step;
+  const pad = 0.22;
+  if (walkable(cam.x + vx + Math.sign(vx) * pad, cam.y)) cam.x += vx;
+  if (walkable(cam.x, cam.y + vy + Math.sign(vy) * pad)) cam.y += vy;
+  render(); drawMini(); updateHud();
+  requestAnimationFrame(tick);
+}
+addEventListener("keydown", e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.add(k); if (k.startsWith("Arrow")) e.preventDefault(); });
+addEventListener("keyup", e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+document.getElementById("btnTheme").addEventListener("click", () => {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark";
+});
+document.getElementById("btnSim").addEventListener("click", () => {
+  window.setStatuses({C: ROOMS.C.status === "down" ? "ok" : "down"});
+});
+if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

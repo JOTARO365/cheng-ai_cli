@@ -1,0 +1,12 @@
+{
+  "id": "cells_wall_only",
+  "description": "cells list with only wall cells must be rejected",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "cells": [[0,0]]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["no walkable cell"]}
+}

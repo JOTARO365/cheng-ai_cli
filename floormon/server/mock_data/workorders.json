@@ -1,0 +1,4 @@
+[
+  {"id": "WO-001", "title": "ตรวจสอบ sw-core หลังล่ม", "status": "เปิด", "device": "sw-core", "room": "Supply Room", "source": "INC-0042", "assignee": null, "steps": ["ตรวจสายไฟ", "ตรวจ console port", "รายงานผล"], "tools": ["แลปท็อป", "สาย console"]},
+  {"id": "WO-002", "title": "ติดตั้ง AP ชั้น 2", "status": "กำลังทำ", "device": "ap-new", "room": "Meeting Room 2", "source": "ticket", "assignee": "u1", "steps": ["เจาะผนัง", "เดินสาย", "ตั้งค่า SSID"], "tools": ["สว่าน", "สาย LAN"]}
+]

@@ -1,0 +1,12 @@
+{
+  "id": "name_en_60",
+  "description": "name_en exactly 60 ASCII chars must pass",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7], "name_en": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": true}
+}

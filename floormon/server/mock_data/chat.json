@@ -1,0 +1,5 @@
+[
+  {"id": "m1", "from": "system", "text": "sw-core ล่ม 07:41 — กระทบ Supply Room และ Reception", "ts": "07:41:12"},
+  {"id": "m2", "from": "user", "text": "pc-acc2 หายเพราะ switch หรือเปล่า", "ts": "07:43:00"},
+  {"id": "m3", "from": "assistant", "text": "น่าจะใช่ pc-acc2 ต่อผ่าน sw-core และหายหลัง switch 2 วินาที ผมเสนอรีสตาร์ตพอร์ตไว้ในหน้ารออนุมัติแล้ว", "ts": "07:43:05"}
+]

@@ -1,0 +1,11 @@
+{
+  "host": "smtp.gmail.com",
+  "port": 587,
+  "security": "starttls",
+  "username": "sender-account@example.com",
+  "password_file": "email_password.txt",
+  "from": "sender-account@example.com",
+  "to": ["it-person@example.com"],
+  "language": "th",
+  "include_sample_floors": false
+}

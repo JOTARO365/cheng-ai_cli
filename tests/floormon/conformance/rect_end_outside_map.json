@@ -1,0 +1,13 @@
+{
+  "id": "rect_end_outside_map",
+  "description": "room rect whose inclusive end is outside the map must be rejected ([1,1,16,9] on 16x9 map: x1=16 >= W=16)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "Big Room", "rect": [1, 1, 16, 9]}],
+    "devices": [],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["outside map"]}
+}

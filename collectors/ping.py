@@ -5,8 +5,9 @@ Design rules (see .claude/skills/skill.md):
   logs an error and the loop keeps going.
 - On timeout we mark the node 'down' (a failed reply), and only escalate to a state
   change / event when the status actually flips, so we don't spam the event log.
-- Windows `ping` output is localized (Thai/other) — we rely on the return code for
-  up/down and parse latency best-effort with a regex. Output is decoded with
+- Windows `ping` output is localized (Thai/other) — we rely on the return code
+  plus the untranslated "TTL=" of an echo reply for up/down, and parse latency
+  best-effort with a regex. Output is decoded with
   errors='ignore' to dodge cp874/utf-8 issues (see powershell-windows-encoding).
 
 The Rule Engine (engine/rules.py) decides what to do with the events recorded here;
@@ -59,6 +60,10 @@ def ping_host(host: str, timeout_ms: int = 1000) -> PingResult:
         "utf-8", errors="ignore"
     )
     alive = proc.returncode == 0
+    if alive and _IS_WINDOWS:
+        # Windows exits 0 when the gateway or this PC answers "Destination host
+        # unreachable".  Only a real echo reply carries "TTL=" (all locales).
+        alive = "ttl=" in out.lower()
     latency: float | None = None
     if alive:
         m = _LATENCY_RE.search(out)

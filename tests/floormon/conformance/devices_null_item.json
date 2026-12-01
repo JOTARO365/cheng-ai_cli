@@ -1,0 +1,13 @@
+{
+  "id": "devices_null_item",
+  "description": "devices array containing null must be rejected without crashing",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "Room A", "rect": [1, 1, 14, 7]}],
+    "devices": [null],
+    "links": []
+  },
+  "expected": {"ok": false}
+}

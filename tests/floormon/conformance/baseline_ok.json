@@ -1,0 +1,12 @@
+{
+  "id": "baseline_ok",
+  "description": "minimal valid floor — baseline for all 49 auditor test cases (FX-59)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": true}
+}

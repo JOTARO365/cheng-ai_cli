@@ -1,0 +1,13 @@
+{
+  "id": "door_1point0",
+  "description": "door coordinate integer written as 1.0 must be rejected (FX-54, FX-58 fix)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"a\",\"name\":\"A\",\"rect\":[1,1,14,7]}],\"devices\":[{\"id\":\"d\",\"room\":\"a\",\"pos\":[1,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[],\"doors\":[[1.0,2,\"h\"]]}",
+  "expected": {
+    "ok": false,
+    "errors_contain": [
+      "doors"
+    ]
+  },
+  "js_ok": true
+}

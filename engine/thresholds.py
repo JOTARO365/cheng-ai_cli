@@ -34,6 +34,11 @@ class Thresholds:
     node_offline_wait_sec: int = 120  # offline < 2 min => wait, take no action yet
     node_offline_alert_sec: int = 300  # offline >= 5 min (work hours) => alert
 
+    # --- probe consecutive failures (AF §5.1 hysteresis) ---
+    # 2 consecutive failures before transitioning to DOWN.
+    # WHY 2 not 1: single transient packet drop should not page IT.
+    probe_down_consecutive_min: int = 2
+
     # --- work hours (local time, 24h clock; Monday=0 .. Sunday=6) ---
     work_hours_start: int = 8
     work_hours_end: int = 18
@@ -52,6 +57,9 @@ class Thresholds:
             node_offline_alert_sec=_env_int("TH_OFFLINE_ALERT", base.node_offline_alert_sec),
             work_hours_start=_env_int("TH_WORK_START", base.work_hours_start),
             work_hours_end=_env_int("TH_WORK_END", base.work_hours_end),
+            probe_down_consecutive_min=_env_int(
+                "TH_PROBE_DOWN_CONSEC", base.probe_down_consecutive_min
+            ),
         )
 
 

@@ -1,0 +1,12 @@
+{
+  "id": "rect_all_wall",
+  "description": "rect covering only wall cells must be rejected (no walkable cell)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [0,0,0,0]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["no walkable cell"]}
+}

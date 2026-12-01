@@ -1,0 +1,13 @@
+{
+  "id": "cells_integral_decimal",
+  "description": "room cells with integer written as decimal (1.0) must be rejected by both validators (FX-54, user decision 2026-11-27)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"room-a\",\"name\":\"Room A\",\"cells\":[[1.0,1],[2,1],[3,1]]}],\"devices\":[{\"id\":\"sw-1\",\"room\":\"room-a\",\"pos\":[1,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[]}",
+  "expected": {
+    "ok": false,
+    "errors_contain": [
+      "cells"
+    ]
+  },
+  "js_ok": true
+}

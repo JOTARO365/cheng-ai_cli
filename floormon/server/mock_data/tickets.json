@@ -1,0 +1,4 @@
+[
+  {"id": "TKT-001", "title": "ปริ้นเตอร์ชั้น 2 ใช้ไม่ได้", "reporter": "นันทา", "priority": "P2", "status": "เปิด", "sla_hours": 4, "opened_at": "2026-11-29T06:00:00+00:00"},
+  {"id": "TKT-002", "title": "ขอสิทธิ์เข้า share folder", "reporter": "ประยูร", "priority": "P3", "status": "กำลังทำ", "sla_hours": 8, "opened_at": "2026-11-29T05:00:00+00:00"}
+]

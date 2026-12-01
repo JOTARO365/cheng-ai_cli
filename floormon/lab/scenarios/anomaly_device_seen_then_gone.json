@@ -1,0 +1,25 @@
+{
+  "scenario": "anomaly-device-seen-then-gone",
+  "description": "A device is initially healthy, then fails consistently, producing high packet loss. Expected: high_loss incident (1 per episode). The device was previously seen so it is eligible for loss detection. A never-seen device (phantom-device) should not trigger any incident.",
+  "devices": {
+    "pc-hr-1": {
+      "timeline": [true, true, true, false, false, false, false, false],
+      "critical": false,
+      "note": "HR PC — was OK, now consistently failing (high loss)"
+    },
+    "sw-hr": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": true,
+      "note": "HR switch — stays healthy (not causing storm)"
+    },
+    "pc-acct-1": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": false,
+      "note": "Accounting PC — healthy throughout"
+    }
+  },
+  "_notes": {
+    "threshold_note": "loss_threshold_pct is a placeholder until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

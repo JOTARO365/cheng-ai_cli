@@ -1,0 +1,12 @@
+{
+  "id": "room_id_emptyobj",
+  "description": "room id as empty object must be rejected (JS: !{} is false so was missed; FX-59 JS fix)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": {}, "name": "A", "rect": [1,1,14,7]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["id"]}
+}

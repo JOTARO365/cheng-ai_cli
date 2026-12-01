@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<!--
+  CSP: D19 / SECURITY §3 — no inline scripts, no eval, no external resources.
+  connect-src includes ws: for WebSocket.
+-->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'">
+<title>VISSANIC Console</title>
+<link rel="stylesheet" href="app.css">
+<!-- i18n.js first: sets up window.t / window.setLang / applyI18n synchronously -->
+<script src="i18n.js"></script>
+<!-- runs second: no demo session -> back to login.html before anything loads -->
+<script src="app-session.js"></script>
+</head>
+<body class="app-blueprint">
+
+<div class="app">
+
+  <!-- ── Header ──────────────────────────────────────────────────────── -->
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">V</div>
+      VISSANIC<span class="brand-sub">AI monitor management system</span>
+    </div>
+    <span class="sheet">SHEET A-01 · R.P.D. · REV 0.1</span>
+    <div class="right">
+      <!-- Mock data badge: visible when any card's source === "mock" -->
+      <span id="mockBadge" data-i18n="app.mock_badge" hidden>ข้อมูลตัวอย่าง</span>
+      <!-- WS connection status (net.js writes here via id="wsStatus") -->
+      <span id="wsStatus" hidden aria-live="polite"></span>
+      <span class="live" id="liveLabel" aria-live="polite">LIVE</span>
+      <!-- Team chat drawer toggle (chat.js) -->
+      <button class="btn chatbtn" id="chatBtn" type="button" aria-expanded="false" aria-controls="chatDrawer">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span data-i18n="tchat.button">แชท</span><span class="n" id="chatBadge" hidden></span>
+      </button>
+      <!-- TH/EN language toggle (T-09d) -->
+      <button class="btn lang" id="appLangBtn" type="button" aria-label="Toggle language TH/EN">TH/EN</button>
+      <!-- user "title block": opens a blueprint card with session info + sign out (app-session.js) -->
+      <div class="who" id="whoMenu">
+        <button class="who-chip" id="whoBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="whoPanel">
+          <span class="avatar" id="whoAvatar" aria-hidden="true">IT</span>
+          <span class="who-txt"><b id="whoName">it_admin</b><small id="whoKind" data-i18n="app.demo_session_small">SESSION · DEMO</small></span>
+          <svg class="who-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+        </button>
+        <div class="who-panel" id="whoPanel" role="menu" data-i18n-aria="app.user_panel" aria-label="บัญชีผู้ใช้" hidden>
+          <div class="wp-h"><span data-i18n="map.user_panel_header">USER · SESSION</span><span class="mono" id="whoSince">—</span></div>
+          <div class="wp-row"><span data-i18n="app.role_label">บทบาท</span><b class="mono" id="whoRole">it_admin</b></div>
+          <div class="wp-row"><span data-i18n="app.login_type">การล็อกอิน</span><b id="whoLogin" data-i18n="app.demo_session">จำลอง · รอ Google (T-42)</b></div>
+          <button class="wp-out" id="pwOpen" type="button" role="menuitem" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg>
+            <span data-i18n="acc.change_password">เปลี่ยนรหัสผ่าน</span><small class="mono">PASSWORD</small>
+          </button>
+          <button class="wp-out" id="logoutBtn" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>
+            <span data-i18n="app.sign_out">ออกจากระบบ</span><small class="mono">SIGN OUT</small>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Settings sidebar (left) ───────────────────────────────────── -->
+  <aside class="settings" id="settings" data-i18n-aria="map.settings_nav" aria-label="ตั้งค่าและ setup">
+    <div class="side-h" data-i18n="nav.users_title">ผู้ใช้และสิทธิ์</div>
+    <a href="#" data-view="v-users">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 3a4 4 0 0 1 0 8"/><path d="M21 21v-2a4 4 0 0 0-3-3.87"/></svg>
+      <span data-i18n="nav.users">ผู้ใช้</span><small id="userCount"></small>
+    </a>
+    <a href="#" data-view="v-dept">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+      <span data-i18n="nav.dept">แผนกและบทบาท</span>
+    </a>
+    <div class="side-h" data-i18n="nav.system">ระบบ</div>
+    <a href="#" data-view="v-server">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      <span data-i18n="nav.server">เซิร์ฟเวอร์</span>
+    </a>
+    <a href="#" data-view="v-flr">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>
+      <span data-i18n="nav.floors">ผังอาคารและชั้น</span>
+    </a>
+    <a href="#" data-view="v-dev">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      <span data-i18n="nav.devices">อุปกรณ์และการตรวจ</span>
+    </a>
+    <a href="#" data-view="v-alr">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span data-i18n="nav.alerts">การแจ้งเตือน</span>
+    </a>
+    <div class="side-h" data-i18n="nav.ai">AI และการเชื่อมต่อ</div>
+    <a href="#" data-view="v-llm">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="4"/><line x1="15" y1="2" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="22"/><line x1="15" y1="20" x2="15" y2="22"/></svg>
+      <span data-i18n="nav.llm">นโยบายโมเดล</span>
+    </a>
+    <a href="#" data-view="v-con">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      <span data-i18n="nav.connectors">ตัวเชื่อม</span>
+    </a>
+    <div class="side-h" data-i18n="nav.security">ความปลอดภัย</div>
+    <a href="#" data-view="v-audlog">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10,9 9,9 8,9"/></svg>
+      Audit log
+    </a>
+    <a href="#" data-view="v-wiz">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      Setup Wizard
+    </a>
+  </aside>
+
+  <!-- ── Work area ──────────────────────────────────────────────────── -->
+  <div class="work">
+
+    <!-- Feature bar (scrollable) -->
+    <div class="slidebar" role="navigation" data-i18n-aria="map.feat_nav" aria-label="หมวดฟีเจอร์">
+      <button class="arrow" data-dir="-1" data-i18n-aria="map.scroll_left" aria-label="เลื่อนซ้าย">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="track" id="track" role="tablist">
+        <button class="feat on" data-view="v-map" role="tab" aria-selected="true">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span data-i18n="feat.map">ผังและสถานะ</span>
+        </button>
+        <button class="feat" data-view="v-inc" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span data-i18n="feat.inc">เหตุการณ์</span><span class="n" id="incBadge">0</span>
+        </button>
+        <button class="feat" data-view="v-appr" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          <span data-i18n="feat.appr">รออนุมัติ</span>
+        </button>
+        <button class="feat" data-view="v-chat" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span data-i18n="feat.chat">ผู้ช่วย AI</span>
+        </button>
+        <button class="feat" data-view="v-wo" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+          <span data-i18n="feat.wo">ใบงาน</span>
+        </button>
+        <button class="feat" data-view="v-tkt" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg>
+          <span data-i18n="feat.tkt">ตั๋วงาน / SLA</span>
+        </button>
+        <button class="feat" data-view="v-fdr" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+          File Doctor
+        </button>
+        <button class="feat" data-view="v-aud" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+          Device Audit
+        </button>
+        <button class="feat" data-view="v-bkp" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Backup / Cert
+        </button>
+        <button class="feat" data-view="v-kb" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span data-i18n="feat.kb">คลังความรู้</span>
+        </button>
+      </div>
+      <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+
+    <!-- Main content area -->
+    <main>
+      <div class="empty" id="noAccess" hidden><b data-i18n="acc.no_access">บัญชีนี้ใช้ได้เฉพาะแชททีม</b><span data-i18n="acc.no_access_note">กดปุ่มแชทด้านบน หรือติดต่อฝ่าย IT หากต้องใช้หน้าอื่น</span></div>
+
+      <!-- ── Map / Status (home) ─────────────────────────────────── -->
+      <section class="view" id="v-map">
+        <div class="title">
+          <h1 data-i18n="view.map_title">ผังและสถานะ</h1>
+          <span class="code" data-i18n="view.map_code">FM-MAP · R.P.D.</span>
+        </div>
+        <div class="kpis" data-link="link.kpi_summary">
+          <div class="card kpi"><div class="l" data-i18n="kpi.down">ห้องล่ม</div><div class="v" id="kpiDown" style="color:var(--down)">-</div></div>
+          <div class="card kpi"><div class="l" data-i18n="kpi.lost">อุปกรณ์หาย</div><div class="v" id="kpiLost" style="color:var(--down)">-</div></div>
+          <div class="card kpi"><div class="l" data-i18n="kpi.warn">เฝ้าระวัง</div><div class="v" id="kpiWarn" style="color:var(--warn)">-</div></div>
+          <div class="card kpi"><div class="l" data-i18n="kpi.ok">อุปกรณ์ปกติ</div><div class="v" id="kpiOk" style="color:var(--ok)">-</div></div>
+        </div>
+        <!-- #summary: viewer.js writes "X ok / Y warn / Z down" summary here -->
+        <div style="margin:0 0 4px"><span id="summary" class="mono" style="font-size:12px;color:var(--muted)" aria-live="polite"></span></div>
+        <div class="grid2">
+          <div class="card ink" data-link="link.map_floor">
+            <!--
+              .topbar here: viewer.js injects #floorSeg floor-selector buttons into
+              the FIRST .topbar element it finds via document.querySelector(".topbar").
+              WHY on this div: keeps the floor buttons in the map card header where
+              the prototype places them; removes the need for fake hard-coded buttons.
+            -->
+            <div class="h topbar">
+              <span data-i18n="map.floor_plan">ผังชั้น</span>
+              <span class="tag" id="floorLabel" data-i18n="map.floor_label_loading">กำลังโหลด…</span>
+              <span hidden id="crumbFloor"></span>
+              <!-- viewer.js appends #floorSeg buttons here -->
+            </div>
+            <!-- #plan is the SVG target for viewer.js (getElementById("plan")) -->
+            <div class="plan">
+              <svg id="plan" role="img" data-i18n-aria="viewer.floor_plan" aria-label="ผังห้องและอุปกรณ์"></svg>
+              <div id="loadError" class="error-banner" hidden></div>
+            </div>
+            <div class="legend">
+              <!-- viewer.js builds device-type legend icons here -->
+              <div id="iconLegend" class="icon-legend" aria-label="Device icons"></div>
+              <span class="pill ok" data-i18n="legend.ok">ปกติ</span>
+              <span class="pill warn" data-i18n="legend.warn">เฝ้าระวัง</span>
+              <span class="pill down" data-i18n="legend.down">ล่ม / หาย</span>
+            </div>
+          </div>
+          <div class="card" data-link="link.feed_latest">
+            <div class="h">
+              <span data-i18n="map.latest">ล่าสุด</span>
+              <!-- alertCount: viewer.js writes non-zero count here from WS alerts -->
+              <span id="alertCount" class="count" aria-live="polite"></span>
+            </div>
+            <div class="card-b tscroll" style="max-height:220px;overflow-y:auto">
+              <table>
+                <tbody id="alertRows"></tbody>
+              </table>
+              <!-- alertEmpty: shown by viewer.js when no alerts; also shown until first WS snapshot -->
+              <div id="alertEmpty" class="empty-msg" data-i18n="map.waiting_ws">รอ WS…</div>
+            </div>
+            <!-- Approval notice inline -->
+            <div id="apprCard" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Incidents ──────────────────────────────────────────── -->
+      <section class="view" id="v-inc" hidden>
+        <div class="title"><h1 data-i18n="view.inc_title">เหตุการณ์</h1><span class="code">FM-INC</span>
+          <div class="actions"><div class="seg" id="incTabs">
+            <button type="button" data-tab="active" class="on" data-i18n="mon.tab_active">กำลังเกิด</button>
+            <button type="button" data-tab="history" data-i18n="mon.tab_history">ย้อนหลัง</button>
+          </div></div></div>
+        <div class="fe-msg bad" id="incMsg" role="status" hidden></div>
+        <div class="card" data-link="link.table_inc">
+          <div class="tscroll">
+            <table>
+              <thead>
+                <tr><th data-i18n="table.status">สถานะ</th><th data-i18n="mon.root">ต้นเหตุ</th><th data-i18n="mon.affected">อุปกรณ์ที่กระทบ</th><th data-i18n="mon.summary">รายละเอียด</th><th data-i18n="table.time">เวลา</th><th data-i18n="table.action">การกระทำ</th></tr>
+              </thead>
+              <tbody id="incRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Approvals ──────────────────────────────────────────── -->
+      <section class="view" id="v-appr" hidden>
+        <div class="title"><h1 data-i18n="view.appr_title">รออนุมัติ</h1><span class="code">FM-APR</span></div>
+        <!-- apprMain: loaded from /api/v1/approvals by app-main.js -->
+        <div id="apprMain" style="max-width:640px" class="card approve"></div>
+      </section>
+
+      <!-- ── AI Assistant ───────────────────────────────────────── -->
+      <section class="view" id="v-chat" hidden>
+        <div class="title"><h1 data-i18n="view.chat_title">ผู้ช่วย AI</h1><span class="code">FM-CHAT · #it-ops</span></div>
+        <div class="card" style="max-width:760px">
+          <div class="chat" id="chatMsgs"></div>
+          <div class="compose">
+            <input id="chatInput" type="text" data-i18n-placeholder="chat.placeholder" placeholder="ถามผู้ช่วย…" data-i18n-aria="chat.placeholder" aria-label="ถามผู้ช่วย…">
+            <button class="btn primary" id="chatSend" data-i18n="chat.send">ส่ง</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Work orders ────────────────────────────────────────── -->
+      <section class="view" id="v-wo" hidden>
+        <div class="title">
+          <h1 data-i18n="view.wo_title">ใบงาน</h1><span class="code">FM-WO</span>
+        </div>
+        <div class="grid-side">
+          <div class="card">
+            <div class="h"><span data-i18n="table.item">รายการ</span> <span class="tag" id="woCount"></span></div>
+            <div class="list" id="woList"></div>
+          </div>
+          <div class="stack">
+            <div class="card ink" id="woDetail">
+              <div class="h" data-i18n="map.select_wo">เลือกใบงานจากรายการ</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Tickets ────────────────────────────────────────────── -->
+      <section class="view" id="v-tkt" hidden>
+        <div class="title"><h1 data-i18n="view.tkt_title">ตั๋วงาน / SLA</h1><span class="code">FM-TKT</span></div>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.ticket">ตั๋ว</th><th data-i18n="table.subject">เรื่อง</th><th data-i18n="table.reporter">แจ้งจาก</th><th data-i18n="table.level">ระดับ</th><th data-i18n="table.status">สถานะ</th></tr></thead>
+              <tbody id="tktRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── File Doctor ────────────────────────────────────────── -->
+      <section class="view" id="v-fdr" hidden>
+        <div class="title"><h1 data-i18n="view.fdr_title">File Doctor</h1><span class="code">FM-FDR</span></div>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.file">ไฟล์</th><th data-i18n="table.status">สถานะ</th><th data-i18n="table.recoverable">กู้ได้</th></tr></thead>
+              <tbody id="fdrRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Device Audit ───────────────────────────────────────── -->
+      <section class="view" id="v-aud" hidden>
+        <div class="title"><h1 data-i18n="view.aud_title">Device Audit</h1><span class="code">FM-AUD</span></div>
+        <div class="card gap">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.kind">ชนิด</th><th>IP</th><th data-i18n="table.registered">ทะเบียน</th><th>fingerprint</th><th data-i18n="table.remark">หมายเหตุ</th></tr></thead>
+              <tbody id="audRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Backup / Cert ──────────────────────────────────────── -->
+      <section class="view" id="v-bkp" hidden>
+        <div class="title"><h1 data-i18n="view.bkp_title">Backup / Cert</h1><span class="code">FM-BKP</span></div>
+        <div class="grid2">
+          <div class="card">
+            <div class="h"><span data-i18n="bkp.backup_header">สัญญาณ backup</span> <span class="tag" data-i18n="bkp.last_7">7 วันล่าสุด</span></div>
+            <div class="list" id="bkpBeats"></div>
+          </div>
+          <div class="card">
+            <div class="h" data-i18n="bkp.cert_header">Cert / DNS / พอร์ต</div>
+            <div class="tscroll">
+              <table>
+                <thead><tr><th data-i18n="table.item">รายการ</th><th data-i18n="table.kind">ชนิด</th><th data-i18n="table.date">วันที่</th><th data-i18n="table.status">สถานะ</th></tr></thead>
+                <tbody id="bkpExp"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Knowledge Base ─────────────────────────────────────── -->
+      <section class="view" id="v-kb" hidden>
+        <div class="title"><h1 data-i18n="view.kb_title">คลังความรู้</h1><span class="code">FM-KB</span></div>
+        <div class="card gap">
+          <div class="b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <input id="kbQ" type="search" data-i18n-placeholder="placeholder.kb_search" placeholder="ค้นหา เช่น sw-core, excel" aria-label="Search" style="flex:1;min-width:200px">
+          </div>
+        </div>
+        <div class="list" id="kbCards"></div>
+      </section>
+
+      <!-- ── Settings: Users ────────────────────────────────────── -->
+      <section class="view" id="v-users" hidden>
+        <div id="usersDemo">
+        <div class="title">
+          <h1 data-i18n="view.users_title">ผู้ใช้</h1><span class="code">SET-USR</span>
+          <div class="actions"><span class="mono" style="color:var(--muted);font-size:12px" data-i18n="msg.inv_invite_only">invite-only · Google</span></div>
+        </div>
+        <div class="card" data-link="link.users_list">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.name">ชื่อ</th><th data-i18n="table.email">อีเมล</th><th data-i18n="table.dept">แผนก</th><th data-i18n="table.role">บทบาท</th><th data-i18n="table.status">สถานะ</th><th></th></tr></thead>
+              <tbody id="users"></tbody>
+            </table>
+          </div>
+          <form class="addform" id="addUser">
+            <input name="name"  data-i18n-placeholder="placeholder.name"  placeholder="ชื่อ"            required aria-label="Name">
+            <input name="email" data-i18n-placeholder="placeholder.email" placeholder="อีเมล @บริษัท"   required aria-label="Email">
+            <select name="dept" aria-label="Department" data-i18n-aria="table.dept">
+              <!-- value = stored data (Thai, unchanged); label = translated (T-09d) -->
+              <option>IT</option><option value="บัญชี" data-i18n="dept.acc">บัญชี</option><option value="ขาย" data-i18n="dept.sales">ขาย</option>
+              <option value="ผลิต" data-i18n="dept.prod">ผลิต</option><option value="คลัง" data-i18n="dept.store">คลัง</option><option value="บุคคล" data-i18n="dept.hr">บุคคล</option>
+            </select>
+            <select name="role" aria-label="Role">
+              <option>staff</option><option>it_admin</option><option>owner</option>
+            </select>
+            <button class="btn primary" type="submit" data-i18n="btn.add_user">+ เพิ่มผู้ใช้</button>
+          </form>
+        </div>
+        </div>
+        <div id="usersReal" hidden>
+          <div class="title"><h1 data-i18n="view.users_title">ผู้ใช้</h1><span class="code">SET-USR</span></div>
+          <div class="card" data-link="link.users_list">
+            <div class="tscroll">
+              <table>
+                <thead><tr><th data-i18n="table.name">ชื่อ</th><th data-i18n="table.role">บทบาท</th><th data-i18n="table.dept">แผนก</th><th data-i18n="table.status">สถานะ</th><th data-i18n="acc.last_login">เข้าใช้ล่าสุด</th><th data-i18n="table.action">การกระทำ</th></tr></thead>
+                <tbody id="accRows"></tbody>
+              </table>
+            </div>
+            <div class="fe-msg" id="accMsg" role="status" hidden></div>
+            <form class="addform" id="addAccount" autocomplete="off">
+              <input name="username" data-i18n-placeholder="acc.username" placeholder="ชื่อผู้ใช้" data-i18n-aria="acc.username" aria-label="ชื่อผู้ใช้" required maxlength="32" autocomplete="off">
+              <input name="name" data-i18n-placeholder="placeholder.name" placeholder="ชื่อ" data-i18n-aria="placeholder.name" aria-label="ชื่อ" required maxlength="64" autocomplete="off">
+              <select name="role" data-i18n-aria="table.role" aria-label="บทบาท"></select>
+              <select name="dept" data-i18n-aria="table.dept" aria-label="แผนก"></select>
+              <input name="email" type="email" data-i18n-placeholder="acc.google_email" placeholder="อีเมล Google (ถ้ามี)" data-i18n-aria="acc.google_email" aria-label="อีเมล Google" maxlength="254" autocomplete="off" spellcheck="false" hidden>
+              <input name="password" type="text" data-i18n-placeholder="acc.temp_password" placeholder="รหัสชั่วคราว" data-i18n-aria="acc.temp_password" aria-label="รหัสชั่วคราว" maxlength="128" autocomplete="off" spellcheck="false">
+              <button class="btn" type="button" id="accRandom" data-i18n="acc.random">สุ่มรหัส</button>
+              <button class="btn primary" type="submit" data-i18n="btn.add_user">+ เพิ่มผู้ใช้</button>
+            </form>
+          </div>
+          <p class="sub" data-i18n="acc.add_note">ส่งรหัสชั่วคราวให้ผู้ใช้ด้วยช่องทางที่ปลอดภัย ผู้ใช้ต้องเปลี่ยนรหัสตอนเข้าครั้งแรก</p>
+        </div>
+      </section>
+
+      <!-- ── Settings: Departments ─────────────────────────────── -->
+      <section class="view" id="v-dept" hidden>
+        <div class="title"><h1 data-i18n="view.dept_title">แผนกและบทบาท</h1><span class="code">SET-DEPT</span></div>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.dept">แผนก</th><th data-i18n="table.code">รหัส</th><th data-i18n="table.members">สมาชิก</th><th>data_class</th></tr></thead>
+              <tbody id="deptRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Settings stubs (not_implemented views) ─────────────── -->
+      <section class="view" id="v-server" hidden>
+        <div class="title"><h1 data-i18n="view.server_title">เซิร์ฟเวอร์</h1><span class="code">SET-SRV</span></div>
+        <div class="empty"><b data-i18n="msg.no_backend">ยังไม่มี backend</b><span data-i18n="msg.backend_later">หน้านี้จะแสดงข้อมูลจริงเมื่อเชื่อม server</span></div>
+      </section>
+      <section class="view" id="v-flr" hidden>
+        <div class="title"><h1 data-i18n="view.floors_title">ผังอาคารและชั้น</h1><span class="code">SET-FLR</span>
+          <div class="actions"><button class="btn primary" type="button" id="feAdd" data-i18n="floor.add">+ เพิ่มผัง</button></div></div>
+
+        <div id="feListBox">
+          <div class="card" data-link="link.floor_list">
+            <div class="fe-h" data-i18n="floor.mine">ผังของฉัน</div>
+            <div id="feRows"></div>
+          </div>
+        </div>
+
+        <div id="feEditor" hidden>
+          <div class="fe-bar">
+            <input id="feName" maxlength="60" data-i18n-placeholder="floor.name" data-i18n-aria="floor.name" placeholder="ชื่อผัง เช่น ห้องของฉัน" aria-label="ชื่อผัง เช่น ห้องของฉัน">
+            <button class="btn" type="button" id="feCancel" data-i18n="floor.cancel">ยกเลิก</button>
+          </div>
+          <div id="feMsg" class="fe-msg" role="status" hidden></div>
+          <div class="card">
+            <div class="fe-body fe-line">
+              <span class="fe-muted" data-i18n="floor.way">วิธีสร้างห้อง</span>
+              <button class="btn" type="button" data-way="draw" data-i18n="floor.way_draw">วาดเอง</button>
+              <button class="btn" type="button" data-way="image" data-i18n="floor.way_image">จากรูป</button>
+            </div>
+            <div class="fe-body fe-dash" id="feImageBox" hidden>
+              <div class="fe-line">
+                <input type="file" id="feFile" accept="image/png,image/jpeg,image/gif" data-i18n-aria="floor.picture" aria-label="รูปแปลนหรือรูปสเก็ตช์">
+                <button class="btn primary" type="button" id="feTrace" data-i18n="floor.trace" disabled>ลอกเส้นจากรูป</button>
+                <label class="fe-line"><input type="checkbox" id="feOutline" checked> <span data-i18n="floor.outline">พื้นที่ระหว่างเส้นรอบนอกกับห้อง ไม่ใช่ห้อง</span></label>
+              </div>
+              <p class="fe-muted" data-i18n="floor.trace_note">ลอกเส้น: คำนวณในเครื่อง ไม่ส่งรูปออกไป รูปเดิมได้ผลเดิมทุกครั้ง ใช้กับแปลนลายเส้นบนพื้นสว่าง</p>
+            </div>
+            <div class="fe-body fe-dash" id="feAiBox" hidden>
+              <p class="fe-muted" data-i18n="floor.ai_heading">รูปถ่ายหรือภาพสี: ให้ AI วาด (ผลต่างกันได้ในแต่ละครั้ง)</p>
+              <div class="fe-line">
+                <label class="fe-line"><input type="checkbox" id="feConsent"> <span data-i18n="floor.consent">ยินยอมส่งรูปนี้ให้ AI ภายนอก (OpenAI ผ่านบัญชี ChatGPT ของคุณ)</span></label>
+                <button class="btn" type="button" id="feDraft" disabled></button>
+              </div>
+              <p class="fe-muted" data-i18n="floor.ai_note">AI วาดเฉพาะผนังและชื่อห้อง อุปกรณ์และสาย LAN คุณใส่เอง · รูปใหม่จะแทนห้องเดิม</p>
+              <p class="fe-muted" id="feAiNote"></p>
+            </div>
+          </div>
+          <div class="fe-grid">
+            <!-- Tool card: stays in view while the page scrolls -->
+            <div class="card fe-tools" role="toolbar" data-i18n-aria="floor.tools" aria-label="เครื่องมือ">
+              <div class="fe-h" data-i18n="floor.tools">เครื่องมือ</div>
+              <div class="fe-toolbox">
+                <button class="btn fe-tool" type="button" data-tool="room" data-i18n-aria="floor.tool_room" aria-label="ห้อง">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="select" data-i18n-aria="floor.tool_select" aria-label="ปรับขนาดห้อง">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="wall" data-i18n-aria="floor.tool_wall" aria-label="กำแพง">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M3 6v12M21 6v12M12 6v6M8 12v6M16 12v6"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="wall_erase" data-i18n-aria="floor.tool_wall_erase" aria-label="ลบกำแพง">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h7M14 12h7M9 8l6 8M15 8l-6 8"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="door" data-i18n-aria="floor.tool_door" aria-label="ประตู">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M6 21V3h12v18"/><circle cx="14.5" cy="12" r="1.2"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="erase" data-i18n-aria="floor.tool_erase" aria-label="ลบพื้นที่">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6-9 9H7l-4-4z"/><path d="M9 9l6 6M11 19h9"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="device" data-i18n-aria="floor.tool_device" aria-label="อุปกรณ์">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M9 20h6M12 16v4"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" data-tool="link" data-i18n-aria="floor.tool_link" aria-label="สาย LAN">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="5"/><rect x="3" y="16" width="6" height="5"/><rect x="15" y="16" width="6" height="5"/><path d="M12 8v4M6 16v-4h12v4"/></svg>
+                </button>
+                <button class="btn fe-tool" type="button" id="feUndo" data-i18n-aria="floor.undo" aria-label="ย้อนกลับ">
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6"/></svg>
+                </button>
+              </div>
+              <div class="fe-savebox"><button class="btn primary" type="button" id="feSave" data-i18n="floor.save">ตรวจและบันทึก</button></div>
+              <p class="fe-muted fe-hint" id="feHint" role="status"></p>
+            </div>
+            <div class="card" data-link="link.floor_canvas">
+              <svg id="feCanvas" role="img" data-i18n-aria="floor.canvas" aria-label="ตารางวาดผัง" viewBox="0 0 640 480"></svg>
+            </div>
+            <div>
+              <div class="card" id="feFoundCard">
+                <div class="fe-h fe-found-h"><span data-i18n="floor.found_title">อุปกรณ์ที่เชื่อมต่ออยู่</span><button class="btn" type="button" id="feScan" data-i18n="floor.scan">ค้นหา</button></div>
+                <p class="fe-muted fe-found-note" data-i18n="floor.found_hint">ลากรายการไปวางบนผัง หรือคลิกรายการแล้วคลิกบนผัง</p>
+                <div id="feFound"></div>
+              </div>
+              <div class="card" id="feDeviceCard" hidden>
+                <div class="fe-h" data-i18n="floor.selected">อุปกรณ์ที่เลือก</div>
+                <div class="fe-body">
+                  <label class="fe-field"><span data-i18n="floor.f_id">รหัส</span><input id="feDevId" maxlength="31"></label>
+                  <label class="fe-field"><span data-i18n="floor.f_type">ชนิด</span><select id="feDevType"></select></label>
+                  <label class="fe-field"><span>IP</span><input id="feDevIp" list="feIpList" placeholder="192.168.1.20" inputmode="decimal" maxlength="15"></label>
+                  <datalist id="feIpList"></datalist>
+                  <div class="fe-line">
+                    <label class="fe-line"><input type="checkbox" id="feDevSleeps"> <span data-i18n="floor.sleeps">พักจอแล้วหายได้</span></label>
+                    <label class="fe-line"><input type="checkbox" id="feDevCrit"> <span data-i18n="floor.critical">สำคัญ</span></label>
+                  </div>
+                  <p class="fe-muted" data-i18n="floor.check_note">พักจอแล้วหายได้ = ไม่ตอบ ping จะขึ้นสีเทา ไม่แจ้งว่าล่ม · ไม่ใส่ IP = ไม่ถูก ping</p>
+                  <button class="btn danger" type="button" id="feDevDelete" data-i18n="floor.delete_device">ลบอุปกรณ์นี้</button>
+                </div>
+              </div>
+        <div class="card">
+          <div class="fe-h" data-i18n="floor.rooms">ห้อง</div>
+          <div id="feRooms"></div>
+        </div>
+        <div class="card">
+          <div class="fe-h" data-i18n="floor.devices">อุปกรณ์</div>
+          <div id="feDevices"></div>
+        </div>
+        <div class="card">
+          <div class="fe-h" data-i18n="floor.links">สาย LAN (ต้นทาง → ปลายทาง)</div>
+          <div id="feLinks"></div>
+        </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="view" id="v-dev" hidden>
+        <div class="title"><h1 data-i18n="view.dev_title">อุปกรณ์และการตรวจ</h1><span class="code">SET-DEV</span></div>
+        <p class="sub" id="devSummary" role="status"></p>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.device">อุปกรณ์</th><th data-i18n="mon.floor">ผัง</th><th data-i18n="table.room">ห้อง</th><th data-i18n="table.kind">ชนิด</th><th>IP</th><th data-i18n="table.status">สถานะ</th><th data-i18n="mon.since">ตั้งแต่</th><th data-i18n="view.inc_title">เหตุการณ์</th></tr></thead>
+              <!-- devApiRows: app-monitor.js fills it from /api/v1/devices -->
+              <tbody id="devApiRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <!-- devRows: hidden table body used by viewer.js for its device-status table (D19) -->
+      <div hidden aria-hidden="true"><table><tbody id="devRows"></tbody></table></div>
+      <section class="view" id="v-alr" hidden>
+        <div class="title"><h1 data-i18n="view.alr_title">การแจ้งเตือน</h1><span class="code">SET-ALR</span></div>
+        <div class="card">
+          <div class="list" id="alrRows"></div>
+        </div>
+      </section>
+      <section class="view" id="v-llm" hidden>
+        <div class="title"><h1 data-i18n="view.llm_title">นโยบายโมเดล</h1><span class="code">SET-LLM</span></div>
+        <div class="card"><div class="b" id="llmPolicy"></div></div>
+      </section>
+      <section class="view" id="v-con" hidden>
+        <div class="title"><h1 data-i18n="view.con_title">ตัวเชื่อม</h1><span class="code">SET-CON</span></div>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.id">id</th><th data-i18n="table.kind">ชนิด</th><th data-i18n="table.host">host</th><th data-i18n="table.status">สถานะ</th></tr></thead>
+              <tbody id="conRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section class="view" id="v-audlog" hidden>
+        <div class="title"><h1 data-i18n="view.audlog_title">Audit log</h1><span class="code">SET-LOG</span></div>
+        <p class="sub" id="audlogState" role="status"></p>
+        <div class="card">
+          <div class="tscroll">
+            <table>
+              <thead><tr><th data-i18n="table.ts">เวลา</th><th data-i18n="table.user_col">ผู้ใช้</th><th data-i18n="table.action">การกระทำ</th><th data-i18n="table.target">เป้าหมาย</th></tr></thead>
+              <tbody id="audlogRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section class="view" id="v-wiz" hidden>
+        <div class="title"><h1 data-i18n="view.wiz_title">Setup Wizard</h1><span class="code">SET-WIZ</span></div>
+        <div class="empty"><b data-i18n="msg.no_backend">ยังไม่มี backend</b><span data-i18n="msg.wiz_later">Setup Wizard จะพร้อมเมื่อ backend พร้อม</span></div>
+      </section>
+
+    </main><!-- /main -->
+
+    <!-- ── Team chat drawer (T-09) — filled by chat.js ─────────── -->
+    <div class="drawer" id="chatDrawer" role="complementary" data-i18n-aria="tchat.title" aria-label="แชททีม" hidden>
+      <div class="dh"><span data-i18n="tchat.title">แชททีม</span><span class="code mono">FM-IRC</span><button class="btn" id="chatClose" type="button" data-i18n="tchat.close">ปิด</button></div>
+      <div class="tc">
+        <nav class="tc-chans" id="chatChannels" data-i18n-aria="tchat.channels" aria-label="ช่องแชท" hidden></nav>
+        <div class="tc-main">
+          <div class="tc-head"><span class="nm" id="chatTitle"></span><span class="sub" id="chatDesc"></span><span class="pill st" id="chatState"></span></div>
+          <div class="tc-banner" id="chatBanner" role="status" hidden><span id="chatBannerText"></span><button class="btn" id="chatRetry" type="button" data-i18n="tchat.retry">ลองต่อใหม่</button></div>
+          <div class="tc-list" id="chatList" role="log" aria-live="polite"></div>
+          <div class="tc-foot">
+            <div class="tc-ro" id="chatReadonly" data-i18n="tchat.readonly" hidden>ช่องนี้อ่านอย่างเดียว ระบบเป็นผู้โพสต์แจ้งเตือน ถ้าต้องการความช่วยเหลือให้ส่งใน #it-help</div>
+            <form class="compose" id="chatForm" hidden><input id="chatText" type="text" maxlength="1000" autocomplete="off" data-i18n-aria="tchat.message" aria-label="ข้อความ"><button class="btn primary" id="chatSubmit" type="submit" data-i18n="chat.send">ส่ง</button></form>
+            <div class="tc-hint" id="chatHint" role="status" hidden></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div><!-- /work -->
+</div><!-- /app -->
+
+<!--
+  Script loading order:
+  1. i18n.js  — window.t / window.setLang / applyI18n (synchronous, plain script)
+  2. app-session.js — demo sign-in guard (runs before DOMContentLoaded)
+  3. viewer.js — exposes setStatuses(), loadFloor() (required by net.js)
+  4. net.js    — WebSocket client, calls setStatuses on snapshot/event
+  5. app-api.js — apiFetch(), apiPost(), apiPatch(), apiDelete()
+  6. app-main.js — UI controller, tabs, data loading
+  7. app-links.js — leader-line SVG overlay
+
+  WHY i18n.js first (plain script, not module): must run synchronously to set
+  up window.t before the page renders, avoiding FOUC on the initial Thai text.
+  WHY load viewer.js here: viewer.js needs the DOM element #viewerMount or
+  can be initialised manually.  net.js calls window.setStatuses which
+  viewer.js exports.  Both scripts have no module dependencies, plain JS.
+-->
+<!--
+  viewer.js is an ES module (has export{} at bottom) — MUST use type="module".
+  net.js / app-api.js / app-main.js expose everything via window.* — plain scripts OK.
+  Module scripts are deferred automatically; plain scripts run after them in source order.
+-->
+<!--
+  Leader-line SVG overlays (app-links.js).
+  #links  — base lines, z-index 1 (behind UI).
+  #linkTop — dots and label tags, z-index 30 (above UI).
+  Both are position:fixed via app.css — they escape the layout flow.
+-->
+<svg id="links"   aria-hidden="true"></svg>
+<svg id="linkTop" aria-hidden="true"></svg>
+
+<dialog class="acc-dialog" id="pwDialog" aria-labelledby="pwTitle">
+  <form id="pwForm">
+    <h2 id="pwTitle" data-i18n="acc.change_password">เปลี่ยนรหัสผ่าน</h2>
+    <label><span data-i18n="acc.current_password">รหัสผ่านปัจจุบัน</span><input name="current" type="password" required maxlength="128" autocomplete="current-password"></label>
+    <label><span data-i18n="acc.new_password">รหัสผ่านใหม่ (อย่างน้อย 10 ตัว)</span><input name="next" type="password" required maxlength="128" autocomplete="new-password"></label>
+    <label><span data-i18n="acc.again_password">พิมพ์รหัสใหม่อีกครั้ง</span><input name="again" type="password" required maxlength="128" autocomplete="new-password"></label>
+    <div class="fe-msg" id="pwMsg" role="status" hidden></div>
+    <div class="acc-buttons"><button class="btn" type="button" id="pwCancel" data-i18n="acc.close">ปิด</button><button class="btn primary" type="submit" data-i18n="acc.save">บันทึก</button></div>
+  </form>
+</dialog>
+<dialog class="acc-dialog" id="emailDialog" aria-labelledby="emailTitle">
+  <form id="emailForm" autocomplete="off">
+    <h2 id="emailTitle" data-i18n="acc.google_title">อีเมล Google สำหรับเข้าสู่ระบบ</h2>
+    <p class="mono" id="emailWho"></p>
+    <label><span data-i18n="acc.google_email_label">อีเมล (เว้นว่าง = ยกเลิก)</span><input name="email" type="email" maxlength="254" autocomplete="off" spellcheck="false"></label>
+    <div class="fe-msg" id="emailMsg" role="status" hidden></div>
+    <div class="acc-buttons"><button class="btn" type="button" id="emailCancel" data-i18n="acc.close">ปิด</button><button class="btn primary" type="submit" data-i18n="acc.save">บันทึก</button></div>
+  </form>
+</dialog>
+<dialog class="acc-dialog" id="resetDialog" aria-labelledby="resetTitle">
+  <form id="resetForm" autocomplete="off">
+    <h2 id="resetTitle" data-i18n="acc.reset_title">ตั้งรหัสชั่วคราว</h2>
+    <p class="mono" id="resetWho"></p>
+    <label><span data-i18n="acc.temp_password">รหัสชั่วคราว</span><input name="password" type="text" required maxlength="128" autocomplete="off" spellcheck="false"></label>
+    <button class="btn" type="button" id="resetRandom" data-i18n="acc.random">สุ่มรหัส</button>
+    <div class="fe-msg" id="resetMsg" role="status" hidden></div>
+    <div class="acc-buttons"><button class="btn" type="button" id="resetCancel" data-i18n="acc.close">ปิด</button><button class="btn primary" type="submit" data-i18n="acc.save">บันทึก</button></div>
+  </form>
+</dialog>
+<script type="module" src="viewer.js"></script>
+<script type="module" src="net.js"></script>
+<script src="app-api.js"></script>
+<script src="floor-tools.js"></script>
+<script src="floor-trace.js"></script>
+<script src="floor-editor.js"></script>
+<script src="app-monitor.js"></script>
+<script src="app-accounts.js"></script>
+<script src="app-main.js"></script>
+<script src="chat.js"></script>
+<script src="app-links.js"></script>
+
+<!-- Wire TH/EN toggle: runs after DOM is ready; i18n.js is already loaded -->
+<script src="app-lang.js"></script>
+
+</body>
+</html>

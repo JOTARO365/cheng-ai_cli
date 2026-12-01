@@ -1,0 +1,31 @@
+{
+  "scenario": "core-switch-down",
+  "description": "Switch หลัก (sw-core) ล่มทำให้อุปกรณ์ทั้งอาคารออฟไลน์ — กู้คืนหลัง 4 รอบ (cascade failure)",
+  "devices": {
+    "sw-core": {
+      "timeline": [true, false, false, false, false, true, true],
+      "critical": true,
+      "note": "Switch หลัก: ล่มตั้งแต่รอบ 2 → กู้คืนรอบ 6"
+    },
+    "sw-meeting": {
+      "timeline": [true, false, false, false, false, true, true],
+      "critical": true,
+      "note": "Switch ห้องประชุม (ต้นทาง sw-core): ล่มพร้อมกัน"
+    },
+    "sw-acct": {
+      "timeline": [true, false, false, false, false, true, true],
+      "critical": true,
+      "note": "Switch ห้องบัญชี (ต้นทาง sw-core): ล่มพร้อมกัน"
+    },
+    "ap-meeting-1": {
+      "timeline": [true, false, false, false, false, true, true],
+      "critical": true,
+      "note": "AP ห้องประชุม (ปลายทาง sw-meeting): ล่มพร้อมกัน"
+    },
+    "pc-acct-1": {
+      "timeline": [true, false, false, false, false, true, true],
+      "critical": false,
+      "note": "PC บัญชี 1 (ปลายทาง sw-acct): ล่มพร้อมกัน"
+    }
+  }
+}

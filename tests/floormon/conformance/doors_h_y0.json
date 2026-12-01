@@ -1,0 +1,12 @@
+{
+  "id": "doors_h_y0",
+  "description": "h door at y=0 has no cell above — must be rejected",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": [], "doors": [[1, 0, "h"]]
+  },
+  "expected": {"ok": false, "errors_contain": ["y=0"]}
+}

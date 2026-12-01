@@ -1,0 +1,87 @@
+# deploy/db/docker-compose.yml — cheng_pg (CHENG Floor Monitor PostgreSQL)
+#
+# HARD RULES:
+#   - Port bound to 127.0.0.1 ONLY (never 0.0.0.0 — see xauusd_pg as bad example)
+#   - Passwords via POSTGRES_PASSWORD_FILE, never in env/compose/logs
+#   - Custom pg_hba.conf via init script (scram-sha-256 only, no trust at runtime)
+#   - mem_limit: 256m (Docker Desktop VM ~3.7 GiB shared with WSL and Windows)
+#   - NOT privileged
+#
+# BEFORE FIRST START: run scripts/db/generate_passwords.sh (WSL)
+# or scripts/db/generate_passwords.ps1 (Windows) to create secrets/*.
+#
+# Docker Desktop license: see docs/DB_SETUP.md §License — confirm with company.
+#
+# WHY init-script approach for pg_hba.conf:
+#   PostgreSQL's Docker entrypoint uses local socket (trust) during first
+#   initialization to create the POSTGRES_DB database. Mounting a strict pg_hba.conf
+#   (which rejects local socket) as the active hba_file during initdb would break
+#   database creation. Instead, deploy/db/initdb/01_configure_hba.sh installs the
+#   strict config AFTER initialization completes; postgres then restarts with it.
+
+services:
+  cheng_pg:
+    # Pin image to major version + digest to prevent silent upgrades.
+    # Digest verified 2026-11-26 from local postgres:16 image.
+    image: postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
+    container_name: cheng_pg
+    restart: unless-stopped
+
+    ports:
+      # 127.0.0.1 ONLY — prevents LAN access while .wslconfig is still NAT mode.
+      # T-79 (mirrored networking) will re-test reachability after WSL restart.
+      - "127.0.0.1:5434:5432"
+
+    environment:
+      POSTGRES_DB: cheng
+      POSTGRES_USER: postgres
+      # Password supplied via file, not env variable.
+      # File must exist before `docker compose up` (created by generate_passwords).
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
+
+    volumes:
+      # Data volume: separate from xauusd_pg_data; never on /mnt/d (WSL VM disk).
+      - cheng_pg_data:/var/lib/postgresql/data
+
+      # Superuser password file (0600, developer-owned until T-74).
+      - ./secrets/pg_superuser_password:/run/secrets/pg_superuser_password:ro
+
+      # Strict pg_hba.conf (mounted as source; init script copies it to $PGDATA).
+      # NOT mounted as hba_file= directly — that breaks initdb (see WHY above).
+      - ./pg_hba.conf:/etc/postgresql/pg_hba_strict.conf:ro
+
+      # Init script: installs strict pg_hba.conf after DB creation.
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+
+    command:
+      - postgres
+      # Keep shared_buffers small: VM RAM ~3.7 GiB is shared with WSL + other containers.
+      - -c
+      - shared_buffers=32MB
+      # Log connections for audit visibility (not a security boundary — fm_audit is).
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+
+    # Memory limit: leave room for control plane, WSL processes, and Windows.
+    mem_limit: 256m
+
+    # Health check: verify postgres accepts connections before marking healthy.
+    # WHY -h 127.0.0.1: our pg_hba.conf rejects local socket (Unix socket = "local"
+    # type); the healthcheck must use TCP so the strict rule applies correctly.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cheng -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    # Never run privileged — container does not need host access beyond the mapped port.
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  cheng_pg_data:
+    # Named volume keeps data inside Docker Desktop VM; separate from xauusd_pg_data.
+    name: cheng_pg_data

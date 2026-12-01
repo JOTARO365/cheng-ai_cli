@@ -4,12 +4,19 @@
 .webui_secret_key
 .claude/settings.local.json
 
+# cheng_pg password files and backups (never commit — 0600 dev-owned until T-74)
+deploy/db/secrets/
+backups/
+
 # runtime / demo artifacts (sandbox/*.py source stays tracked)
 /workspace/
 sandbox/ws_demo/
 sandbox/alias_try/
 D:/
 openwebui-venv/
+
+# lab scenario state (written by `python -m floormon.lab down/up` — per-run, not committed)
+sim_state.json
 
 # data & logs
 data/

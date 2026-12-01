@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "cub": "f2.cub",
+  "rooms": [
+    {
+      "id": "f2-office",
+      "name": "ชั้น 2 — สำนักงาน",
+      "rect": [1, 1, 8, 6]
+    }
+  ],
+  "devices": [
+    {
+      "id": "sw-f2",
+      "room": "f2-office",
+      "pos": [2, 2],
+      "critical": true,
+      "probe": {"type": "ping"}
+    },
+    {
+      "id": "pc-f2-1",
+      "room": "f2-office",
+      "pos": [4, 3],
+      "critical": false,
+      "probe": {"type": "ping"}
+    },
+    {
+      "id": "pc-f2-2",
+      "room": "f2-office",
+      "pos": [7, 5],
+      "critical": false,
+      "probe": {"type": "ping"}
+    }
+  ],
+  "links": [
+    {"from": "sw-f2", "to": "pc-f2-1"},
+    {"from": "sw-f2", "to": "pc-f2-2"}
+  ]
+}

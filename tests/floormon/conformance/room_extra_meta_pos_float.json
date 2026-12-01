@@ -1,0 +1,7 @@
+{
+  "id": "room_extra_meta_pos_float",
+  "description": "decimal in room.meta.pos (not a coord field) must NOT trigger written-form error (FX-58 scope fix)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"a\",\"name\":\"A\",\"rect\":[1,1,14,7],\"meta\":{\"pos\":[1.5,2]}}],\"devices\":[{\"id\":\"d\",\"room\":\"a\",\"pos\":[1,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[]}",
+  "expected": {"ok": true}
+}

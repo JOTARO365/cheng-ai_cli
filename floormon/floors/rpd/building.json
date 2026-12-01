@@ -1,0 +1,71 @@
+{
+ "version": 2,
+ "floors": [
+  {
+   "level": 1,
+   "name": "R.P.D. ชั้น 1",
+   "name_en": "R.P.D. 1F",
+   "floor": "rpd1.floor.json"
+  },
+  {
+   "level": 2,
+   "name": "R.P.D. ชั้น 2",
+   "name_en": "R.P.D. 2F",
+   "floor": "rpd2.floor.json"
+  },
+  {
+   "level": 3,
+   "name": "R.P.D. ชั้น 3",
+   "name_en": "R.P.D. 3F",
+   "floor": "rpd3.floor.json"
+  }
+ ],
+ "connectors": [
+  {
+   "id": "east-stair",
+   "kind": "stairs",
+   "ends": [
+    {
+     "level": 1,
+     "pos": [
+      39,
+      10
+     ]
+    },
+    {
+     "level": 2,
+     "pos": [
+      39,
+      12
+     ]
+    }
+   ]
+  },
+  {
+   "id": "library-stair",
+   "kind": "stairs",
+   "ends": [
+    {
+     "level": 2,
+     "pos": [
+      16,
+      21
+     ]
+    },
+    {
+     "level": 3,
+     "pos": [
+      17,
+      20
+     ]
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "from": "sw-core",
+   "to": "sw-2f"
+  }
+ ]
+}

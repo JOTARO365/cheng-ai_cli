@@ -30,3 +30,12 @@ requests>=2.31
 # Dev / tests
 pytest>=8.0
 textual>=0.50
+
+# Floor monitor (T-02)
+psycopg[binary,pool]>=3.2
+
+# Floor monitor sign in with Google (ID token signature check)
+PyJWT[crypto]>=2.8
+
+# Floor monitor (T-07/T-08)
+websockets>=12

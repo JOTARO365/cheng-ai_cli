@@ -1,0 +1,9 @@
+[
+  {"id": "d1", "name": "IT", "code": "IT", "members": 2, "data_class": "internal"},
+  {"id": "d2", "name": "บัญชี", "code": "ACC", "members": 1, "data_class": "confidential"},
+  {"id": "d3", "name": "ขาย", "code": "SALES", "members": 1, "data_class": "internal"},
+  {"id": "d4", "name": "ผลิต", "code": "MFG", "members": 1, "data_class": "internal"},
+  {"id": "d5", "name": "คลัง", "code": "WH", "members": 1, "data_class": "internal"},
+  {"id": "d6", "name": "บุคคล", "code": "HR", "members": 0, "data_class": "confidential"},
+  {"id": "d7", "name": "ผู้บริหาร", "code": "MGMT", "members": 1, "data_class": "confidential"}
+]

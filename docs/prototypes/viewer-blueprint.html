@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Floor Monitor Prototype</title>
+<style>
+:root{
+  /* shadcn-style neutral tokens (zinc) */
+  --background:#fafafa; --card:#ffffff; --foreground:#09090b; --muted:#71717a; --muted-bg:#f4f4f5;
+  --border:#e4e4e7; --ring:#a1a1aa; --primary:#18181b; --primary-fg:#fafafa;
+  --ok:#16a34a; --ok-bg:#dcfce7; --warn:#ca8a04; --warn-bg:#fef9c3; --down:#dc2626; --down-bg:#fee2e2;
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 1px 3px rgba(0,0,0,.06);
+  --radius:12px;
+  /* plan drawing (navy map: white outlines, no columns) — same in both themes */
+  --ground:#07080b; --grid-line:rgba(255,255,255,.10); --floor:rgba(14,31,143,.78); --tile:rgba(14,31,143,.78); --wall:#ffffff; --column:transparent;
+  --label:#ffffff; --line-dim:#dfe6ff; --wood:rgba(255,255,255,.10); --wood-edge:rgba(255,255,255,.55); --chair:rgba(255,255,255,.45); --rack:rgba(255,255,255,.30);
+  --bg:#0e1f8f; --door:#facc15; --stair:#22c55e;
+  --deck:rgba(10,22,102,.72); --deck-line:rgba(19,36,138,.72); --rail:rgba(255,255,255,.7); --counter:rgba(255,255,255,.30); --porcelain:rgba(255,255,255,.75); --sofa:rgba(255,255,255,.25);
+}
+:root[data-theme="dark"]{
+  --background:#09090b; --card:#111113; --foreground:#fafafa; --muted:#a1a1aa; --muted-bg:#1c1c1f;
+  --border:#27272a; --ring:#52525b; --primary:#fafafa; --primary-fg:#09090b;
+  --ok:#4ade80; --ok-bg:rgba(74,222,128,.12); --warn:#facc15; --warn-bg:rgba(250,204,21,.12); --down:#f87171; --down-bg:rgba(248,113,113,.14);
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  /* plan drawing (navy map: white outlines, no columns) — same in both themes */
+  --ground:#07080b; --grid-line:rgba(255,255,255,.10); --floor:rgba(14,31,143,.78); --tile:rgba(14,31,143,.78); --wall:#ffffff; --column:transparent;
+  --label:#ffffff; --line-dim:#dfe6ff; --wood:rgba(255,255,255,.10); --wood-edge:rgba(255,255,255,.55); --chair:rgba(255,255,255,.45); --rack:rgba(255,255,255,.30);
+  --bg:#0e1f8f; --door:#facc15; --stair:#22c55e;
+  --deck:rgba(10,22,102,.72); --deck-line:rgba(19,36,138,.72); --rail:rgba(255,255,255,.7); --counter:rgba(255,255,255,.30); --porcelain:rgba(255,255,255,.75); --sofa:rgba(255,255,255,.25);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:"Inter","Noto Sans Thai","Segoe UI",system-ui,sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:14px;padding:10px 20px;background:color-mix(in srgb,var(--background) 85%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em}
+.logo{width:28px;height:28px;border-radius:8px;background:var(--primary);color:var(--primary-fg);display:grid;place-items:center}
+.crumb{color:var(--muted);display:flex;align-items:center;gap:6px}
+.crumb b{color:var(--foreground);font-weight:500}
+.sp{flex:1}
+.seg{display:inline-flex;padding:3px;background:var(--muted-bg);border-radius:10px;gap:2px}
+.seg button{border:0;background:transparent;padding:5px 12px;border-radius:7px;color:var(--muted);font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--card);color:var(--foreground);box-shadow:var(--shadow)}
+button{font:inherit;font-size:13px;cursor:pointer;color:var(--foreground)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);font-weight:500;transition:background .15s}
+.btn:hover{background:var(--muted-bg)}
+.btn.icon{width:34px;padding:0;justify-content:center}
+button:focus-visible,tr:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.wrap{max-width:1440px;margin:0 auto;padding:20px}
+.title{display:flex;align-items:flex-end;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.title h1{font-size:22px;margin:0;letter-spacing:-.02em;font-weight:650}
+.title p{margin:2px 0 0;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);display:flex;justify-content:space-between;align-items:flex-start}
+.kpi .lab{color:var(--muted);font-size:13px;font-weight:500}
+.kpi .num{font-size:26px;font-weight:650;letter-spacing:-.02em;margin-top:4px}
+.kpi .ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center}
+.kpi.down .ico,.kpi.lost .ico{background:var(--down-bg);color:var(--down)}
+.kpi.warn .ico{background:var(--warn-bg);color:var(--warn)} .kpi.ok .ico{background:var(--ok-bg);color:var(--ok)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px}
+@media (max-width:1000px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.card-h{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--border)}
+.card-h h2{font-size:15px;margin:0;font-weight:600}
+.card-h .sub{color:var(--muted);font-size:12px}
+.card-b{padding:6px 8px 8px}
+.plan{position:relative;background:#07080b}
+#plan{display:block;width:100%;height:78vh;min-height:520px}
+.icon-legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--muted);margin-right:8px}
+.icon-legend .t{font-weight:600;color:var(--foreground)}
+.icon-legend span{display:flex;align-items:center;gap:6px}
+.icon-legend svg{width:18px;height:18px;flex:none}
+.legend{display:flex;gap:6px;flex-wrap:wrap}
+.cards{display:flex;flex-direction:column;gap:16px}
+.count{font-size:12px;font-weight:600;background:var(--down);color:#fff;border-radius:999px;padding:1px 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--muted);font-weight:500;text-align:left;padding:8px;font-size:12px}
+td{padding:9px 8px;border-top:1px solid var(--border)}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:var(--muted-bg)}
+tr.alert{cursor:pointer}
+tr.alert.sel{background:var(--down-bg)}
+.st,.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:2px 9px 2px 7px;border-radius:999px;white-space:nowrap}
+.st::before,.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st.ok,.pill.ok{color:var(--ok);background:var(--ok-bg)}
+.st.warn,.pill.warn{color:var(--warn);background:var(--warn-bg)}
+.st.down,.st.lost,.pill.down{color:var(--down);background:var(--down-bg)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:3px 10px;border-radius:999px;border:1px solid var(--border);color:var(--muted);background:var(--card)}
+.chip.bad{color:var(--down);background:var(--down-bg);border-color:transparent}
+.empty{color:var(--muted);font-size:13px;padding:16px 8px;text-align:center}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.15}}
+.blink{animation:blink 1s steps(2,start) infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--down) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.chip.bad::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--down);animation:pulse 1.4s infinite}
+@media (prefers-reduced-motion:reduce){.blink,.chip.bad::before{animation:none}}
+.note{font-size:12px;color:var(--muted);margin-top:14px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand"><span class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg></span>CHENG Floor Monitor</div>
+  <div class="crumb"><svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>อาคาร A<svg class="i" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg><b>ชั้น 1</b></div>
+  <span class="sp"></span>
+  <div class="seg" role="group" aria-label="เลือกชั้น">
+    <button type="button" aria-pressed="true">ชั้น 1</button><button type="button" aria-pressed="false">ชั้น 2</button><button type="button" aria-pressed="false">ชั้น 3</button>
+  </div>
+  <button id="btnTheme" type="button" class="btn icon" aria-label="สลับธีม"><svg class="i" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+</div>
+<div class="wrap">
+  <div class="title">
+    <div><h1>สำนักงาน ชั้น 1</h1><p>ภาพรวมห้องและอุปกรณ์ · อัปเดตล่าสุด 10:45</p></div>
+    <span id="summary" class="chip">-</span>
+    <span class="sp"></span>
+    <button id="btnRoom" type="button" class="btn"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></svg>จำลอง STORE ล่ม/กลับ</button>
+    <button id="btnDev" type="button" class="btn"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>จำลอง PC ต้อนรับ หาย/กลับ</button>
+  </div>
+  <div class="kpis">
+    <div class="kpi down"><div><div class="lab">ห้องล่ม</div><div class="num" id="kpiDown">0</div></div><span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></span></div>
+    <div class="kpi lost"><div><div class="lab">อุปกรณ์หาย</div><div class="num" id="kpiLost">0</div></div><span class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span></div>
+    <div class="kpi warn"><div><div class="lab">เฝ้าระวัง</div><div class="num" id="kpiWarn">0</div></div><span class="ico"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+    <div class="kpi ok"><div><div class="lab">อุปกรณ์ปกติ</div><div class="num" id="kpiOk">0</div></div><span class="ico"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+  </div>
+  <div class="grid">
+    <section class="card" aria-label="ผังชั้น">
+      <div class="card-h"><h2>ผังชั้น</h2><span class="sub">คลิกแถวแจ้งเตือนเพื่อไฮไลต์</span><span class="sp"></span>
+        <div id="iconLegend" class="icon-legend" aria-label="Device icons"></div>
+        <div class="legend"><span class="pill ok">ปกติ</span><span class="pill warn">เฝ้าระวัง</span><span class="pill down">ล่ม / หาย</span></div></div>
+      <div class="plan"><svg id="plan" viewBox="0 0 960 560" role="img" aria-label="ผังห้องและอุปกรณ์"></svg></div>
+    </section>
+    <aside class="cards">
+      <div class="card">
+        <div class="card-h"><h2>แจ้งเตือน</h2><span id="alertCount" class="count">0</span></div>
+        <div class="card-b"><table>
+          <thead><tr><th>อุปกรณ์/ห้อง</th><th>ห้อง</th><th>สถานะ</th><th>เวลา</th></tr></thead>
+          <tbody id="alertRows"></tbody>
+        </table><div id="alertEmpty" class="empty">ไม่มีแจ้งเตือน</div></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>อุปกรณ์ทั้งหมด</h2></div>
+        <div class="card-b"><table>
+          <thead><tr><th>อุปกรณ์</th><th>ห้อง</th><th>สถานะ</th></tr></thead>
+          <tbody id="devRows"></tbody>
+        </table></div>
+      </div>
+    </aside>
+  </div>
+  <div class="note">ต้นแบบข้อมูลปลอม — ผังแบบแปลนสถาปนิก (ภาพอ้างอิงของผู้ใช้) + ส่วนควบคุมสไตล์ shadcn ด้วย CSS ล้วน (ไม่มี build step ตาม D19)</div>
+</div>
+<script>
+"use strict";
+const CELL = 32, NS = "http://www.w3.org/2000/svg";
+// layout follows the user's reference plan (room names/arrangement), coordinates are our own grid
+const ROOMS = [
+  {id:"ter2",   name:"เฉลียง 2",       rect:[2,0,11,1],   status:"ok",   kind:"outdoor"},
+  {id:"srv",    name:"STORE",          rect:[2,2,5,5],    status:"down", furn:"racks"},
+  {id:"meet2",  name:"ประชุมลูกค้า 2", rect:[6,2,9,5],    status:"ok",   furn:"table4"},
+  {id:"hall",   name:"ทางเดิน",        rect:[10,2,11,11], status:"ok"},
+  {id:"meet1",  name:"ประชุมลูกค้า 1", rect:[12,1,17,5],  status:"ok",   furn:"table6"},
+  {id:"show1",  name:"โชว์สินค้า",      rect:[2,6,9,11],   status:"ok",   furn:"table4"},
+  {id:"pantry", name:"แพนทรี",         rect:[12,6,13,11], status:"ok",   furn:"counter"},
+  {id:"wcf",    name:"WC หญิง",        rect:[14,6,17,8],  status:"ok",   furn:"wc"},
+  {id:"wcm",    name:"WC ชาย",         rect:[14,9,17,11], status:"ok",   furn:"wc"},
+  {id:"show2",  name:"โชว์สินค้า",      rect:[2,12,7,21],  status:"ok",   furn:"table4x2"},
+  {id:"lobby",  name:"โถงต้อนรับ",     rect:[8,12,17,17], status:"warn", furn:"reception"},
+  {id:"stairs", name:"บันได",          rect:[8,18,10,19], status:"ok",   kind:"stairs"},
+  {id:"sto1",   name:"เก็บของ 1",      rect:[8,20,10,21], status:"ok"},
+  {id:"ter1",   name:"เฉลียง",         rect:[11,18,17,21],status:"ok",   kind:"outdoor"}
+];
+const DEVICES = [
+  {id:"sw-core", type:"switch", name:"Switch หลัก",   room:"srv",   pos:[2,4],   status:"down"},
+  {id:"srv-01", type:"server",  name:"Server-01",     room:"srv",   pos:[2,5],   status:"down"},
+  {id:"ap-meet", type:"ap", name:"AP ประชุม 1",   room:"meet1", pos:[13,2],  status:"ok"},
+  {id:"pc-acc1", type:"pc", name:"PC ต้อนรับ-01", room:"lobby", pos:[11,14], status:"warn"},
+  {id:"pc-acc2", type:"pc", name:"PC ต้อนรับ-02", room:"lobby", pos:[11,16], status:"lost"},
+  {id:"prn-off", type:"printer", name:"Printer",       room:"show1", pos:[3,10],  status:"ok"},
+  {id:"pc-prod", type:"pc", name:"PC โชว์รูม",    room:"show2", pos:[3,20],  status:"ok"},
+  {id:"ap-show", type:"ap", name:"AP โชว์รูม",    room:"show2", pos:[3,13],  status:"ok"},
+  {id:"cam-01", type:"camera",  name:"กล้อง-01",      room:"hall",  pos:[10,9],  status:"ok"}
+];
+// door: [x, y, "h"] = opening on the horizontal wall at the top edge of cell (x,y); "v" = left edge
+const DOORS = [[3,2,"h"],[6,2,"h"],[10,4,"v"],[12,4,"v"],[10,8,"v"],[12,8,"v"],[14,7,"v"],[14,10,"v"],
+               [11,12,"h"],[4,12,"h"],[8,14,"v"],[14,18,"h"],[9,18,"h"],[11,21,"v"]];
+// map labels in English (cards/tables stay Thai)
+const EN = {
+  "เฉลียง 2":"Terrace 2", "STORE":"Store", "ประชุมลูกค้า 2":"Client Meeting 2", "ทางเดิน":"Corridor",
+  "ประชุมลูกค้า 1":"Client Meeting 1", "โชว์สินค้า":"Showroom", "แพนทรี":"Pantry", "WC หญิง":"Women's WC",
+  "WC ชาย":"Men's WC", "โถงต้อนรับ":"Reception Hall", "บันได":"Stairs", "เก็บของ 1":"Storage 1", "เฉลียง":"Terrace",
+  "Switch หลัก":"Core Switch", "AP ประชุม 1":"AP Meeting 1", "PC ต้อนรับ-01":"Reception PC-01",
+  "PC ต้อนรับ-02":"Reception PC-02", "PC โชว์รูม":"Showroom PC", "AP โชว์รูม":"Showroom AP", "กล้อง-01":"CAM-01"
+};
+const STATUS_EN = {ok:"OK", warn:"WATCH", down:"DOWN", lost:"MISSING"};
+const en = t => EN[t] || t;
+// device icons: simple 24x24 line paths (own drawings), rendered white on a status-coloured badge
+const ICONS = {
+  switch:  ["M3 8h18a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z", "M6 12h.01M10 12h.01M14 12h.01M18 12h.01"],
+  server:  ["M4 3h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z", "M4 14h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z", "M7 6.5h.01M7 17.5h.01"],
+  ap:      ["M4.5 11a11 11 0 0 1 15 0", "M8 14.5a6 6 0 0 1 8 0", "M12 18h.01"],
+  pc:      ["M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z", "M8 20h8M12 16v4"],
+  printer: ["M6 9V3h12v6", "M6 17H4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2", "M7 14h10v7H7z"],
+  camera:  ["M3 7h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z", "m16 11 6-3v8l-6-3"]
+};
+const TYPE_EN = {switch:"Switch", server:"Server", ap:"Access Point", pc:"PC", printer:"Printer", camera:"Camera"};
+function iconPaths(parent, type, stroke, width) {
+  for (const d of ICONS[type] || []) el("path", {d, fill:"none", stroke, "stroke-width":width, "stroke-linecap":"round", "stroke-linejoin":"round"}, parent);
+}
+const TH = {ok:"ปกติ", warn:"เฝ้าระวัง", down:"ล่ม", lost:"หาย"};
+const since = {"srv":"10:42","sw-core":"10:42","srv-01":"10:43","pc-acc2":"10:15","lobby":"10:30","pc-acc1":"10:30"};
+let selected = "";
+
+const svg = document.getElementById("plan");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  (parent || svg).appendChild(e); return e;
+}
+function color(s) { return s === "ok" ? css("--ok") : s === "warn" ? css("--warn") : css("--down"); }
+const roomName = id => (ROOMS.find(r => r.id === id) || {}).name || id;
+
+// architectural floor-plan look: tiled floor, thick walls, corner columns, door arcs, furniture
+const WALL = 10;
+function defs() {
+  const d = el("defs", {});
+  const p = el("pattern", {id:"tile", width:16, height:16, patternUnits:"userSpaceOnUse"}, d);
+  el("rect", {width:16, height:16, fill:css("--floor")}, p);
+  el("path", {d:"M16 0H0V16", fill:"none", stroke:css("--tile"), "stroke-width":1}, p);
+  const gp = el("pattern", {id:"grid", width:CELL, height:CELL, patternUnits:"userSpaceOnUse"}, d);
+  el("path", {d:`M${CELL} 0H0V${CELL}`, fill:"none", stroke:css("--grid-line"), "stroke-width":1}, gp);
+  const o = el("pattern", {id:"deck", width:12, height:12, patternUnits:"userSpaceOnUse"}, d);
+  el("rect", {width:12, height:12, fill:css("--deck")}, o);
+  el("path", {d:"M0 12H12", stroke:css("--deck-line"), "stroke-width":1}, o);
+}
+function roomBox(r) {
+  const [x0, y0, x1, y1] = r.rect;
+  return {x:x0 * CELL, y:y0 * CELL, w:(x1 - x0 + 1) * CELL, h:(y1 - y0 + 1) * CELL};
+}
+function chair(cx, cy) { el("rect", {x:cx - 5, y:cy - 5, width:10, height:10, rx:3, fill:css("--chair")}); }
+function table(cx, cy, w, h, seats) {
+  el("rect", {x:cx - w / 2, y:cy - h / 2, width:w, height:h, rx:3, fill:css("--wood"), stroke:css("--wood-edge"), "stroke-width":1});
+  const n = seats / 2;
+  for (let i = 0; i < n; i++) {
+    const sx = cx - w / 2 + (w / n) * (i + .5);
+    chair(sx, cy - h / 2 - 9); chair(sx, cy + h / 2 + 9);
+  }
+}
+function furniture(r) {
+  const b = roomBox(r), cx = b.x + b.w / 2, cy = b.y + b.h / 2 + 8;
+  const k = r.furn;
+  if (k === "table6") table(cx, cy, 90, 30, 6);
+  if (k === "table4") table(cx, cy, 48, 28, 4);
+  if (k === "table4x2") { table(cx, b.y + b.h * .35, 48, 28, 4); table(cx, b.y + b.h * .72, 48, 28, 4); }
+  if (k === "racks") for (let i = 0; i < 3; i++) el("rect", {x:b.x + b.w - 34, y:b.y + 14 + i * 30, width:22, height:24, fill:css("--rack"), rx:2});
+  if (k === "counter") el("rect", {x:b.x + 6, y:b.y + 40, width:16, height:b.h - 60, fill:css("--counter"), rx:2});
+  if (k === "wc") for (let i = 0; i < 2; i++) {
+    const x = b.x + b.w - 26 - i * 34, y = b.y + b.h - 36;
+    el("rect", {x, y, width:18, height:10, rx:2, fill:css("--porcelain"), stroke:css("--wood-edge")});
+    el("ellipse", {cx:x + 9, cy:y + 20, rx:8, ry:10, fill:css("--porcelain"), stroke:css("--wood-edge")});
+  }
+  if (k === "reception") {
+    el("rect", {x:b.x + 20, y:b.y + 56, width:b.w - 40, height:16, rx:3, fill:css("--wood"), stroke:css("--wood-edge")});
+    el("rect", {x:b.x + 20, y:b.y + b.h - 50, width:70, height:34, rx:6, fill:css("--sofa")});
+  }
+}
+function stairs(b) {
+  for (let x = b.x + 8; x < b.x + b.w - 4; x += 10)
+    el("line", {x1:x, y1:b.y + 6, x2:x, y2:b.y + b.h - 6, stroke:css("--stair"), "stroke-width":2});
+  el("path", {d:`M${b.x + 10} ${b.y + b.h / 2} H${b.x + b.w - 14} l-6 -5 m6 5 l-6 5`, fill:"none", stroke:css("--label"), "stroke-width":1.4});
+}
+function drawDoor(x, y, dir) {
+  const L = CELL - 12;
+  if (dir === "h") el("rect", {x:x * CELL + 6, y:y * CELL - 4, width:L, height:8, fill:css("--door")});
+  else el("rect", {x:x * CELL - 4, y:y * CELL + 6, width:8, height:L, fill:css("--door")});
+}
+function fitView() {
+  let x1 = 0, y1 = 0;
+  for (const r of ROOMS) { x1 = Math.max(x1, (r.rect[2] + 1) * CELL); y1 = Math.max(y1, (r.rect[3] + 1) * CELL); }
+  svg.setAttribute("viewBox", `${2 * CELL - 40} -40 ${x1 - 2 * CELL + 80} ${y1 + 80}`);
+}
+function drawPlan() {
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  defs(); fitView();
+  el("rect", {x:-1000, y:-1000, width:4000, height:4000, fill:css("--ground")});
+  el("rect", {x:-1000, y:-1000, width:4000, height:4000, fill:"url(#grid)"});
+  for (const r of ROOMS) { const b = roomBox(r); el("rect", {x:b.x, y:b.y, width:b.w, height:b.h, fill: r.kind === "outdoor" ? "url(#deck)" : "url(#tile)"}); }
+  for (const r of ROOMS) { if (r.kind === "stairs") stairs(roomBox(r)); else furniture(r); }
+  for (const r of ROOMS) {                       // status overlay
+    if (r.status === "ok") continue;
+    const b = roomBox(r);
+    const f = el("rect", {x:b.x, y:b.y, width:b.w, height:b.h, fill:color(r.status), "fill-opacity": r.status === "down" ? .5 : .3});
+    if (r.status === "down") f.setAttribute("class", "blink");
+  }
+  for (const r of ROOMS) {                       // walls (outdoor = thin railing) + columns
+    const b = roomBox(r), out = r.kind === "outdoor";
+    el("rect", {x:b.x, y:b.y, width:b.w, height:b.h, fill:"none", stroke: out ? css("--rail") : css("--wall"), "stroke-width": out ? 2 : 3});
+    continue;  // navy style: no corner columns
+    for (const [px, py] of [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]])
+      el("rect", {x:px - 7, y:py - 7, width:14, height:14, fill:css("--column")});
+  }
+  for (const [x, y, dir] of DOORS) drawDoor(x, y, dir);
+  for (const r of ROOMS) {                       // labels on top, centred like an architect's plan
+    const b = roomBox(r), small = b.w < 3 * CELL;
+    const t = el("text", {x:b.x + b.w / 2, y:b.y + (b.h <= 2 * CELL ? b.h / 2 + 5 : 26), "text-anchor":"middle", fill:css("--label"), "font-size": small ? 12 : 15, "font-weight":600, "paint-order":"stroke", stroke:css("--bg"), "stroke-width":4});
+    t.textContent = en(r.name);
+    if (r.status !== "ok") {
+      const s = el("text", {x:b.x + b.w / 2, y:b.y + 44, "text-anchor":"middle", fill:"#ffffff", "font-size":12, "font-weight":700, "paint-order":"stroke", stroke:color(r.status), "stroke-width":3});
+      s.textContent = STATUS_EN[r.status];
+    }
+  }
+  for (const d of DEVICES) {
+    const cx = d.pos[0] * CELL + CELL / 2, cy = d.pos[1] * CELL + CELL / 2;
+    const bad = d.status === "down" || d.status === "lost";
+    if (selected === d.id) el("circle", {cx, cy, r:19, fill:"none", stroke:css("--label"), "stroke-width":2, "stroke-dasharray":"4 3"});
+    const g = el("g", {});
+    if (bad) g.setAttribute("class", "blink");
+    el("circle", {cx, cy, r:11, fill:color(d.status), stroke:"#ffffff", "stroke-width":1.5, "stroke-dasharray": d.status === "lost" ? "3 2" : "none"}, g);
+    const ig = el("g", {transform:`translate(${cx - 7} ${cy - 7}) scale(${14 / 24})`}, g);
+    iconPaths(ig, d.type, "#ffffff", 2.4);
+    if (d.status === "lost") {
+      el("circle", {cx:cx + 9, cy:cy - 9, r:6, fill:"#ffffff"}, g);
+      const q = el("text", {x:cx + 9, y:cy - 6, "text-anchor":"middle", "font-size":9, "font-weight":800, fill:css("--down")}, g); q.textContent = "?";
+    }
+    const lab = el("text", {x:cx + 15, y:cy + 4, fill:css("--line-dim"), "font-size":10.5, "paint-order":"stroke", stroke:css("--bg"), "stroke-width":3});
+    lab.textContent = en(d.name);
+  }
+}
+
+
+function row(cells, cls) {
+  const tr = document.createElement("tr");
+  if (cls) tr.className = cls;
+  for (const c of cells) {
+    const td = document.createElement("td");
+    if (typeof c === "string") td.textContent = c;
+    else { const b = document.createElement("span"); b.textContent = c.text; b.className = c.cls; td.appendChild(b); }
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+function drawCards() {
+  const alerts = [];
+  for (const r of ROOMS) if (r.status !== "ok") alerts.push({id:r.id, name:r.name, room:"-", status:r.status});
+  for (const d of DEVICES) if (d.status !== "ok") alerts.push({id:d.id, name:d.name, room:roomName(d.room), status:d.status});
+  const rank = {down:0, lost:1, warn:2};
+  alerts.sort((a, b) => rank[a.status] - rank[b.status]);
+  const tb = document.getElementById("alertRows");
+  tb.replaceChildren();
+  for (const a of alerts) {
+    const tr = row([a.name, a.room, {text:TH[a.status], cls:"st " + a.status}, since[a.id] || "-"], "alert" + (selected === a.id ? " sel" : ""));
+    tr.tabIndex = 0;
+    const pick = () => { selected = selected === a.id ? "" : a.id; render(); };
+    tr.addEventListener("click", pick);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    tb.appendChild(tr);
+  }
+  document.getElementById("alertEmpty").style.display = alerts.length ? "none" : "block";
+  document.getElementById("alertCount").textContent = String(alerts.length);
+  const dv = document.getElementById("devRows");
+  dv.replaceChildren();
+  for (const d of DEVICES) dv.appendChild(row([d.name, roomName(d.room), {text:TH[d.status], cls:"st " + d.status}]));
+  const bad = alerts.filter(a => a.status !== "warn").length;
+  const sum = document.getElementById("summary");
+  sum.textContent = bad ? "ล่ม/หาย " + bad + " รายการ" : "ปกติทั้งหมด";
+  sum.className = "chip" + (bad ? " bad" : "");
+}
+
+function updateKpis() {
+  const n = (list, st) => list.filter(x => x.status === st).length;
+  document.getElementById("kpiDown").textContent = String(n(ROOMS, "down"));
+  document.getElementById("kpiLost").textContent = String(n(DEVICES, "lost"));
+  document.getElementById("kpiWarn").textContent = String(n(ROOMS, "warn") + n(DEVICES, "warn"));
+  document.getElementById("kpiOk").textContent = String(n(DEVICES, "ok"));
+}
+function render() { drawPlan(); drawCards(); updateKpis(); }
+
+window.setStatuses = function (map) {
+  for (const [id, s] of Object.entries(map)) {
+    const t = ROOMS.find(r => r.id === id) || DEVICES.find(d => d.id === id);
+    if (t) t.status = s;
+  }
+  render();
+};
+document.getElementById("btnRoom").addEventListener("click", () => {
+  const down = ROOMS.find(r => r.id === "srv").status === "down";
+  window.setStatuses(down ? {srv:"ok", "sw-core":"ok", "srv-01":"ok"} : {srv:"down", "sw-core":"down", "srv-01":"down"});
+});
+document.getElementById("btnDev").addEventListener("click", () => {
+  const d = DEVICES.find(x => x.id === "pc-acc2");
+  window.setStatuses({"pc-acc2": d.status === "lost" ? "ok" : "lost"});
+});
+document.getElementById("btnTheme").addEventListener("click", () => {
+  const r = document.documentElement;
+  r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark";
+  render();
+});
+function buildIconLegend() {
+  const box = document.getElementById("iconLegend");
+  const title = document.createElement("div"); title.className = "t"; title.textContent = "Icons:"; box.appendChild(title);
+  for (const [type, label] of Object.entries(TYPE_EN)) {
+    const item = document.createElement("span");
+    const sv = document.createElementNS(NS, "svg"); sv.setAttribute("viewBox", "0 0 24 24");
+    const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", 12); c.setAttribute("cy", 12); c.setAttribute("r", 12); c.setAttribute("fill", "#3b4cc0"); sv.appendChild(c);
+    const ig = document.createElementNS(NS, "g"); ig.setAttribute("transform", "translate(5 5) scale(0.5833)"); sv.appendChild(ig);
+    iconPaths(ig, type, "#ffffff", 2.4);
+    const t = document.createElement("span"); t.textContent = label;
+    item.appendChild(sv); item.appendChild(t); box.appendChild(item);
+  }
+}
+buildIconLegend();
+render();
+</script>
+</body>
+</html>

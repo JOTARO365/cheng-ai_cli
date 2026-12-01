@@ -1,0 +1,14 @@
+[
+  {
+    "id": "apr-001",
+    "action": "restart_port",
+    "target": "sw-core Gi0/1",
+    "incident_id": "INC-0042",
+    "summary": "รีสตาร์ตพอร์ต Gi0/1 บน sw-core",
+    "risk": "low",
+    "reversible": true,
+    "hash": "9f2ce1a0",
+    "expires_in": "14:52",
+    "decision": null
+  }
+]

@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "floors": [
+    {"level": 1, "name": "ชั้น 1 — ล็อบบี้/ผลิต", "floor": "f1.floor.json"},
+    {"level": 2, "name": "ชั้น 2 — สำนักงาน",      "floor": "f2.floor.json"},
+    {"level": 3, "name": "ชั้น 3 — ผู้บริหาร",      "floor": "f3.floor.json"}
+  ],
+  "connectors": [
+    {
+      "id": "stair-a",
+      "kind": "stairs",
+      "ends": [
+        {"level": 1, "pos": [8, 1]},
+        {"level": 2, "pos": [8, 1]}
+      ]
+    },
+    {
+      "id": "stair-b",
+      "kind": "stairs",
+      "ends": [
+        {"level": 2, "pos": [8, 6]},
+        {"level": 3, "pos": [8, 6]}
+      ]
+    },
+    {
+      "id": "elevator-a",
+      "kind": "elevator",
+      "ends": [
+        {"level": 1, "pos": [1, 5]},
+        {"level": 2, "pos": [1, 5]}
+      ]
+    }
+  ],
+  "links": [
+    {"from": "sw-f1", "to": "sw-f2"},
+    {"from": "sw-f2", "to": "sw-f3"}
+  ]
+}

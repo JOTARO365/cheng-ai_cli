@@ -1,0 +1,8 @@
+[
+  {"id": "u1", "name": "วิภา ศรีสุข", "email": "vipa@example.com", "dept": "IT", "role": "it_admin", "active": true},
+  {"id": "u2", "name": "สมชาย ใจดี", "email": "somchai@example.com", "dept": "IT", "role": "owner", "active": true},
+  {"id": "u3", "name": "นันทา พิทักษ์", "email": "nanta@example.com", "dept": "บัญชี", "role": "staff", "active": true},
+  {"id": "u4", "name": "ประยูร วงศ์", "email": "prayoon@example.com", "dept": "ขาย", "role": "staff", "active": true},
+  {"id": "u5", "name": "อนันต์ สุข", "email": "anant@example.com", "dept": "ผลิต", "role": "staff", "active": false},
+  {"id": "u6", "name": "รัตนา ดี", "email": "ratana@example.com", "dept": "คลัง", "role": "staff", "active": true}
+]

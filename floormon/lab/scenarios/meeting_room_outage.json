@@ -1,0 +1,21 @@
+{
+  "scenario": "meeting-room-outage",
+  "description": "AP ในห้องประชุม 1 ล่มทำให้พนักงานเชื่อมต่อ Wi-Fi ไม่ได้ — AP กู้คืนได้เองหลัง 3 รอบ",
+  "devices": {
+    "ap-meeting-1": {
+      "timeline": [true, true, false, false, false, true, true],
+      "critical": true,
+      "note": "AP ห้องประชุม: ok 2 ครั้ง → ล่ม 3 ครั้ง → กู้คืน"
+    },
+    "pc-meeting-1": {
+      "timeline": [true, true, true, true, true, true, true],
+      "critical": false,
+      "note": "PC ห้องประชุม: ออนไลน์ตลอด (ใช้สาย LAN)"
+    },
+    "sw-meeting": {
+      "timeline": [true, true, true, true, true, true, true],
+      "critical": true,
+      "note": "Switch ห้องประชุม: ออนไลน์ตลอด"
+    }
+  }
+}

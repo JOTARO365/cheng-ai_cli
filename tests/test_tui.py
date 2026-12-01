@@ -70,9 +70,9 @@ def test_tui_router_off_when_models_same(monkeypatch):
     assert app.router is None
 
 
-def test_tui_slash_menu_filters_and_accepts_command():
+def test_tui_slash_menu_filters_and_completes_command():
     """Typing / opens the arrow-selectable command menu; it filters as you type and
-    Enter fills in the highlighted command."""
+    Tab completes the highlighted command into the line."""
     from cheng_tui import JotaroTUI
 
     async def go():
@@ -89,9 +89,33 @@ def test_tui_slash_menu_filters_and_accepts_command():
             p.value = "/mem"                       # narrows to /memory only
             await pilot.pause()
             p.focus()
-            await pilot.press("enter")             # accept (no-arg cmd) -> fills + closes
+            await pilot.press("tab")               # Tab completes (no-arg cmd) -> fills + closes
             await pilot.pause()
             assert p.value == "/memory" and not app.menu.display
+
+    asyncio.run(go())
+
+
+def test_tui_enter_runs_command_and_keeps_focus():
+    """Enter RUNS the command in one press (not two) and the prompt is cleared + refocused
+    so the user can keep typing — the field never goes dead."""
+    from cheng_tui import JotaroTUI
+
+    async def go():
+        app = JotaroTUI()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            p = app.query_one("#prompt")
+            p.value = "/status"                    # a no-arg command, menu open
+            await pilot.pause()
+            p.focus()
+            await pilot.press("enter")             # one Enter runs it
+            await pilot.pause()
+            assert p.value == "" and not app.menu.display and app.focused is p
+            for ch in "hi":                        # and typing works right after
+                await pilot.press(ch)
+            await pilot.pause()
+            assert p.value == "hi"
 
     asyncio.run(go())
 
@@ -165,7 +189,7 @@ def test_tui_model_menu_inserts_choice():
             await pilot.press("down")              # menu navigation, not history recall
             await pilot.pause()
             assert app.menu.highlighted == 1
-            await pilot.press("enter")
+            await pilot.press("tab")               # Tab completes the pick into the line
             await pilot.pause()
             assert p.value == "/model qwen2.5-coder:3b" and not app.menu.display
 

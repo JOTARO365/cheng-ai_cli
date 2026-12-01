@@ -1,0 +1,5 @@
+[
+  {"id": "ch1", "type": "irc", "target": "#it-ops", "enabled": true},
+  {"id": "ch2", "type": "email", "target": "it@example.com", "enabled": true},
+  {"id": "ch3", "type": "line", "target": "group-it", "enabled": false}
+]

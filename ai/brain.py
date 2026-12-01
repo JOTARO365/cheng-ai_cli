@@ -297,8 +297,9 @@ class Brain:
             return False
 
     def list_models(self) -> list[str]:
-        """Models for the /model menu: the local Ollama-pulled ones, plus a curated set of
-        remote api:<id> entries when an API key is configured."""
+        """Models for the /model menu: the local Ollama-pulled ones plus a curated set of
+        remote api:<id> entries. The remote ones are always listed so they're discoverable;
+        selecting one without a key is guarded with a clear message by the caller."""
         local: list[str] = []
         try:
             r = httpx.get(f"{self.host}/api/tags", timeout=5.0)
@@ -306,7 +307,7 @@ class Brain:
             local = sorted(m["name"] for m in r.json().get("models", []))
         except (httpx.HTTPError, KeyError, ValueError, TypeError):
             local = []
-        return local + (list(self.REMOTE_SUGGESTED) if self.api_key else [])
+        return local + list(self.REMOTE_SUGGESTED)
 
     def ask(
         self,

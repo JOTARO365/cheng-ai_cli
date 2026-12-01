@@ -1,0 +1,8 @@
+{
+  "provider": "ollama",
+  "model": "llama3.2",
+  "max_tokens": 2048,
+  "temperature": 0.3,
+  "allow_external": false,
+  "log_queries": true
+}

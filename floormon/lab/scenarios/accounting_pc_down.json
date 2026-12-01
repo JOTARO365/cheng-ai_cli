@@ -1,0 +1,26 @@
+{
+  "scenario": "accounting-pc-down",
+  "description": "คอมห้องบัญชี (pc-acct-1) ล่มหลังจากรันได้ 2 รอบ — ต้องการการแทรกแซงจากช่าง IT",
+  "devices": {
+    "pc-acct-1": {
+      "timeline": [true, true, false, false, false, false, false],
+      "critical": true,
+      "note": "PC บัญชี 1: ok 2 ครั้ง จากนั้น DOWN (รอช่าง)"
+    },
+    "pc-acct-2": {
+      "timeline": [true, true, true, true, true, true, true],
+      "critical": false,
+      "note": "PC บัญชี 2: ออนไลน์ตลอด"
+    },
+    "sw-acct": {
+      "timeline": [true, true, true, true, true, true, true],
+      "critical": true,
+      "note": "Switch ห้องบัญชี: ออนไลน์ตลอด"
+    },
+    "printer-acct": {
+      "timeline": [true, true, true, true, true, true, true],
+      "critical": false,
+      "note": "เครื่องพิมพ์ห้องบัญชี: ออนไลน์ตลอด"
+    }
+  }
+}

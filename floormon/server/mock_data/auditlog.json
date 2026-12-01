@@ -1,0 +1,5 @@
+[
+  {"id": "al1", "ts": "2026-11-29T07:41:12+00:00", "user": "it_admin", "action": "approve", "target": "sw-core", "detail": "อนุมัติรีสตาร์ตพอร์ต"},
+  {"id": "al2", "ts": "2026-11-29T07:00:00+00:00", "user": "it_admin", "action": "login", "target": null, "detail": null},
+  {"id": "al3", "ts": "2026-11-28T16:00:00+00:00", "user": "owner", "action": "add_user", "target": "u6", "detail": "เพิ่ม รัตนา ดี"}
+]

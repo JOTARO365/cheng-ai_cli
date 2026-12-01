@@ -1,0 +1,13 @@
+{
+  "id": "cells_1point0",
+  "description": "room cells entry integer written as 1.0 must be rejected (FX-54)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"a\",\"name\":\"A\",\"rect\":[1,1,14,7],\"cells\":[[1.0,1]]}],\"devices\":[{\"id\":\"d\",\"room\":\"a\",\"pos\":[1,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[]}",
+  "expected": {
+    "ok": false,
+    "errors_contain": [
+      "cells"
+    ]
+  },
+  "js_ok": true
+}

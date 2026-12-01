@@ -1,0 +1,14 @@
+{
+  "id": "door_no_walkable",
+  "description": "door where both adjacent cells are walls (non-walkable) is rejected by both validators. good.cub has wall pillars at cols 7-8 rows 5-6; h door at [7,6] is bounded by row 5 (wall) and row 6 (wall).",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "Room A", "rect": [1, 1, 14, 7]}],
+    "devices": [{"id": "sw-1", "room": "room-a", "pos": [1, 1], "critical": true, "probe": {"type": "ping"}}],
+    "links": [],
+    "doors": [[7, 6, "h"]]
+  },
+  "expected": {"ok": false}
+}

@@ -1,0 +1,31 @@
+{
+  "scenario": "bandwidth-uplink-saturation",
+  "description": "Switch uplink is saturated (util_pct > 80% sustained). One PC is the top talker identified via FlowSampler. Expected: 1 high_bandwidth incident with top_talker set.",
+  "ports": [
+    {
+      "device_id": "sw-core",
+      "port": "uplink-to-isp",
+      "capacity_mbps": 100,
+      "util_pct_timeline": [10, 15, 85, 90, 88, 92, 87, 89, 91, 90],
+      "note": "Uplink port saturated — flow shows pc-heavy-1 as top talker"
+    }
+  ],
+  "flow_records": [
+    {
+      "src_device_id": "pc-heavy-1",
+      "dst_device_id": "external",
+      "bytes_transferred": 50000000,
+      "note": "pc-heavy-1 is uploading heavily"
+    },
+    {
+      "src_device_id": "pc-normal-1",
+      "dst_device_id": "external",
+      "bytes_transferred": 1000000,
+      "note": "pc-normal-1 normal traffic"
+    }
+  ],
+  "_notes": {
+    "threshold_note": "high_threshold_pct and sustained_sec are placeholders until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "name_en_61",
+  "description": "name_en 61 ASCII chars must be rejected (exceeds 60 code points)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7], "name_en": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["name_en"]}
+}

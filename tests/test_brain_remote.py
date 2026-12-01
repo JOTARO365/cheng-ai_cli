@@ -49,16 +49,14 @@ def test_is_remote_requires_key_and_prefix(tmp_path):
     assert Brain("http://x", "qwen2.5:3b", db, api_key="sk-1")._is_remote() is False
 
 
-def test_list_models_appends_remote_when_key_set(tmp_path, monkeypatch):
+def test_list_models_always_surfaces_remote_suggestions(tmp_path, monkeypatch):
     db = _db(tmp_path)
     monkeypatch.setattr(brain_mod.httpx, "get",
                         lambda *a, **k: _Resp({"models": [{"name": "qwen2.5:3b"}]}))
-    b = Brain("http://x", "qwen2.5:3b", db, api_key="sk-1")
-    models = b.list_models()
-    assert "qwen2.5:3b" in models
-    assert any(m.startswith("api:") for m in models)        # remote suggestions surfaced
-    # without a key, only local
-    assert Brain("http://x", "qwen2.5:3b", db, api_key=None).list_models() == ["qwen2.5:3b"]
+    # remote suggestions are always listed (discoverable) — with OR without a key
+    for key in ("sk-1", None):
+        models = Brain("http://x", "qwen2.5:3b", db, api_key=key).list_models()
+        assert "qwen2.5:3b" in models and any(m.startswith("api:") for m in models)
 
 
 # ---- message translation ---------------------------------------------------

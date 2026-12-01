@@ -1,0 +1,7 @@
+{
+  "id": "name_with_escaped_pos",
+  "description": "room name containing escaped string key pos:[float] must NOT trigger written-form error",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"a\",\"name\":\"A\",\"name_en\":\"x \\\"pos\\\": [1.5]\",\"rect\":[1,1,14,7]}],\"devices\":[{\"id\":\"d\",\"room\":\"a\",\"pos\":[1,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[]}",
+  "expected": {"ok": true}
+}

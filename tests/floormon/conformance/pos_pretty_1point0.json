@@ -1,0 +1,13 @@
+{
+  "id": "pos_pretty_1point0",
+  "description": "decimal pos in pretty-printed JSON must be rejected (FX-58: structured extraction handles whitespace)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\n  \"version\": 1,\n  \"cub\": \"good.cub\",\n  \"rooms\": [\n    {\"id\": \"a\", \"name\": \"A\", \"rect\": [1,1,14,7]}\n  ],\n  \"devices\": [\n    {\"id\": \"d\", \"room\": \"a\", \"pos\": [\n      1.0,\n      1\n    ], \"critical\": true, \"probe\": {\"type\": \"ping\"}}\n  ],\n  \"links\": []\n}",
+  "expected": {
+    "ok": false,
+    "errors_contain": [
+      "pos must be"
+    ]
+  },
+  "js_ok": true
+}

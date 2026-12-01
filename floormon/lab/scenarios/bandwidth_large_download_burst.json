@@ -1,0 +1,17 @@
+{
+  "scenario": "bandwidth-large-download-burst",
+  "description": "A single device downloads a large file briefly, pushing util_pct above 80% for a short time (below sustained_sec threshold). Expected: no high_bandwidth incident raised (hysteresis absorbs the burst).",
+  "ports": [
+    {
+      "device_id": "pc-hr-1",
+      "port": "eth0",
+      "capacity_mbps": 100,
+      "util_pct_timeline": [5, 10, 85, 92, 88, 15, 10, 5, 8, 6],
+      "note": "Brief spike to 85-92% (steps 2-4), then returns to normal. Duration < sustained_sec -> no incident."
+    }
+  ],
+  "_notes": {
+    "threshold_note": "sustained_sec threshold is a placeholder until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "probe_extra_rect_float",
+  "description": "decimal in probe.rect (not a coord field) must NOT trigger written-form error (FX-58 scope fix)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"a\",\"name\":\"A\",\"rect\":[1,1,14,7]}],\"devices\":[{\"id\":\"d\",\"room\":\"a\",\"pos\":[1,1],\"critical\":true,\"probe\":{\"type\":\"ping\",\"rect\":[1.5,2]}}],\"links\":[]}",
+  "expected": {"ok": true}
+}

@@ -1,0 +1,251 @@
+{
+ "scenario": "rpd-all-ok",
+ "description": "R.P.D. demo: every device up; use `python -m floormon.lab down <id> --scenario floormon/lab/scenarios/rpd_all_ok.json` to break one",
+ "devices": {
+  "ap-ops": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "pc-ops": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "sw-core": {
+   "timeline": [
+    true
+   ],
+   "critical": true,
+   "note": "R.P.D. 1F"
+  },
+  "srv-01": {
+   "timeline": [
+    true
+   ],
+   "critical": true,
+   "note": "R.P.D. 1F"
+  },
+  "cam-wcp": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "pc-wo": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "prn-wo": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "pc-acc1": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "pc-acc2": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "cam-swh": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "ap-main": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "cam-main": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "cam-ent": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "ap-east": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "pc-press": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "ap-press": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "cam-es": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 1F"
+  },
+  "cam-street": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "pc-lib": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "ap-lib": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "ap-main2": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "sw-2f": {
+   "timeline": [
+    true
+   ],
+   "critical": true,
+   "note": "R.P.D. 2F"
+  },
+  "pc-stars1": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "pc-stars2": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "cam-es2": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "ap-eh2": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "pc-wait": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "cam-pcr": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "pc-chief": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "cam-wh2": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "prn-chief": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "ap-lounge": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 2F"
+  },
+  "ap-lib3": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 3F"
+  },
+  "cam-lib3": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 3F"
+  },
+  "cam-main3": {
+   "timeline": [
+    true
+   ],
+   "critical": false,
+   "note": "R.P.D. 3F"
+  }
+ }
+}

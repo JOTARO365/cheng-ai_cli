@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "cub": "f3.cub",
+  "rooms": [
+    {
+      "id": "f3-exec",
+      "name": "ชั้น 3 — ผู้บริหาร",
+      "rect": [1, 1, 8, 6]
+    }
+  ],
+  "devices": [
+    {
+      "id": "sw-f3",
+      "room": "f3-exec",
+      "pos": [2, 2],
+      "critical": true,
+      "probe": {"type": "ping"}
+    },
+    {
+      "id": "pc-f3-1",
+      "room": "f3-exec",
+      "pos": [5, 4],
+      "critical": false,
+      "probe": {"type": "ping"}
+    },
+    {
+      "id": "ap-f3",
+      "room": "f3-exec",
+      "pos": [7, 2],
+      "critical": false,
+      "probe": {"type": "ping"}
+    }
+  ],
+  "links": [
+    {"from": "sw-f3", "to": "pc-f3-1"},
+    {"from": "sw-f3", "to": "ap-f3"}
+  ]
+}

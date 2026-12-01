@@ -1,0 +1,44 @@
+{
+  "scenario": "anomaly-loop-storm",
+  "description": "Devices on a switch segment all fail within a short window, simulating a broadcast storm or Ethernet loop. Expected: loop_suspected incident (kind=loop_suspected), 1 per episode. Never-seen devices are not reported as lost.",
+  "devices": {
+    "sw-core": {
+      "timeline": [true, true, false, false, false, false, true, true],
+      "critical": true,
+      "note": "Core switch — healthy then drops"
+    },
+    "ap-floor1": {
+      "timeline": [true, true, false, false, false, false, true, true],
+      "critical": true,
+      "note": "AP on the same segment — drops with sw-core"
+    },
+    "ap-floor2": {
+      "timeline": [true, true, false, false, false, false, true, true],
+      "critical": false,
+      "note": "Second AP — drops simultaneously (storm signature)"
+    },
+    "pc-acct-1": {
+      "timeline": [true, true, false, false, false, false, true, true],
+      "critical": false,
+      "note": "PC on segment — drops simultaneously"
+    }
+  },
+  "port_events": [
+    {
+      "kind": "mac_flap",
+      "device_id": "sw-core",
+      "port": "GigabitEthernet0/1",
+      "detail": {"mac": "aa:bb:cc:dd:ee:ff", "ports": ["Gi0/1", "Gi0/2"]}
+    },
+    {
+      "kind": "stp_change",
+      "device_id": "sw-core",
+      "port": null,
+      "detail": {"topology_changes": 15}
+    }
+  ],
+  "_notes": {
+    "threshold_note": "storm_ratio threshold is a placeholder until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

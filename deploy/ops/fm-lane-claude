@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+# fm-lane-claude — Claude CLI lane wrapper
+# Installed at: /usr/local/sbin/fm-lane-claude (root:root 755)
+# Runs as user: fm-claude, started from the Windows control-plane with
+#   wsl.exe -d Ubuntu -u fm-claude --exec /usr/local/sbin/fm-lane-claude
+# (--exec, because fm-claude has a nologin shell).
+#
+# Usage: fm-lane-claude < job.json
+#   The job arrives on stdin.  The Windows side never writes a file that this
+#   user would have to read, so the lane keeps working after /mnt is locked down.
+#   Output: exactly one JSON object on stdout.
+#
+# Job kinds: "claude" | "health" | "login_start" | "login_finish"
+#
+# UNVERIFIED ITEMS (Claude CLI is not installed in this WSL distro yet):
+#   - login_start/login_finish exact CLI interaction
+#   - Exact JSON keys returned by `claude -p --output-format json`
+#   - Exact text of `claude auth status --text`
+#   - Whether the CLI starts under the `ulimit -v` cap below
+set -euo pipefail
+umask 077
+
+LANE_HOME="${HOME:-/home/fm-claude}"
+# Fixed PATH: WSL appends the Windows PATH, which the lane must not search.
+export PATH="$LANE_HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# fm-claude has a nologin shell; give the CLI a real one to look up.
+export SHELL=/bin/bash
+JOB_ROOT="${FM_LANE_JOB_ROOT:-/srv/fm/lanes/claude}"
+MAX_OUTPUT_BYTES="${FM_LANE_MAX_OUTPUT_BYTES:-524288}"   # 512 KB default
+MAX_JOB_BYTES="${FM_LANE_MAX_JOB_BYTES:-2097152}"        # 2 MB default
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+json_err() {
+    # json_err <kind> <code> <detail> — always valid JSON, whatever the detail holds
+    python3 -I -c 'import json, sys
+print(json.dumps({"ok": False, "kind": sys.argv[1], "error": sys.argv[2], "detail": sys.argv[3]}))' "$@"
+}
+
+fail() {
+    json_err "$@"
+    exit 1
+}
+
+detect_failure() {
+    # Map known Claude CLI error strings to error codes.
+    # Call this only for a run that failed: model replies may contain these words.
+    local lower
+    lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    case "$lower" in
+        *"not logged in"*|*"please run /login"*|*"login expired"*|\
+        *"authentication_failed"*|*"failed to authenticate"*)
+            printf 'not_logged_in' ;;
+        *"session limit"*|*"weekly limit"*|*"you've hit your"*)
+            printf 'limit' ;;
+    esac
+}
+
+# ── Private job directory (removed when the wrapper exits) ────────────────────
+if [[ ! -d "$JOB_ROOT" || ! -w "$JOB_ROOT" ]]; then
+    fail "unknown" "not_installed" "job directory $JOB_ROOT is missing or not writable"
+fi
+JOB_DIR=$(mktemp -d "$JOB_ROOT/job.XXXXXXXX")
+trap 'rm -rf -- "$JOB_DIR"' EXIT
+trap 'exit 129' HUP INT TERM
+
+head -c "$((MAX_JOB_BYTES + 1))" > "$JOB_DIR/job.json"
+
+# ── Validate the job and split it into files ──────────────────────────────────
+# The template registry is hard-coded here: this file is root-owned, so the lane
+# user cannot change which templates and kinds are allowed.
+# Prints four lines (kind, timeout, auth mode, model) or one JSON error.
+if ! FIELDS=$(python3 -I - "$JOB_DIR" "$MAX_JOB_BYTES" <<'PYEOF'
+import json, os, re, sys
+
+REGISTRY = {
+    "claude.analyze": "claude",
+    "claude.summarize": "claude",
+    "claude.health": "health",
+    "claude.login_start": "login_start",
+    "claude.login_finish": "login_finish",
+}
+job_dir, max_bytes = sys.argv[1], int(sys.argv[2])
+
+
+def bad(code, detail, kind="unknown"):
+    print(json.dumps({"ok": False, "kind": kind, "error": code, "detail": detail}))
+    sys.exit(1)
+
+
+path = os.path.join(job_dir, "job.json")
+if os.path.getsize(path) > max_bytes:
+    bad("bad_job", "job is larger than the limit")
+try:
+    with open(path, "rb") as fh:
+        job = json.loads(fh.read().decode("utf-8"))
+except (ValueError, RecursionError):
+    bad("bad_job", "stdin is not a UTF-8 JSON job")
+if not isinstance(job, dict):
+    bad("bad_job", "job must be a JSON object")
+
+template = job.get("template_id")
+if not isinstance(template, str) or template not in REGISTRY:
+    bad("bad_template", "template_id is not in the registry")
+kind = REGISTRY[template]
+if job.get("kind") != kind:
+    bad("bad_kind", "kind does not match the template", kind)
+
+auth = job.get("auth_mode", "subscription")
+if auth not in ("subscription", "api_key"):
+    bad("bad_auth_mode", "auth_mode must be 'subscription' or 'api_key'", kind)
+timeout = job.get("timeout_sec", 60)
+if type(timeout) is not int or not 1 <= timeout <= 300:
+    bad("bad_job", "timeout_sec must be an integer from 1 to 300", kind)
+
+model = ""
+if kind == "claude":
+    model = job.get("model")
+    # Must start with a letter or digit so it can never be read as an option.
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,63}", model):
+        bad("bad_job", "model name is not allowed", kind)
+    if not job.get("prompt"):
+        bad("bad_job", "prompt is empty", kind)
+
+for key, name in (("prompt", "prompt.txt"), ("system_prompt", "system.txt")):
+    text = job.get(key, "")
+    if not isinstance(text, str):
+        bad("bad_job", key + " must be a string", kind)
+    with open(os.path.join(job_dir, name), "w", encoding="utf-8", errors="replace") as fh:
+        fh.write(text)
+
+print(kind, timeout, auth, model, sep="\n")
+PYEOF
+); then
+    if [[ -n "$FIELDS" ]]; then
+        printf '%s\n' "$FIELDS"
+        exit 1
+    fi
+    fail "unknown" "bad_job" "could not read the job"
+fi
+
+{
+    read -r KIND
+    read -r TIMEOUT_SEC
+    read -r AUTH_MODE
+    read -r MODEL || MODEL=""
+} <<< "$FIELDS"
+
+# Work inside the empty job directory so the CLI picks up no project files.
+cd "$JOB_DIR"
+
+if [[ "$KIND" == "claude" || "$KIND" == "health" ]]; then
+    command -v claude >/dev/null 2>&1 \
+        || fail "$KIND" "not_installed" "claude CLI not found for the lane user"
+fi
+
+# ── Set resource limits ───────────────────────────────────────────────────────
+# WHY ulimit: prevents a runaway or adversarial CLI call from consuming all memory.
+ulimit -v 1048576  # 1 GB virtual memory
+ulimit -t 300      # 300 s CPU time hard limit (belt-and-suspenders; timeout handles wall clock)
+
+# run_cli <stdin file> <command...>
+# Runs the command under `timeout`, which signals its whole process group, so
+# children of the CLI die with it (do not add setsid: it would escape the group).
+# Sets RC; leaves capped stdout in ./out and stderr in ./err.
+run_cli() {
+    local input="$1"
+    shift
+    set +e
+    timeout --kill-after=5 "$TIMEOUT_SEC" "$@" < "$input" 2> err \
+        | head -c "$((MAX_OUTPUT_BYTES + 1))" > out
+    RC=${PIPESTATUS[0]}
+    set -e
+    if [[ $RC -eq 124 || $RC -eq 137 ]]; then
+        fail "$KIND" "timeout" "claude did not finish within ${TIMEOUT_SEC}s"
+    fi
+}
+
+# ── Handle job kinds ──────────────────────────────────────────────────────────
+
+case "$KIND" in
+
+# ── health ────────────────────────────────────────────────────────────────────
+"health")
+    run_cli /dev/null claude auth status --text
+    RAW=$(cat out err | head -c 4096 | tr -d '\000')
+    # `claude auth status` exits 0 when logged in and 1 when not (CLI reference).
+    if [[ $RC -eq 1 || "$(detect_failure "$RAW")" == "not_logged_in" ]]; then
+        printf '{"ok":true,"kind":"health","logged_in":false,"plan_line":""}\n'
+        exit 0
+    fi
+    # Any other failure is an error, never "logged in".
+    [[ $RC -eq 0 ]] || fail "health" "error" "claude auth status exited with $RC"
+    # Keep only the expiry line; the rest may name the account.
+    printf '%s' "$RAW" | python3 -I -c 'import json, sys
+lines = sys.stdin.buffer.read().decode("utf-8", "replace").splitlines()
+plan = next((l.strip() for l in lines if "sign-in ends" in l.lower()), "")
+print(json.dumps({"ok": True, "kind": "health", "logged_in": True, "plan_line": plan[:120]}))'
+    ;;
+
+# ── login_start / login_finish ────────────────────────────────────────────────
+"login_start"|"login_finish")
+    # UNVERIFIED: run `claude auth login` by hand as fm-claude instead.
+    fail "$KIND" "unverified" "UNVERIFIED — log in from a terminal: claude auth login"
+    ;;
+
+# ── claude (normal query) ─────────────────────────────────────────────────────
+"claude")
+    # The prompt goes in on stdin, NEVER via argv (argv is visible in ps).
+    #
+    # auth_mode selects the authentication path (user decision 2026-11-29):
+    #   subscription — no --bare; the CLI reads the OAuth session created by
+    #                  `claude auth login` (~/.claude/.credentials.json).
+    #   api_key      — --bare; the CLI reads ANTHROPIC_API_KEY from the environment.
+    CMD_ARGS=(claude)
+    if [[ "$AUTH_MODE" == "api_key" ]]; then
+        CMD_ARGS+=(--bare)
+    fi
+    CMD_ARGS+=(
+        -p
+        --output-format json
+        --no-session-persistence
+        --tools ""
+        --disallowedTools "mcp__*"
+        --max-turns 1
+        --model "$MODEL"
+    )
+    if [[ -s system.txt ]]; then
+        CMD_ARGS+=(--system-prompt-file "$JOB_DIR/system.txt")
+    fi
+
+    run_cli prompt.txt "${CMD_ARGS[@]}"
+
+    if [[ $(stat -c %s out) -gt $MAX_OUTPUT_BYTES ]]; then
+        fail "claude" "output_too_large" "claude output exceeded ${MAX_OUTPUT_BYTES} bytes"
+    fi
+
+    # Success only when the CLI exits 0 with a JSON result that is not an error.
+    if [[ $RC -eq 0 ]] && python3 -I - <<'PYEOF'
+import json, sys
+
+try:
+    with open("out", "rb") as fh:
+        data = json.loads(fh.read().decode("utf-8", "replace"))
+except (ValueError, RecursionError):
+    sys.exit(1)
+if not isinstance(data, dict) or data.get("is_error") or not isinstance(data.get("result"), str):
+    sys.exit(1)
+usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+print(json.dumps({
+    "ok": True,
+    "kind": "claude",
+    "result": data["result"],
+    "usage": {
+        "in": usage.get("input_tokens", 0),
+        "out": usage.get("output_tokens", 0),
+        "cost_usd": data.get("total_cost_usd", 0.0),
+    },
+    "exit_code": 0,
+}))
+PYEOF
+    then
+        exit 0
+    fi
+
+    RAW=$(cat out err | head -c 4096 | tr -d '\000')
+    ERR_CODE=$(detect_failure "$RAW")
+    fail "claude" "${ERR_CODE:-error}" "$(printf '%s' "$RAW" | head -c 200)"
+    ;;
+esac

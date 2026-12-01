@@ -1,0 +1,431 @@
+{
+  "version": 1,
+  "cub": "office1.cub",
+  "rooms": [
+    {
+      "id": "ter2",
+      "name": "เฉลียง 2",
+      "name_en": "Terrace 2",
+      "kind": "outdoor",
+      "rect": [
+        2,
+        0,
+        11,
+        1
+      ]
+    },
+    {
+      "id": "srv",
+      "name": "STORE",
+      "name_en": "Server / Storage",
+      "rect": [
+        2,
+        2,
+        5,
+        5
+      ]
+    },
+    {
+      "id": "meet2",
+      "name": "ประชุมลูกค้า 2",
+      "name_en": "Client Meeting 2",
+      "rect": [
+        6,
+        2,
+        9,
+        5
+      ]
+    },
+    {
+      "id": "hall",
+      "name": "ทางเดิน",
+      "name_en": "Corridor",
+      "kind": "corridor",
+      "rect": [
+        10,
+        2,
+        11,
+        11
+      ]
+    },
+    {
+      "id": "meet1",
+      "name": "ประชุมลูกค้า 1",
+      "name_en": "Client Meeting 1",
+      "rect": [
+        12,
+        1,
+        17,
+        5
+      ]
+    },
+    {
+      "id": "show1",
+      "name": "โชว์สินค้า",
+      "name_en": "Showroom 1",
+      "rect": [
+        2,
+        6,
+        9,
+        11
+      ]
+    },
+    {
+      "id": "pantry",
+      "name": "แพนทรี",
+      "name_en": "Pantry",
+      "rect": [
+        12,
+        6,
+        13,
+        11
+      ]
+    },
+    {
+      "id": "wcf",
+      "name": "WC หญิง",
+      "name_en": "Women's WC",
+      "rect": [
+        14,
+        6,
+        17,
+        8
+      ]
+    },
+    {
+      "id": "wcm",
+      "name": "WC ชาย",
+      "name_en": "Men's WC",
+      "rect": [
+        14,
+        9,
+        17,
+        11
+      ]
+    },
+    {
+      "id": "show2",
+      "name": "โชว์สินค้า 2",
+      "name_en": "Showroom 2",
+      "rect": [
+        2,
+        12,
+        7,
+        21
+      ]
+    },
+    {
+      "id": "lobby",
+      "name": "โถงต้อนรับ",
+      "name_en": "Reception Hall",
+      "rect": [
+        8,
+        12,
+        17,
+        17
+      ]
+    },
+    {
+      "id": "stairs",
+      "name": "บันได",
+      "name_en": "Stairs",
+      "kind": "stairs",
+      "rect": [
+        8,
+        18,
+        10,
+        19
+      ]
+    },
+    {
+      "id": "sto1",
+      "name": "เก็บของ 1",
+      "name_en": "Storage 1",
+      "rect": [
+        8,
+        20,
+        10,
+        21
+      ]
+    },
+    {
+      "id": "ter1",
+      "name": "เฉลียง",
+      "name_en": "Terrace",
+      "kind": "outdoor",
+      "rect": [
+        11,
+        18,
+        17,
+        21
+      ]
+    }
+  ],
+  "devices": [
+    {
+      "id": "sw-core",
+      "room": "srv",
+      "pos": [
+        2,
+        4
+      ],
+      "critical": true,
+      "probe": {
+        "type": "ping"
+      },
+      "zone": "server-zone"
+    },
+    {
+      "id": "srv-01",
+      "room": "srv",
+      "pos": [
+        2,
+        5
+      ],
+      "critical": true,
+      "probe": {
+        "type": "ping"
+      },
+      "zone": "server-zone"
+    },
+    {
+      "id": "ap-meet",
+      "room": "meet1",
+      "pos": [
+        13,
+        2
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "pc-acc1",
+      "room": "lobby",
+      "pos": [
+        11,
+        14
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "pc-acc2",
+      "room": "lobby",
+      "pos": [
+        11,
+        16
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "prn-off",
+      "room": "show1",
+      "pos": [
+        3,
+        10
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "pc-prod",
+      "room": "show2",
+      "pos": [
+        3,
+        20
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "ap-show",
+      "room": "show2",
+      "pos": [
+        3,
+        13
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "cam-01",
+      "room": "hall",
+      "pos": [
+        10,
+        9
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "pc-srv",
+      "room": "srv",
+      "pos": [
+        4,
+        3
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      },
+      "zone": "server-zone"
+    },
+    {
+      "id": "ap-lobby",
+      "room": "lobby",
+      "pos": [
+        15,
+        13
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    },
+    {
+      "id": "pc-meet2",
+      "room": "meet2",
+      "pos": [
+        7,
+        3
+      ],
+      "critical": false,
+      "probe": {
+        "type": "ping"
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": "sw-core",
+      "to": "srv-01"
+    },
+    {
+      "from": "sw-core",
+      "to": "ap-meet"
+    },
+    {
+      "from": "sw-core",
+      "to": "pc-acc1"
+    },
+    {
+      "from": "sw-core",
+      "to": "pc-acc2"
+    },
+    {
+      "from": "sw-core",
+      "to": "prn-off"
+    },
+    {
+      "from": "sw-core",
+      "to": "pc-prod"
+    },
+    {
+      "from": "sw-core",
+      "to": "ap-show"
+    },
+    {
+      "from": "sw-core",
+      "to": "cam-01"
+    },
+    {
+      "from": "sw-core",
+      "to": "pc-srv"
+    },
+    {
+      "from": "sw-core",
+      "to": "ap-lobby"
+    },
+    {
+      "from": "sw-core",
+      "to": "pc-meet2"
+    }
+  ],
+  "doors": [
+    [
+      3,
+      2,
+      "h"
+    ],
+    [
+      6,
+      2,
+      "h"
+    ],
+    [
+      10,
+      4,
+      "v"
+    ],
+    [
+      12,
+      4,
+      "v"
+    ],
+    [
+      10,
+      8,
+      "v"
+    ],
+    [
+      12,
+      8,
+      "v"
+    ],
+    [
+      14,
+      7,
+      "v"
+    ],
+    [
+      14,
+      10,
+      "v"
+    ],
+    [
+      11,
+      12,
+      "h"
+    ],
+    [
+      4,
+      12,
+      "h"
+    ],
+    [
+      8,
+      14,
+      "v"
+    ],
+    [
+      14,
+      18,
+      "h"
+    ],
+    [
+      9,
+      18,
+      "h"
+    ],
+    [
+      11,
+      21,
+      "v"
+    ]
+  ]
+}

@@ -1,0 +1,7 @@
+[
+  {"id": "sw-core", "room": "supply", "kind": "switch", "critical": true, "probe_type": "icmp"},
+  {"id": "pc-acc1", "room": "reception", "kind": "workstation", "critical": false, "probe_type": "icmp"},
+  {"id": "pc-acc2", "room": "reception", "kind": "workstation", "critical": false, "probe_type": "icmp"},
+  {"id": "ap-lib", "room": "library", "kind": "ap", "critical": false, "probe_type": "icmp"},
+  {"id": "srv-01", "room": "server_room", "kind": "server", "critical": true, "probe_type": "icmp"}
+]

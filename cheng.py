@@ -636,6 +636,10 @@ def handle_command(action: str, text: str, *, cfg, db: Database, brain, team,
                        + (", ".join(avail) or "(none — `ollama pull <model>`)"))
         else:
             name = parts[1].strip()
+            if name.startswith("api:") and not getattr(cfg, "api_key", None):
+                out.append("[yellow]ต้องตั้ง OPENROUTER_API_KEY ใน .env ก่อนใช้ cloud model[/]")
+                out.append(f"[{MUTED}]get a free key → openrouter.ai/keys, then restart[/]")
+                return CmdResult(out)
             team.set_model(name) if team else setattr(brain, "model", name)
             warn = "" if (not avail or name in avail) else "  [yellow](not pulled yet)[/]"
             out.append(f"[{MUTED}]model →[/] [bold]{name}[/]{warn}")

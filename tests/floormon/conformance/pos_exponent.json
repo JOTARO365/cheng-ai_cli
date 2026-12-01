@@ -1,0 +1,13 @@
+{
+  "id": "pos_exponent",
+  "description": "device pos with integer written as exponent (1e0) must be rejected by both validators (FX-54, user decision 2026-11-27)",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"room-a\",\"name\":\"Room A\",\"rect\":[1,1,14,7]}],\"devices\":[{\"id\":\"sw-1\",\"room\":\"room-a\",\"pos\":[1e0,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[]}",
+  "expected": {
+    "ok": false,
+    "errors_contain": [
+      "pos must be"
+    ]
+  },
+  "js_ok": true
+}

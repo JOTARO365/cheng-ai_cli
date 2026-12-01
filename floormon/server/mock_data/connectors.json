@@ -1,0 +1,5 @@
+[
+  {"id": "con1", "type": "snmp", "host": "192.168.10.1", "enabled": true, "status": "ok"},
+  {"id": "con2", "type": "ldap", "host": "192.168.10.5", "enabled": true, "status": "ok"},
+  {"id": "con3", "type": "smtp", "host": "smtp.example.com", "enabled": false, "status": "disabled"}
+]

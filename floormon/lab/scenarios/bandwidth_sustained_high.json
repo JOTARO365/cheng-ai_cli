@@ -1,0 +1,17 @@
+{
+  "scenario": "bandwidth-sustained-high",
+  "description": "A device holds its link above 80% for a prolonged period, exceeding the sustained_sec threshold. Expected: exactly 1 high_bandwidth incident (kind=high_bandwidth). Second call to monitor does NOT create a duplicate incident.",
+  "ports": [
+    {
+      "device_id": "pc-sales-1",
+      "port": "eth0",
+      "capacity_mbps": 100,
+      "util_pct_timeline": [15, 20, 85, 90, 87, 88, 92, 89, 86, 90],
+      "note": "Steps 2-9 all above 80% — well beyond sustained_sec threshold. Expect 1 incident opening once sustained period is detected."
+    }
+  ],
+  "_notes": {
+    "threshold_note": "high_threshold_pct and sustained_sec are placeholders until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

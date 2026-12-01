@@ -1,0 +1,5 @@
+[
+  {"type": "new", "ip": "192.168.10.55", "registry": null, "fingerprint": "switch", "note": "ไม่อยู่ในทะเบียน"},
+  {"type": "missing", "ip": "192.168.10.42", "registry": "pc-old", "fingerprint": null, "note": "ไม่พบในเครือข่าย"},
+  {"type": "changed", "ip": "192.168.10.11", "registry": "pc-acc1", "fingerprint": "workstation", "note": "MAC เปลี่ยน"}
+]

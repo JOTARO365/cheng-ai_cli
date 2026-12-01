@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "cub": "f1.cub",
+  "rooms": [
+    {
+      "id": "f1-lobby",
+      "name": "ชั้น 1 — ล็อบบี้",
+      "rect": [1, 1, 4, 6]
+    },
+    {
+      "id": "f1-production",
+      "name": "ชั้น 1 — โซนผลิต",
+      "rect": [5, 1, 8, 6]
+    }
+  ],
+  "devices": [
+    {
+      "id": "sw-f1",
+      "room": "f1-lobby",
+      "pos": [2, 2],
+      "critical": true,
+      "probe": {"type": "ping"}
+    },
+    {
+      "id": "pc-f1-1",
+      "room": "f1-lobby",
+      "pos": [3, 4],
+      "critical": false,
+      "probe": {"type": "ping"}
+    },
+    {
+      "id": "pc-f1-prod",
+      "room": "f1-production",
+      "pos": [6, 2],
+      "critical": false,
+      "probe": {"type": "ping"},
+      "zone": "production-zone"
+    }
+  ],
+  "links": [
+    {"from": "sw-f1", "to": "pc-f1-1"},
+    {"from": "sw-f1", "to": "pc-f1-prod"}
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "top_level_array",
+  "description": "floor.json that is a JSON array must be rejected without crashing",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "[]",
+  "expected": {"ok": false}
+}

@@ -1,0 +1,5 @@
+[
+  {"role": "owner", "perms": ["view_map", "manage_devices", "approve_actions", "manage_users", "manage_settings", "view_audit"]},
+  {"role": "it_admin", "perms": ["view_map", "manage_devices", "approve_actions", "manage_users", "view_audit"]},
+  {"role": "staff", "perms": ["view_map"]}
+]

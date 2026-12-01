@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VISSANIC Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Prototype only — fake data. Blueprint theme: soft white paper, blue grid, ink-blue lines. */
+:root {
+  --paper:#f7f9fc; --paper-2:#eef3fa; --card:#ffffff;
+  --ink:#1e4fa8; --ink-soft:#5b7fc2; --ink-faint:#c9d8ef;
+  --grid:rgba(30,79,168,.07); --grid-major:rgba(30,79,168,.13);
+  --fg:#1d2939; --muted:#667085; --border:#cfdcef;
+  --ok:#14804a; --ok-bg:#e3f5ea; --warn:#b26a00; --warn-bg:#fff3d6; --down:#c4322b; --down-bg:#fde4e2;
+  --unknown:#98a2b3;
+  --room:#e8f0fc; --wall:#1e4fa8;
+  --radius:6px; --font:"IBM Plex Sans Thai", system-ui, sans-serif; --mono:"IBM Plex Mono", ui-monospace, monospace;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body {
+  color:var(--fg); font:14px/1.55 var(--font);
+  background-color:var(--paper);
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size:100px 100px, 100px 100px, 20px 20px, 20px 20px;
+}
+.mono { font-family:var(--mono); }
+.app { display:grid; grid-template-columns:232px 1fr; grid-template-rows:56px 1fr; height:100vh; }
+
+/* header */
+header.top { grid-column:1/-1; display:flex; align-items:center; gap:14px; padding:0 20px; border-bottom:1.5px solid var(--ink); background:rgba(247,249,252,.92); }
+.brand { display:flex; align-items:center; gap:10px; font-weight:600; color:var(--ink); letter-spacing:.02em; }
+.logo { width:30px; height:30px; border:1.5px solid var(--ink); border-radius:4px; display:grid; place-items:center; font-family:var(--mono); font-weight:600; }
+.sheet { font-family:var(--mono); font-size:11px; color:var(--ink-soft); border-left:1px dashed var(--ink-faint); padding-left:14px; }
+.top .right { margin-left:auto; display:flex; align-items:center; gap:12px; }
+.live { font-family:var(--mono); font-size:12px; color:var(--ok); display:flex; align-items:center; gap:6px; }
+.live::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--ok); }
+.who { display:flex; align-items:center; gap:8px; font-size:13px; }
+.avatar { width:30px; height:30px; border:1.5px solid var(--ink); border-radius:50%; display:grid; place-items:center; font-family:var(--mono); font-size:11px; color:var(--ink); background:var(--card); }
+
+/* settings sidebar */
+aside.settings { border-right:1.5px solid var(--ink); background:rgba(238,243,250,.85); padding:14px 10px; overflow:auto; }
+.side-h { font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-soft); padding:10px 10px 6px; }
+aside a { display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:var(--radius); color:var(--fg); text-decoration:none; border:1px solid transparent; }
+aside a:hover { border-color:var(--ink-faint); background:var(--card); }
+aside a.on { border:1px solid var(--ink); background:var(--card); color:var(--ink); font-weight:500; }
+aside a small { margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--muted); }
+svg.i { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+
+/* work area */
+.work { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.slidebar { display:flex; align-items:center; gap:6px; padding:10px 14px; border-bottom:1px dashed var(--ink-faint); background:rgba(247,249,252,.8); }
+.slidebar .arrow { flex:none; width:30px; height:30px; border:1px solid var(--border); border-radius:var(--radius); background:var(--card); color:var(--ink); cursor:pointer; display:grid; place-items:center; }
+.track { display:flex; gap:8px; overflow-x:auto; scroll-behavior:smooth; scrollbar-width:none; flex:1; padding:2px; }
+.track::-webkit-scrollbar { display:none; }
+.feat { flex:none; display:flex; align-items:center; gap:8px; padding:7px 14px; border:1.5px solid var(--border); border-radius:999px; background:var(--card); color:var(--fg); font:inherit; cursor:pointer; white-space:nowrap; }
+.feat:hover { border-color:var(--ink-soft); }
+.feat.on { border-color:var(--ink); background:var(--ink); color:#fff; }
+.feat .n { font-family:var(--mono); font-size:11px; padding:0 6px; border-radius:99px; background:var(--down-bg); color:var(--down); }
+.feat.on .n { background:#fff; }
+main { flex:1; overflow:auto; padding:18px 22px 28px; }
+.view[hidden] { display:none; }
+.title { display:flex; align-items:baseline; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+.title h1 { margin:0; font-size:20px; color:var(--ink); }
+.title .code { font-family:var(--mono); font-size:12px; color:var(--ink-soft); }
+.title .actions { margin-left:auto; display:flex; gap:8px; }
+
+.card { background:var(--card); border:1.5px solid var(--border); border-radius:var(--radius); position:relative; }
+.card.ink { border-color:var(--ink); }
+.card > .h { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px dashed var(--ink-faint); font-weight:600; }
+.card > .h .tag { font-family:var(--mono); font-size:11px; color:var(--ink-soft); font-weight:400; }
+.card > .b { padding:12px 14px; }
+.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+.kpi { padding:12px 14px; }
+.kpi .l { color:var(--muted); font-size:13px; } .kpi .v { font-family:var(--mono); font-size:26px; font-weight:600; }
+.grid2 { display:grid; grid-template-columns:1fr 320px; gap:14px; }
+.pill { font-size:12px; padding:1px 9px; border-radius:99px; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.ok { color:var(--ok); background:var(--ok-bg); } .warn { color:var(--warn); background:var(--warn-bg); } .down { color:var(--down); background:var(--down-bg); }
+.floorsel { margin-left:auto; display:flex; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; }
+.floorsel button { border:0; background:var(--card); padding:4px 12px; font:inherit; font-size:13px; cursor:pointer; color:var(--muted); }
+.floorsel button + button { border-left:1px solid var(--border); }
+.floorsel button.on { background:var(--paper-2); color:var(--ink); font-weight:600; }
+#map { width:100%; height:430px; display:block; }
+.legend { display:flex; flex-wrap:wrap; gap:12px; padding:9px 14px; border-top:1px dashed var(--ink-faint); font-size:12px; color:var(--muted); align-items:center; }
+.dot { width:9px; height:9px; border-radius:50%; display:inline-block; border:1.5px solid var(--ink); margin-right:4px; vertical-align:-1px; }
+.list { display:flex; flex-direction:column; }
+.row { display:flex; gap:10px; align-items:center; padding:9px 14px; border-bottom:1px dashed var(--ink-faint); }
+.row:last-child { border-bottom:0; }
+.row .m { color:var(--muted); font-size:12px; font-family:var(--mono); }
+.row .grow { flex:1; min-width:0; }
+.btn { border:1.5px solid var(--border); background:var(--card); color:var(--fg); border-radius:var(--radius); padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+.btn:hover { border-color:var(--ink-soft); }
+.btn.primary { background:var(--ink); border-color:var(--ink); color:#fff; }
+.btn.danger { color:var(--down); }
+.approve { border-color:var(--warn); }
+.approve .b p { margin:0 0 10px; color:var(--muted); font-size:13px; }
+.chat { display:flex; flex-direction:column; gap:10px; height:420px; overflow:auto; padding:14px; }
+.msg { max-width:80%; padding:8px 12px; border-radius:var(--radius); border:1px solid var(--border); background:var(--paper); font-size:13px; }
+.msg.me { align-self:flex-end; background:var(--ink); color:#fff; border-color:var(--ink); }
+.msg .w { font-size:11px; font-family:var(--mono); opacity:.7; }
+.compose { display:flex; gap:8px; padding:12px 14px; border-top:1px dashed var(--ink-faint); }
+input, select { font:inherit; border:1.5px solid var(--border); border-radius:var(--radius); padding:6px 10px; background:var(--card); color:var(--fg); }
+input:focus, select:focus { outline:2px solid var(--ink-faint); border-color:var(--ink); }
+.compose input { flex:1; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { text-align:left; font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); font-weight:500; padding:8px 14px; border-bottom:1.5px solid var(--ink-faint); }
+td { padding:9px 14px; border-bottom:1px dashed var(--ink-faint); }
+.addform { display:flex; gap:8px; flex-wrap:wrap; padding:12px 14px; border-top:1px dashed var(--ink-faint); background:var(--paper); }
+.empty { padding:40px; text-align:center; color:var(--muted); border:1.5px dashed var(--ink-faint); border-radius:var(--radius); background:rgba(255,255,255,.6); }
+.empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
+.dim { position:absolute; font-family:var(--mono); font-size:10px; color:var(--ink-soft); }
+/* drafted feature + settings views (same tokens, a few shared pieces) */
+.grid-side { display:grid; grid-template-columns:320px 1fr; gap:14px; }
+.cols2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.grid2 > *, .grid-side > *, .cols2 > * { min-width:0; }
+.stack { display:flex; flex-direction:column; gap:14px; min-width:0; }
+.gap { margin-bottom:14px; }
+.tscroll { overflow-x:auto; }
+.tscroll table { min-width:600px; }
+.seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--border); border-radius:var(--radius); overflow:hidden; background:var(--card); }
+.seg button { border:0; background:var(--card); padding:4px 11px; font:inherit; font-size:13px; cursor:pointer; color:var(--muted); }
+.seg button + button { border-left:1px solid var(--border); }
+.seg button.on { background:var(--paper-2); color:var(--ink); font-weight:600; }
+.info { color:var(--ink); background:var(--paper-2); } .off { color:var(--muted); background:#eef0f4; }
+.rev { color:var(--ink); background:var(--card); box-shadow:inset 0 0 0 1px var(--ink-soft); }
+.row.click { cursor:pointer; } .row.click:hover { background:var(--paper); }
+.row.sel { background:var(--paper-2); box-shadow:inset 3px 0 var(--ink); }
+.sub { color:var(--muted); font-size:12px; }
+.kv { display:grid; grid-template-columns:max-content 1fr; gap:8px 14px; margin:0 0 12px; align-items:center; font-size:13px; }
+.kv dt { color:var(--muted); } .kv dd { margin:0; min-width:0; }
+.bar { height:8px; background:var(--paper-2); border:1px solid var(--border); border-radius:99px; overflow:hidden; }
+.bar i { display:block; height:100%; background:var(--ink); transition:width .3s; }
+.bar.warn i { background:var(--warn); } .bar.down i { background:var(--down); }
+.steps { margin:10px 0 0; padding-left:22px; } .steps li { padding:4px 0; }
+.steps label { display:flex; gap:8px; align-items:flex-start; cursor:pointer; }
+.steps li.done label { color:var(--muted); text-decoration:line-through; }
+ul.plain { margin:0; padding:10px 14px 12px 30px; } ul.plain li { padding:2px 0; }
+input[type=checkbox] { padding:0; accent-color:var(--ink); width:15px; height:15px; margin:3px 0 0; flex:none; }
+.qrbox { display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+svg.qr { width:112px; height:112px; border:1px solid var(--border); flex:none; }
+.drop { border:1.5px dashed var(--ink-soft); border-radius:var(--radius); padding:22px 14px; text-align:center; color:var(--muted); cursor:pointer; background:var(--paper); }
+.drop b { display:block; color:var(--ink); }
+.drop.over { background:var(--paper-2); border-color:var(--ink); }
+.note { font-size:13px; color:var(--muted); margin:8px 0 0; }
+.note.ok, .note.warn, .note.down { background:none; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chip { font-family:var(--mono); font-size:12px; padding:2px 8px; border:1px solid var(--ink-soft); border-radius:4px; color:var(--ink); background:var(--card); }
+.chip.x { border-style:dashed; color:var(--muted); border-color:var(--border); text-decoration:line-through; }
+.kbgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:12px; position:relative; z-index:2; }
+.kb .b p { margin:0 0 6px; font-size:13px; } .kb ol { margin:4px 0 8px; padding-left:20px; font-size:13px; }
+.kb .foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:9px 14px; border-top:1px dashed var(--ink-faint); font-size:12px; }
+.kb .foot .bar { flex:1; min-width:60px; }
+.matrix th:not(:first-child), .matrix td:not(:first-child) { text-align:center; }
+.matrix td input { margin:0; }
+input.tog { appearance:none; -webkit-appearance:none; width:34px; height:19px; border-radius:99px; border:1.5px solid var(--border); background:var(--paper-2); position:relative; cursor:pointer; margin:0; padding:0; }
+input.tog::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:var(--unknown); transition:left .15s; }
+input.tog:checked { background:var(--ink); border-color:var(--ink); } input.tog:checked::after { left:16px; background:#fff; }
+select.cls-public { color:var(--ok); } select.cls-internal { color:var(--ink); } select.cls-confidential { color:var(--down); }
+select.bad { border-color:var(--down); color:var(--down); }
+.stepper { display:flex; overflow-x:auto; }
+.stepper .s { flex:1; min-width:92px; display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 6px; font-size:12px; color:var(--muted); border:0; background:none; font-family:inherit; cursor:pointer; }
+.stepper .s i { width:28px; height:28px; border:1.5px solid var(--border); border-radius:50%; display:grid; place-items:center; font:600 12px var(--mono); font-style:normal; background:var(--card); }
+.stepper .s.done i { background:var(--ok-bg); border-color:var(--ok); color:var(--ok); }
+.stepper .s.on { color:var(--ink); font-weight:600; } .stepper .s.on i { background:var(--ink); border-color:var(--ink); color:#fff; }
+.navbar { display:flex; gap:8px; align-items:center; margin-top:14px; padding:12px 14px; flex-wrap:wrap; }
+.consent { border:1.5px solid var(--warn); border-radius:var(--radius); background:var(--warn-bg); padding:12px 14px; margin-top:12px; }
+.consent label { display:flex; gap:8px; align-items:flex-start; font-weight:600; cursor:pointer; }
+.diff { font-family:var(--mono); font-size:12.5px; margin:0; padding:0; list-style:none; }
+.diff li { padding:3px 0; } .diff .a { color:var(--ok); } .diff .c { color:var(--warn); } .diff .r { color:var(--down); }
+.btn[disabled] { opacity:.5; cursor:not-allowed; }
+.spark { width:84px; height:24px; display:block; }
+.fallback li { display:flex; align-items:center; gap:8px; }
+.fallback .btn { padding:2px 8px; }
+/* leader lines: tab -> related components */
+/* lines paint BEHIND components (z 1); dots + tags paint in front (z 30) so they stay readable */
+#links, #linkTop { position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; overflow:visible; }
+#links { z-index:1; } #linkTop { z-index:30; }
+.card, .feat, aside a, .title, .empty, .slidebar .arrow { position:relative; z-index:2; }
+.slidebar { background:transparent !important; }
+aside.settings { background:rgba(238,243,250,.55) !important; }
+#linkTop .end { fill:var(--card); stroke:var(--ink); stroke-width:1.5; }
+#linkTop .pulse { fill:none; stroke:var(--ink); stroke-width:1; animation:pulse 1.6s ease-out infinite; transform-box:fill-box; transform-origin:center; }
+#linkTop .tag rect { fill:var(--ink); }
+#linkTop .tag text { fill:#fff; font:500 10px var(--mono); letter-spacing:.06em; }
+#linkTop .tag { opacity:0; transition:opacity .3s; } #linkTop .tag.live { opacity:1; }
+#links .base { fill:none; stroke:var(--ink); stroke-width:1.4; opacity:.9; }
+#links .flow { fill:none; stroke:var(--ink-soft); stroke-width:2.2; stroke-dasharray:3 9; stroke-linecap:round; animation:flow 1.1s linear infinite; opacity:0; transition:opacity .4s; }
+#links .flow.live { opacity:.9; }
+#links .end { fill:var(--card); stroke:var(--ink); stroke-width:1.5; }
+#links .pulse { fill:none; stroke:var(--ink); stroke-width:1; animation:pulse 1.6s ease-out infinite; transform-box:fill-box; transform-origin:center; }
+#links .tag rect { fill:var(--ink); }
+#links .tag text { fill:#fff; font:500 10px var(--mono); letter-spacing:.06em; }
+#links .tag { opacity:0; transition:opacity .3s; } #links .tag.live { opacity:1; }
+@keyframes flow { to { stroke-dashoffset:-24; } }
+@keyframes pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(3.2); opacity:0; } }
+.linked { outline:1.5px dashed var(--ink); outline-offset:4px; animation:breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { outline-color:var(--ink-faint); } }
+@media (prefers-reduced-motion:reduce) { #links .flow, #links .pulse, .linked { animation:none; } }
+@media (max-width:1000px) { .grid2 { grid-template-columns:1fr; } }
+@media (max-width:760px) {
+  .app { grid-template-columns:1fr; grid-template-rows:56px auto 1fr; height:auto; min-height:100vh; }
+  aside.settings { border-right:0; border-bottom:1.5px solid var(--ink); display:flex; overflow-x:auto; gap:4px; padding:8px; }
+  .side-h { display:none; } aside a small { display:none; } aside a { white-space:nowrap; }
+  .kpis { grid-template-columns:repeat(2,1fr); } main { padding:14px 16px; } .sheet { display:none; }
+}
+@media (max-width:1000px) { .grid-side, .cols2 { grid-template-columns:1fr; } }
+@media (max-width:760px) { .title .actions { margin-left:0; width:100%; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="logo">V</div>VISSANIC<span style="font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:6px">AI monitor management system</span></div>
+    <div class="sheet">SHEET A-01 · R.P.D. · REV 0.1</div>
+    <div class="right">
+      <span class="live">LIVE · 2s</span>
+      <div class="who"><div class="avatar">IT</div><span>it_admin</span></div>
+    </div>
+  </header>
+
+  <!-- left: settings & setup -->
+  <aside class="settings" id="settings">
+    <div class="side-h">ผู้ใช้และสิทธิ์</div>
+    <a href="#" data-view="v-users"><svg class="i"><use href="#i-users"/></svg>ผู้ใช้<small>6</small></a>
+    <a href="#" data-view="v-dept"><svg class="i"><use href="#i-org"/></svg>แผนกและบทบาท<small>7</small></a>
+    <div class="side-h">ระบบ</div>
+    <a href="#" data-view="v-server"><svg class="i"><use href="#i-server"/></svg>เซิร์ฟเวอร์</a>
+    <a href="#" data-view="v-flr"><svg class="i"><use href="#i-plan"/></svg>ผังอาคารและชั้น<small>3</small></a>
+    <a href="#" data-view="v-dev"><svg class="i"><use href="#i-dev"/></svg>อุปกรณ์และการตรวจ<small>35</small></a>
+    <a href="#" data-view="v-alr"><svg class="i"><use href="#i-bell"/></svg>การแจ้งเตือน</a>
+    <div class="side-h">AI และการเชื่อมต่อ</div>
+    <a href="#" data-view="v-llm"><svg class="i"><use href="#i-cpu"/></svg>นโยบายโมเดล</a>
+    <a href="#" data-view="v-con"><svg class="i"><use href="#i-plug"/></svg>ตัวเชื่อม</a>
+    <div class="side-h">ความปลอดภัย</div>
+    <a href="#" data-view="v-audlog"><svg class="i"><use href="#i-log"/></svg>Audit log</a>
+    <a href="#" data-view="v-wiz"><svg class="i"><use href="#i-wand"/></svg>Setup Wizard</a>
+  </aside>
+
+  <div class="work">
+    <!-- top: feature categories (slide bar) -->
+    <div class="slidebar">
+      <button class="arrow" data-dir="-1" aria-label="เลื่อนซ้าย"><svg class="i"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="track" id="track">
+        <button class="feat on" data-view="v-map"><svg class="i"><use href="#i-plan"/></svg>ผังและสถานะ</button>
+        <button class="feat" data-view="v-inc"><svg class="i"><use href="#i-alert"/></svg>เหตุการณ์<span class="n">3</span></button>
+        <button class="feat" data-view="v-appr"><svg class="i"><use href="#i-check"/></svg>รออนุมัติ<span class="n">1</span></button>
+        <button class="feat" data-view="v-chat"><svg class="i"><use href="#i-chat"/></svg>ผู้ช่วย AI</button>
+        <button class="feat" data-view="v-wo"><svg class="i"><use href="#i-clip"/></svg>ใบงาน</button>
+        <button class="feat" data-view="v-tkt"><svg class="i"><use href="#i-ticket"/></svg>ตั๋วงาน / SLA</button>
+        <button class="feat" data-view="v-fdr"><svg class="i"><use href="#i-doc"/></svg>File Doctor</button>
+        <button class="feat" data-view="v-aud"><svg class="i"><use href="#i-dev"/></svg>Device Audit</button>
+        <button class="feat" data-view="v-bkp"><svg class="i"><use href="#i-shield"/></svg>Backup / Cert</button>
+        <button class="feat" data-view="v-kb"><svg class="i"><use href="#i-book"/></svg>คลังความรู้</button>
+      </div>
+      <button class="arrow" data-dir="1" aria-label="เลื่อนขวา"><svg class="i"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+
+    <main>
+      <!-- map (home) -->
+      <section class="view" id="v-map">
+        <div class="title"><h1>ผังและสถานะ</h1><span class="code">FM-MAP · R.P.D.</span></div>
+        <div class="kpis" data-link="KPI · สรุปสถานะ">
+          <div class="card kpi"><div class="l">ห้องที่มีปัญหา</div><div class="v" style="color:var(--down)">2</div></div>
+          <div class="card kpi"><div class="l">อุปกรณ์ล่ม</div><div class="v" style="color:var(--down)">2</div></div>
+          <div class="card kpi"><div class="l">เฝ้าระวัง</div><div class="v" style="color:var(--warn)">1</div></div>
+          <div class="card kpi"><div class="l">ปกติ</div><div class="v" style="color:var(--ok)">14</div></div>
+        </div>
+        <div class="grid2">
+          <div class="card ink" data-link="MAP · ผังชั้น">
+            <div class="h">ผังชั้น <span class="tag">SCALE 1:100 · คลิกห้องเพื่อดูอุปกรณ์</span>
+              <div class="floorsel" id="floorsel"><button class="on">1F</button><button>2F</button><button>3F</button></div>
+            </div>
+            <svg id="map" aria-label="ผังชั้น 1"></svg>
+            <div class="legend">
+              <span class="pill ok">ปกติ</span><span class="pill warn">เฝ้าระวัง</span><span class="pill down">ล่ม / หาย</span>
+              <span><i class="dot" style="background:var(--ok)"></i>อุปกรณ์</span>
+              <span id="roomInfo" class="mono" style="margin-left:auto;color:var(--ink)">—</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="h">ล่าสุด <span class="tag">3 รายการ</span></div>
+            <div class="list" data-link="FEED · เหตุล่าสุด">
+              <div class="row"><span class="pill down">ล่ม</span><div class="grow">sw-core<div class="m">Supply Room · 07:41:12</div></div></div>
+              <div class="row"><span class="pill down">หาย</span><div class="grow">pc-acc2<div class="m">Reception · 07:41:14</div></div></div>
+              <div class="row"><span class="pill warn">เฝ้า</span><div class="grow">pc-acc1<div class="m">Reception · 180ms</div></div></div>
+            </div>
+            <div class="b"><div class="card approve" data-link="APR · รออนุมัติ"><div class="h"><span class="pill warn">รออนุมัติ</span></div>
+              <div class="b"><p>รีสตาร์ตพอร์ต sw-core · ความเสี่ยงต่ำ · ย้อนกลับได้</p><button class="btn primary" data-goto="v-appr">ไปหน้าอนุมัติ</button></div></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="v-inc" hidden>
+        <div class="title"><h1>เหตุการณ์</h1><span class="code">FM-INC</span></div>
+        <div class="card" data-link="TABLE · เหตุการณ์"><div class="tscroll"><table><thead><tr><th>สถานะ</th><th>อุปกรณ์</th><th>ห้อง</th><th>สาเหตุที่น่าจะเป็น</th><th>เวลา</th></tr></thead><tbody>
+          <tr><td><span class="pill down">ล่ม</span></td><td class="mono">sw-core</td><td>Supply Room</td><td>ไม่ตอบ ping 3 รอบ</td><td class="mono">07:41:12</td></tr>
+          <tr><td><span class="pill down">หาย</span></td><td class="mono">pc-acc2</td><td>Reception</td><td>ต่อผ่าน sw-core</td><td class="mono">07:41:14</td></tr>
+          <tr><td><span class="pill warn">เฝ้า</span></td><td class="mono">pc-acc1</td><td>Reception</td><td>latency สูง</td><td class="mono">07:39:02</td></tr>
+        </tbody></table></div></div>
+      </section>
+
+      <section class="view" id="v-appr" hidden>
+        <div class="title"><h1>รออนุมัติ</h1><span class="code">FM-APR</span></div>
+        <div class="card approve" style="max-width:640px" data-link="APR · คำขออนุมัติ">
+          <div class="h"><span class="pill warn">รออนุมัติ</span> รีสตาร์ตพอร์ต Gi0/1 บน sw-core</div>
+          <div class="b">
+            <p>ผู้ช่วยเสนอจากเหตุ INC-0042 · ผลกระทบ: Supply Room, Reception (2 อุปกรณ์) · ความเสี่ยง: ต่ำ · ย้อนกลับได้</p>
+            <p class="mono" style="color:var(--ink)">hash 9f2c…e1a0 · หมดอายุใน 14:52</p>
+            <div style="display:flex;gap:8px"><button class="btn primary">อนุมัติ</button><button class="btn">ดูรายละเอียด</button><button class="btn danger">ปฏิเสธ</button></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="v-chat" hidden>
+        <div class="title"><h1>ผู้ช่วย AI</h1><span class="code">FM-CHAT · #it-ops</span></div>
+        <div class="card" style="max-width:760px">
+          <div class="chat" data-link="CHAT · บทสนทนา">
+            <div class="msg"><div class="w">ระบบ</div>sw-core ล่ม 07:41 — กระทบ Supply Room และ Reception</div>
+            <div class="msg me"><div class="w">คุณ</div>pc-acc2 หายเพราะ switch หรือเปล่า</div>
+            <div class="msg"><div class="w">ผู้ช่วย</div>น่าจะใช่ pc-acc2 ต่อผ่าน sw-core และหายหลัง switch 2 วินาที ผมเสนอรีสตาร์ตพอร์ตไว้ในหน้ารออนุมัติแล้ว</div>
+          </div>
+          <div class="compose" data-link="INPUT · พิมพ์ถาม"><input placeholder="ถามผู้ช่วย…" aria-label="ข้อความ"><button class="btn primary">ส่ง</button></div>
+        </div>
+      </section>
+
+      <!-- settings: users (working add/remove, fake data) -->
+      <section class="view" id="v-users" hidden>
+        <div class="title"><h1>ผู้ใช้</h1><span class="code">SET-USR</span>
+          <div class="actions"><span class="mono" style="color:var(--muted);font-size:12px">invite-only · Google</span></div></div>
+        <div class="card">
+          <div class="tscroll" data-link="USERS · รายชื่อ"><table><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>แผนก</th><th>บทบาท</th><th>สถานะ</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+          <form class="addform" id="addUser" data-link="ADD · เพิ่มผู้ใช้">
+            <input name="name" placeholder="ชื่อ" required aria-label="ชื่อ">
+            <input name="email" placeholder="อีเมล @บริษัท" required aria-label="อีเมล">
+            <select name="dept" aria-label="แผนก"><option>บัญชี</option><option>ขาย</option><option>ผลิต</option><option>คลัง</option><option>บุคคล</option><option>IT</option></select>
+            <select name="role" aria-label="บทบาท"><option>staff</option><option>it_admin</option><option>owner</option></select>
+            <button class="btn primary">+ เพิ่มผู้ใช้</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="view" id="v-server" hidden>
+        <div class="title"><h1>เซิร์ฟเวอร์</h1><span class="code">SET-SRV</span></div>
+        <div class="kpis" data-link="SERVICES · สถานะบริการ">
+          <div class="card kpi"><div class="l">Server</div><div class="v" style="font-size:16px;color:var(--ok)">ทำงาน</div><div class="m mono">127.0.0.1:8765</div></div>
+          <div class="card kpi"><div class="l">PostgreSQL</div><div class="v" style="font-size:16px;color:var(--ok)">ทำงาน</div><div class="m mono">:5434</div></div>
+          <div class="card kpi"><div class="l">IRC</div><div class="v" style="font-size:16px;color:var(--unknown)">ไม่ได้ต่อ</div><div class="m mono">—</div></div>
+          <div class="card kpi"><div class="l">LLM provider</div><div class="v" style="font-size:16px;color:var(--warn)">ยังไม่ตั้ง</div><div class="m mono">—</div></div>
+        </div>
+        <div class="card" data-link="CONFIG · ค่าการตรวจ"><div class="h">ค่าการตรวจ</div><div class="b">
+          <div class="row"><div class="grow">รอบตรวจ (วินาที)</div><input value="2" style="width:80px" aria-label="รอบตรวจ"></div>
+          <div class="row"><div class="grow">หน้าต่างรวมเหตุ (วินาที)</div><input value="5" style="width:80px" aria-label="หน้าต่างรวมเหตุ"></div>
+          <div class="row"><div class="grow">ชั้นที่เฝ้า</div><span class="mono">rpd1, rpd2, rpd3</span></div>
+        </div></div>
+      </section>
+
+      <!-- ===== features (top bar) ===== -->
+      <section class="view" id="v-wo" hidden>
+        <div class="title"><h1>ใบงาน</h1><span class="code">FM-WO</span>
+          <div class="actions"><div class="seg" id="woFilter"><button class="on" data-v="">ทั้งหมด</button><button data-v="เปิด">เปิด</button><button data-v="กำลังทำ">กำลังทำ</button><button data-v="รอตรวจ">รอตรวจ</button><button data-v="ปิด">ปิด</button></div></div></div>
+        <div class="grid-side">
+          <div class="card" data-link="LIST · รายการใบงาน"><div class="h">รายการ <span class="tag" id="woCount"></span></div><div class="list" id="woList"></div></div>
+          <div class="stack">
+            <div class="card ink" data-link="STEPS · ขั้นตอน">
+              <div class="h"><span class="mono" id="woId"></span><span id="woTitle"></span></div>
+              <div class="b">
+                <dl class="kv">
+                  <dt>สถานะ</dt><dd><div class="seg" id="woStatus"><button data-v="เปิด">เปิด</button><button data-v="กำลังทำ">กำลังทำ</button><button data-v="รอตรวจ">รอตรวจ</button><button data-v="ปิด">ปิด</button></div></dd>
+                  <dt>ผู้รับผิดชอบ</dt><dd><select id="woWho" aria-label="ผู้รับผิดชอบ"></select></dd>
+                  <dt>อุปกรณ์ / ห้อง</dt><dd class="mono" id="woTarget"></dd>
+                  <dt>ที่มา</dt><dd class="mono" id="woFrom"></dd>
+                </dl>
+                <div style="display:flex;gap:10px;align-items:center"><div class="bar" style="flex:1"><i id="woBar"></i></div><span class="mono sub" id="woProg"></span></div>
+                <ol class="steps" id="woSteps"></ol>
+              </div>
+            </div>
+            <div class="cols2">
+              <div class="card" data-link="TOOLS · เครื่องมือ"><div class="h">เครื่องมือที่ต้องใช้</div><ul class="plain" id="woTools"></ul></div>
+              <div class="card" data-link="QR · ป้ายหน้างาน"><div class="h">QR หน้างาน <span class="tag" id="woQrId"></span></div>
+                <div class="b qrbox"><svg class="qr" id="woQr" aria-label="QR ตัวอย่าง"></svg>
+                  <div style="min-width:0"><div>สแกนเพื่อยืนยันว่าถึงหน้างาน</div><div class="mono sub" id="woQrUrl"></div><button class="btn" style="margin-top:8px">พิมพ์ป้าย</button></div></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="v-tkt" hidden>
+        <div class="title"><h1>ตั๋วงาน / SLA</h1><span class="code">FM-TKT</span>
+          <div class="actions"><div class="seg" id="tktFilter" data-link="FILTER · สถานะ"><button class="on" data-v="">ทั้งหมด</button><button data-v="เปิด">เปิด</button><button data-v="กำลังทำ">กำลังทำ</button><button data-v="รอผู้แจ้ง">รอผู้แจ้ง</button><button data-v="ปิด">ปิด</button></div></div></div>
+        <div class="grid2">
+          <div class="card" data-link="TABLE · ตั๋วงาน"><div class="h">ตั๋วงาน <span class="tag" id="tktCount"></span></div>
+            <div class="tscroll"><table><thead><tr><th>ตั๋ว</th><th>เรื่อง</th><th>แจ้งจาก</th><th>ระดับ</th><th>สถานะ</th><th>SLA</th></tr></thead><tbody id="tktRows"></tbody></table></div></div>
+          <div class="stack">
+            <div class="card ink" data-link="ONCALL · เวรสัปดาห์นี้"><div class="h">เวรสัปดาห์นี้ <span class="tag">24–30 พ.ย.</span></div>
+              <div class="b"><dl class="kv"><dt>เวรหลัก</dt><dd>วิภา ศรีสุข <span class="mono sub">it_admin</span></dd><dt>สำรอง</dt><dd>สมชาย ใจดี <span class="mono sub">owner</span></dd>
+                <dt>ช่องทาง</dt><dd class="mono">IRC #it-ops · โทร 08x-xxx-0142</dd><dt>เกิน SLA ตอนนี้</dt><dd><span class="pill down" id="tktBreach">1</span></dd></dl></div></div>
+            <div class="card"><div class="h">เกณฑ์ SLA</div>
+              <table><tbody><tr><td class="mono">P1</td><td>ระบบหลักล่ม / หลายคนใช้ไม่ได้</td><td class="mono">1 ชม.</td></tr><tr><td class="mono">P2</td><td>เครื่องเดียว / งานหยุด</td><td class="mono">4 ชม.</td></tr><tr><td class="mono">P3</td><td>ขอใช้ / ไม่ด่วน</td><td class="mono">8 ชม.</td></tr></tbody></table>
+              <p class="note" style="padding:0 14px 12px">"รอผู้แจ้ง" หยุดนับเวลา SLA จนกว่าผู้แจ้งจะตอบ</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="v-fdr" hidden>
+        <div class="title"><h1>File Doctor</h1><span class="code">FM-FDR</span><span class="mono sub">ตรวจและกู้บนสำเนาเท่านั้น · ไม่แตะไฟล์ต้นฉบับ</span></div>
+        <div class="grid2">
+          <div class="stack">
+            <div class="card ink" data-link="CHECK · ตรวจ 6 ชั้น"><div class="h">ผลตรวจ <span class="tag mono" id="fdrFile"></span><span class="tag" id="fdrSum" style="margin-left:auto"></span></div>
+              <div class="tscroll"><table><thead><tr><th>#</th><th>ชั้น</th><th>ผล</th><th>รายละเอียด</th></tr></thead><tbody id="fdrRows"></tbody></table></div></div>
+            <div class="card" data-link="RECOVER · กู้บนสำเนา"><div class="h">กู้บนสำเนา <span class="tag mono">ยอดขาย_ต.ค.2569.recovered.xlsx</span></div>
+              <div class="cols2" style="padding:12px 14px;gap:10px">
+                <div><span class="pill ok">กู้ได้</span><ul class="plain" style="padding:6px 0 0 18px"><li>ชีต สรุป, ลูกค้า ครบ</li><li>ชีต รายวัน แถว 1–1,204</li><li>สูตร 412 จาก 449</li><li>ค่า format และความกว้างคอลัมน์</li></ul></div>
+                <div><span class="pill down">สูญหาย</span><ul class="plain" style="padding:6px 0 0 18px"><li>ชีต รายวัน แถว 1,205–1,310</li><li>สูตร 37 เซลล์ (#REF!)</li><li>conditional format ชีต รายวัน</li></ul></div>
+              </div>
+              <div class="addform"><button class="btn primary" id="fdrDl">ดาวน์โหลดสำเนาที่กู้</button><button class="btn danger" id="fdrReplace">แทนที่ไฟล์ต้นฉบับ</button><span class="note" id="fdrMsg" style="margin:0;align-self:center"></span></div></div>
+          </div>
+          <div class="stack">
+            <div class="card" data-link="DROP · วางไฟล์"><div class="h">ตรวจไฟล์</div><div class="b">
+              <div class="drop" id="fdrDrop" tabindex="0" role="button"><b>วางไฟล์ .xlsx / .docx ที่นี่</b>หรือคลิกเพื่อใช้ไฟล์ตัวอย่าง<div class="mono sub" style="margin-top:6px">สูงสุด 50 MB · ไม่ส่งออกนอกเครื่อง</div></div></div></div>
+            <div class="card" data-link="WATCH · เฝ้า ransomware"><div class="h">เฝ้า ransomware <span class="pill ok" style="margin-left:auto">ปกติ</span></div><div class="b">
+              <dl class="kv"><dt>โฟลเดอร์</dt><dd class="mono">\\srv-01\share</dd><dt>เปลี่ยนชื่อ/นาที</dt><dd class="mono">3 <span class="sub">(เตือนเมื่อ &gt; 40)</span></dd>
+                <dt>นามสกุลแปลก</dt><dd class="mono">0</dd><dt>ไฟล์ล่อ (canary)</dt><dd class="mono">4/4 ไม่ถูกแตะ</dd><dt>ตรวจล่าสุด</dt><dd class="mono">07:52:04</dd></dl>
+              <p class="note">ถ้าผิดปกติ: แจ้ง #it-ops และเสนอให้ตัด share ออก (ต้องอนุมัติ)</p></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="v-aud" hidden>
+        <div class="title"><h1>Device Audit</h1><span class="code">FM-AUD</span></div>
+        <div class="card gap" data-link="SCOPE · ขอบเขตสแกน"><div class="h">ขอบเขต <span class="tag mono">audit_scope</span><button class="btn" id="audScan" style="margin-left:auto">สแกนตอนนี้</button></div>
+          <div class="b"><dl class="kv" style="margin:0"><dt>อนุญาต</dt><dd class="chips"><span class="chip">192.168.10.0/24 office</span><span class="chip">192.168.20.0/24 ผลิต</span></dd>
+            <dt>ไม่สแกน</dt><dd class="chips"><span class="chip x">192.168.99.0/24 guest</span></dd>
+            <dt>รอบ</dt><dd class="mono">ทุกวัน 02:00 · ping + ARP + พอร์ตหลัก 12 พอร์ต</dd><dt>ล่าสุด</dt><dd class="mono" id="audLast">29 พ.ย. 02:00 · 41 โฮสต์ · 3 นาที</dd></dl></div></div>
+        <div class="card gap" data-link="DIFF · พบ vs ทะเบียน"><div class="h">ผลต่าง <span class="tag">ที่พบจริง vs ทะเบียน</span>
+            <div class="seg" id="audFilter" style="margin-left:auto"><button class="on" data-v="">ทั้งหมด</button><button data-v="new">ใหม่</button><button data-v="missing">หายไป</button><button data-v="changed">เปลี่ยน</button></div></div>
+          <div class="tscroll"><table><thead><tr><th></th><th>ชนิด</th><th>IP</th><th>ทะเบียน</th><th>fingerprint</th><th>หมายเหตุ</th></tr></thead><tbody id="audRows"></tbody></table></div>
+        </div>
+        <div class="card" data-link="ACTION · สร้างใบงาน"><div class="b" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn primary" id="audWo" disabled>สร้างใบงาน (0)</button><span class="note" id="audMsg" style="margin:0">เลือกแถวที่ต้องตามต่อ แล้วสร้างใบงานเปิดในหน้าใบงาน</span></div></div>
+      </section>
+
+      <section class="view" id="v-bkp" hidden>
+        <div class="title"><h1>Backup / Cert</h1><span class="code">FM-BKP</span></div>
+        <div class="grid2">
+          <div class="stack">
+            <div class="card" data-link="BEAT · สัญญาณ backup"><div class="h">สัญญาณ backup <span class="tag">7 วันล่าสุด</span></div><div class="list" id="bkpBeats"></div></div>
+            <div class="card" data-link="EXPIRY · วันหมดอายุ"><div class="h">Cert / DNS / พอร์ต</div>
+              <div class="tscroll"><table><thead><tr><th>รายการ</th><th>ชนิด</th><th>วันที่</th><th>สถานะ</th></tr></thead><tbody id="bkpExp"></tbody></table></div></div>
+          </div>
+          <div class="card ink" data-link="RESTORE · ทดสอบกู้"><div class="h">ทดสอบกู้ล่าสุด</div><div class="b">
+            <dl class="kv"><dt>วันที่</dt><dd class="mono">15 พ.ย. 2569 10:20</dd><dt>ชุด</dt><dd class="mono">srv-01 · postgres dump</dd><dt>กู้ไปที่</dt><dd class="mono">vm-scratch (แยกจากระบบจริง)</dd>
+              <dt>ใช้เวลา</dt><dd class="mono">6 นาที · 1.7 GB</dd><dt>ตรวจ</dt><dd>ตาราง 42/42 · จำนวนแถวตรง</dd><dt>ผล</dt><dd><span class="pill ok">ผ่าน</span></dd><dt>ผู้ทดสอบ</dt><dd>วิภา ศรีสุข</dd></dl>
+            <div class="sub">ครั้งถัดไป <span class="mono">15 ธ.ค. 2569</span> · ทุกเดือน</div>
+            <button class="btn" id="bkpLog" style="margin-top:10px">บันทึกผลทดสอบใหม่</button></div></div>
+        </div>
+      </section>
+
+      <section class="view" id="v-kb" hidden>
+        <div class="title"><h1>คลังความรู้</h1><span class="code">FM-KB</span></div>
+        <div class="card gap" data-link="SEARCH · ค้นหา"><div class="b" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <input id="kbQ" type="search" placeholder="ค้นหา เช่น sw-core, excel, ปริ้นเตอร์" aria-label="ค้นหา" style="flex:1;min-width:200px">
+          <div class="seg" id="kbFilter"><button class="on" data-v="">ทั้งหมด</button><button data-v="approved">อนุมัติแล้ว</button><button data-v="draft">ร่าง</button></div>
+          <span class="sub">สกัดจากเคสที่ปิดแล้ว 47 เคส · AI ร่าง คนตรวจก่อนใช้</span></div></div>
+        <div class="kbgrid" id="kbCards" data-link="CARDS · บทความ"></div>
+      </section>
+
+      <!-- ===== settings (left sidebar) ===== -->
+      <section class="view" id="v-dept" hidden>
+        <div class="title"><h1>แผนกและบทบาท</h1><span class="code">SET-DEPT</span></div>
+        <div class="cols2">
+          <div class="card" data-link="DEPT · แผนก"><div class="h">แผนก <span class="tag">data_class กำหนดว่าข้อมูลส่งออกได้แค่ไหน</span></div>
+            <div class="tscroll"><table style="min-width:420px"><thead><tr><th>แผนก</th><th>รหัส</th><th>สมาชิก</th><th>data_class</th></tr></thead><tbody id="deptRows"></tbody></table></div></div>
+          <div class="card" data-link="ROLE · สิทธิ์ตามบทบาท"><div class="h">สิทธิ์ตามบทบาท <span class="tag">owner ล็อกไว้ กันล็อกตัวเอง</span></div>
+            <div class="tscroll"><table class="matrix" style="min-width:380px"><thead><tr><th>สิทธิ์</th><th>owner</th><th>it_admin</th><th>staff</th></tr></thead><tbody id="roleRows"></tbody></table></div>
+            <div class="addform"><button class="btn primary" id="roleSave" disabled>บันทึก (0)</button><span class="note" id="roleMsg" style="margin:0;align-self:center"></span></div></div>
+        </div>
+      </section>
+
+      <section class="view" id="v-flr" hidden>
+        <div class="title"><h1>ผังอาคารและชั้น</h1><span class="code">SET-FLR</span></div>
+        <div class="grid2">
+          <div class="stack">
+            <div class="card" data-link="FLOORS · รายการชั้น"><div class="h">อาคาร / ชั้น <span class="tag">คลิกเพื่อดูตัวอย่าง</span></div><div class="list" id="flrList"></div></div>
+            <div class="card" data-link="STAIRS · ทางเชื่อม"><div class="h">ทางเชื่อมระหว่างชั้น <span class="tag mono">connectors</span></div>
+              <div class="tscroll"><table style="min-width:420px"><thead><tr><th>ชื่อ</th><th>จาก</th><th>ไป</th><th>ชนิด</th></tr></thead><tbody>
+                <tr><td>East Stairway</td><td class="mono">rpd1 (39,12)</td><td class="mono">rpd2 (39,13)</td><td>บันได</td></tr>
+                <tr><td>Main Hall</td><td class="mono">rpd1 (21,10)</td><td class="mono">rpd2 (19,12)</td><td>บันได</td></tr>
+                <tr><td>Library</td><td class="mono">rpd2 (11,14)</td><td class="mono">rpd3 (10,12)</td><td>บันไดลิง</td></tr></tbody></table></div></div>
+          </div>
+          <div class="stack">
+            <div class="card ink" data-link="PREVIEW · ตัวอย่างผัง"><div class="h">ตัวอย่าง <span class="tag mono" id="flrName"></span></div>
+              <svg id="flrPreview" style="width:100%;height:220px;display:block" aria-label="ตัวอย่างผังชั้น"></svg>
+              <div class="legend"><span id="flrNote">—</span></div></div>
+            <div class="card" data-link="UPLOAD · อัปโหลดผัง"><div class="h">เพิ่มชั้น</div><div class="b">
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="flrCub">เลือก .cub</button><button class="btn" id="flrJson">เลือก .floor.json</button></div>
+              <p class="note mono" id="flrFiles">ยังไม่เลือกไฟล์</p>
+              <button class="btn primary" id="flrAdd" disabled style="margin-top:8px">ตรวจและเพิ่ม</button></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="v-dev" hidden>
+        <div class="title"><h1>อุปกรณ์และการตรวจ</h1><span class="code">SET-DEV</span>
+          <div class="actions"><div class="seg" id="devFilter"><button class="on" data-v="">ทั้งหมด</button><button data-v="critical">critical</button><button data-v="camera">กล้อง</button><button data-v="printer">ปริ้นเตอร์</button></div></div></div>
+        <div class="card" data-link="REG · ทะเบียนอุปกรณ์"><div class="h">ทะเบียน <span class="tag" id="devCount"></span></div>
+          <div class="tscroll"><table><thead><tr><th>id</th><th>ชนิด</th><th>ห้อง</th><th>critical</th><th>ตรวจด้วย</th><th>ทุก</th><th></th></tr></thead><tbody id="devRows"></tbody></table></div>
+          <form class="addform" id="devAdd" data-link="ADD · เพิ่มอุปกรณ์">
+            <input name="devid" placeholder="id เช่น cam-gate2" required aria-label="id" style="width:150px">
+            <select name="type" aria-label="ชนิด"><option>pc</option><option>printer</option><option>camera</option><option>switch</option><option>ap</option><option>server</option></select>
+            <select name="room" aria-label="ห้อง" id="devRoom"></select>
+            <select name="probe" aria-label="วิธีตรวจ"><option>ping</option><option>tcp</option><option>http</option></select>
+            <select name="every" aria-label="รอบตรวจ"><option>2s</option><option>10s</option><option selected>30s</option><option>60s</option></select>
+            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="crit">critical</label>
+            <button class="btn primary">+ เพิ่มอุปกรณ์</button><span class="note" id="devMsg" style="margin:0;align-self:center"></span>
+          </form></div>
+      </section>
+
+      <section class="view" id="v-alr" hidden>
+        <div class="title"><h1>การแจ้งเตือน</h1><span class="code">SET-ALR</span></div>
+        <div class="cols2 gap">
+          <div class="card" data-link="CHAN · ช่องทาง"><div class="h">ช่องทาง</div><div class="list" id="alrChan"></div></div>
+          <div class="card" data-link="QUIET · ช่วงเงียบ"><div class="h">ช่วงเงียบ <input type="checkbox" class="tog" id="qOn" checked aria-label="เปิดช่วงเงียบ" style="margin-left:auto"></div><div class="b">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="time" id="qFrom" value="22:00" aria-label="เริ่ม"> ถึง <input type="time" id="qTo" value="07:00" aria-label="สิ้นสุด"></div>
+            <label style="display:flex;gap:8px;margin-top:10px"><input type="checkbox" id="qCrit" checked>critical ยังแจ้งทันทีในช่วงเงียบ</label>
+            <p class="note" id="qSum"></p></div></div>
+        </div>
+        <div class="card" data-link="RULES · ใครได้อะไร"><div class="h">กฎการแจ้ง</div>
+          <div class="tscroll"><table><thead><tr><th>ระดับ</th><th>ผู้รับ</th><th>ช่องทาง</th><th>เมื่อไร</th></tr></thead><tbody>
+            <tr><td><span class="pill down">critical</span></td><td>it_admin, owner</td><td class="mono">IRC + email</td><td>ทันที · ซ้ำทุก 15 นาทีจนรับทราบ</td></tr>
+            <tr><td><span class="pill warn">warning</span></td><td>it_admin</td><td class="mono">IRC</td><td>รวมเหตุ 5 วินาทีแล้วส่ง</td></tr>
+            <tr><td><span class="pill info">QR หน้างาน</span></td><td>เวรสัปดาห์นี้</td><td class="mono">IRC</td><td>ทันที</td></tr>
+            <tr><td><span class="pill off">info</span></td><td>it_admin</td><td class="mono">email</td><td>สรุปรายวัน 08:00</td></tr></tbody></table></div></div>
+      </section>
+
+      <section class="view" id="v-llm" hidden>
+        <div class="title"><h1>นโยบายโมเดล</h1><span class="code">SET-LLM</span></div>
+        <div class="card gap" data-link="POLICY · นโยบายต่อแผนก"><div class="h">ผู้ให้บริการต่อแผนก <span class="tag" id="llmErr"></span></div>
+          <div class="tscroll"><table><thead><tr><th>แผนก</th><th>data_class</th><th>ผู้ให้บริการ</th><th>ตรวจ</th></tr></thead><tbody id="llmRows"></tbody></table></div></div>
+        <div class="cols2">
+          <div class="card" data-link="FALLBACK · ลำดับสำรอง"><div class="h">ลำดับสำรอง <span class="tag">ถ้าตัวแรกใช้ไม่ได้</span></div><ol class="steps fallback" id="llmFb" style="padding:8px 14px 12px;list-style:none"></ol></div>
+          <div class="card" data-link="BUDGET · งบโทเคน"><div class="h">งบโทเคนเดือนนี้ <span class="tag mono">พ.ย. 2569</span></div><div class="b">
+            <div style="display:flex;justify-content:space-between" class="mono"><span>1.24M / 2.00M</span><span>62%</span></div>
+            <div class="bar"><i style="width:62%"></i></div>
+            <div id="llmBudget" style="margin-top:12px;display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px"></div>
+            <p class="note">ถึง 90% แจ้ง owner · ถึง 100% สลับไปใช้ local ollama อัตโนมัติ</p></div></div>
+        </div>
+      </section>
+
+      <section class="view" id="v-con" hidden>
+        <div class="title"><h1>ตัวเชื่อม</h1><span class="code">SET-CON</span></div>
+        <div class="card approve gap" data-link="DENY · ปฏิเสธเป็นค่าเริ่มต้น"><div class="b" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <span class="pill warn">default-deny</span><span>ทุกการกระทำถูกปฏิเสธ จนกว่าจะเปิดให้แผนกนั้นในตารางด้านล่าง · การเขียนทุกครั้งต้องผ่านหน้ารออนุมัติ</span></div></div>
+        <div class="cols2 gap" id="conCards" data-link="CONN · ตัวเชื่อม" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));position:relative;z-index:2"></div>
+        <div class="card" data-link="ACL · สิทธิ์ต่อแผนก"><div class="h">การกระทำที่อนุญาตต่อแผนก <span class="tag" id="aclCount"></span></div>
+          <div class="tscroll"><table class="matrix"><thead id="aclHead"></thead><tbody id="aclRows"></tbody></table></div></div>
+      </section>
+
+      <section class="view" id="v-audlog" hidden>
+        <div class="title"><h1>Audit log</h1><span class="code">SET-AUD</span><span class="mono sub">append-only · แต่ละแถวผูก hash ของแถวก่อน</span></div>
+        <div class="card gap" data-link="VERIFY · ตรวจ hash chain"><div class="b" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn primary" id="logVerify">ตรวจ chain</button><span id="logResult" class="sub">ยังไม่ได้ตรวจ</span>
+          <label class="sub" style="margin-left:auto;display:flex;gap:6px;align-items:center"><input type="checkbox" id="logTamper">จำลองมีคนแก้แถวใน DB</label></div></div>
+        <div class="card" data-link="LOG · บันทึก"><div class="h">บันทึก <span class="tag" id="logCount"></span></div>
+          <div class="tscroll"><table><thead><tr><th>เวลา</th><th>ผู้ทำ</th><th>การกระทำ</th><th>เป้าหมาย</th><th>prev → hash</th></tr></thead><tbody id="logRows"></tbody></table></div></div>
+      </section>
+
+      <section class="view" id="v-wiz" hidden>
+        <div class="title"><h1>Setup Wizard</h1><span class="code">SET-WIZ</span></div>
+        <div class="card gap" data-link="STEPS · ขั้นตอน"><div class="stepper" id="wizSteps"></div></div>
+        <div class="card ink" data-link="FORM · ข้อมูลขั้นนี้"><div class="h"><span id="wizTitle"></span><span class="tag mono" id="wizNo"></span></div><div class="b">
+          <div data-step="1"><dl class="kv"><dt>ชื่อองค์กร</dt><dd><input value="โรงงานเซรามิก (ตัวอย่าง)" aria-label="ชื่อองค์กร" style="width:100%;max-width:320px"></dd><dt>โดเมนอีเมล</dt><dd class="mono">@factory.example</dd><dt>เขตเวลา</dt><dd class="mono">Asia/Bangkok</dd><dt>ภาษา UI</dt><dd>ไทย</dd></dl></div>
+          <div data-step="2"><p style="margin:0 0 8px">เชิญผู้ใช้ด้วย Google · เฉพาะโดเมนบริษัท</p><ul class="plain" id="wizUsers" style="padding-left:20px"></ul></div>
+          <div data-step="3"><p style="margin:0 0 8px">ผังจาก .cub + .floor.json</p><ul class="plain" id="wizFloors" style="padding-left:20px"></ul></div>
+          <div data-step="4"><p style="margin:0">ลงทะเบียนอุปกรณ์ <b class="mono" id="wizDevN"></b> รายการ · critical <b class="mono" id="wizCritN"></b> · ตรวจเริ่มต้น <span class="mono">ping ทุก 2s</span></p></div>
+          <div data-step="5"><p style="margin:0 0 8px">ผู้ให้บริการ AI ต่อแผนก (แก้ได้ในหน้านโยบายโมเดล)</p><ul class="plain" id="wizLlm" style="padding-left:20px"></ul></div>
+          <div data-step="6"><p style="margin:0 0 8px">สรุปสิ่งที่จะเปลี่ยน</p><ul class="diff" id="wizDiff"></ul>
+            <div class="consent"><label><input type="checkbox" id="wizConsent">ยืนยันก่อนส่งข้อมูลให้ LLM</label>
+              <p class="note" style="color:var(--fg)">ส่ง: ชื่ออุปกรณ์ ห้อง ข้อความเหตุการณ์ · ไม่ส่ง: ไฟล์แผนก confidential รหัสผ่าน อีเมลลูกค้า · เปลี่ยนใจได้ในหน้านโยบายโมเดล</p></div></div>
+        </div></div>
+        <div class="card navbar" data-link="NAV · ย้อน / ถัดไป"><button class="btn" id="wizBack">← ย้อน</button><button class="btn primary" id="wizNext">ถัดไป →</button><span class="note" id="wizMsg" style="margin:0"></span></div>
+      </section>
+
+      <section class="view" id="v-stub" hidden>
+        <div class="title"><h1 id="stubName">—</h1><span class="code">DRAFT</span></div>
+        <div class="empty" data-link="DRAFT"><b>ยังไม่ได้ร่างหน้านี้</b>จะร่างหลังเลือกโครงหลักแล้ว</div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<svg id="links" aria-hidden="true"></svg>
+<svg id="linkTop" aria-hidden="true"></svg>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/><path d="M3 10h8v11M11 3v4M15 10h6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 18h0"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 7h18v4a2 2 0 000 4v4H3v-4a2 2 0 000-4z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-dev" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h7a2 2 0 012 2v14a2 2 0 00-2-2H4zM20 4h-5a2 2 0 00-2 2"/><path d="M20 4v14h-7"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4.5a3.5 3.5 0 010 7M18 14c2.5.7 4 2.6 4 6"/></symbol>
+  <symbol id="i-org" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="5"/><rect x="2" y="17" width="6" height="5"/><rect x="16" y="17" width="6" height="5"/><path d="M12 7v5M5 17v-5h14v5"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/><path d="M7 6.5h0M7 17.5h0"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 01-12 0zM12 18v4"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L16 8M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 12l.7 1.3L21 14l-1.3.7L19 16l-.7-1.3L17 14l1.3-.7z"/></symbol>
+</svg>
+
+<script>
+// ---- fake floor data (R.P.D. traced parts, inclusive cell rects) ----
+const C = 15;
+const FLOORS = {
+  "1F": { box:[2,7,42,29], rooms:[
+    ["Operations Room",[[3,8,8,13]]], ["Supply Room",[[4,14,8,16]],"down"],
+    ["West Central Passage",[[9,12,10,23],[11,15,15,16],[14,11,15,14]]], ["West Office",[[11,17,19,21]]],
+    ["Reception",[[14,22,19,25]],"down"], ["South West Hallway",[[3,24,13,25],[3,21,4,23]]],
+    ["Main Hall",[[20,9,27,26]]], ["Entrance",[[23,27,25,30],[16,31,31,34]]],
+    ["East Hallway",[[28,15,30,26],[31,17,39,18],[39,19,40,24],[41,23,42,24]]],
+    ["Press Room",[[33,10,37,16]]], ["East Stairway",[[38,8,41,13]]]],
+    devs:[[5,9,"ok"],[7,11,"ok"],[5,15,"down"],[7,15,"ok"],[9,19,"ok"],[12,18,"ok"],[16,20,"ok"],[15,23,"warn"],
+      [17,24,"down"],[5,24,"ok"],[21,15,"ok"],[21,22,"ok"],[17,32,"ok"],[28,20,"ok"],[34,12,"ok"],[34,15,"ok"],[39,12,"ok"]] },
+  "2F": { box:[2,0,41,31], rooms:[
+    ["Street Behind R.P.D.",[[18,1,27,10]]], ["Library",[[10,13,17,22]],"warn"], ["Main Hall",[[18,11,28,29]]],
+    ["S.T.A.R.S. Office",[[30,11,33,22],[34,11,37,15]]], ["East Stairway",[[38,11,41,15]]],
+    ["East Hallway",[[34,16,38,27]]], ["Waiting Room",[[29,23,33,26]]], ["Private Collection",[[7,13,9,17]]],
+    ["Chief's Office",[[5,18,9,20]]], ["West Hallway",[[3,15,4,27],[5,21,9,25],[3,26,9,27]]], ["Lounge",[[10,23,15,27]]]],
+    devs:[[19,5,"ok"],[11,15,"ok"],[11,19,"warn"],[19,16,"ok"],[31,12,"ok"],[31,16,"ok"],[31,20,"ok"],[39,14,"ok"],
+      [35,19,"ok"],[30,24,"ok"],[7,15,"ok"],[6,19,"ok"],[3,22,"ok"],[6,23,"ok"],[11,25,"ok"]] },
+  "3F": { box:[8,9,21,23], rooms:[
+    ["Library",[[10,11,18,12],[10,13,11,21],[11,15,16,16],[17,13,18,21],[14,20,16,21]]], ["Main Hall",[[19,12,19,13]]]],
+    devs:[[10,17,"ok"],[17,16,"ok"],[19,12,"ok"]] },
+};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("map");
+function el(t, a, p = svg) { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+
+// root/infoId let the floor-settings preview reuse the same drawing as the home map.
+function drawFloor(key, root = svg, infoId = "roomInfo") {
+  const F = FLOORS[key]; root.innerHTML = "";
+  const [bx, by, bw, bh] = F.box;
+  root.setAttribute("viewBox", `${bx*C} ${by*C} ${bw*C} ${bh*C}`);
+  const own = new Map();
+  for (const [name, parts, st] of F.rooms) {
+    const g = el("g", {style:"cursor:pointer"}, root);
+    g.onclick = () => document.getElementById(infoId).textContent = name + (st ? " · " + (st === "down" ? "มีอุปกรณ์ล่ม" : "เฝ้าระวัง") : " · ปกติ");
+    for (const [x0,y0,x1,y1] of parts) {
+      el("rect", {x:x0*C, y:y0*C, width:(x1-x0+1)*C, height:(y1-y0+1)*C, fill: st ? css("--"+st+"-bg") : css("--room")}, g);
+      for (let y=y0; y<=y1; y++) for (let x=x0; x<=x1; x++) own.set(x+","+y, name);
+    }
+  }
+  let d = "";
+  for (const [k, r] of own) {
+    const [x, y] = k.split(",").map(Number), X = x*C, Y = y*C;
+    for (const [dx,dy,ax,ay,ex,ey] of [[0,-1,X,Y,X+C,Y],[0,1,X,Y+C,X+C,Y+C],[-1,0,X,Y,X,Y+C],[1,0,X+C,Y,X+C,Y+C]]) {
+      const n = own.get((x+dx)+","+(y+dy));
+      if (n === r || (n && (dx > 0 || dy > 0))) continue;
+      d += `M${ax} ${ay}L${ex} ${ey}`;
+    }
+  }
+  el("path", {d, stroke:css("--wall"), "stroke-width":2, fill:"none", "stroke-linecap":"square", "pointer-events":"none"}, root);
+  for (const [name, parts] of F.rooms) {
+    const p = parts.reduce((a,b) => (b[2]-b[0])*(b[3]-b[1]) > (a[2]-a[0])*(a[3]-a[1]) ? b : a);
+    const t = el("text", {x:(p[0]+p[2]+1)*C/2, y:p[1]*C+12, "text-anchor":"middle", fill:css("--ink"),
+      "font-size":9.5, "font-family":"IBM Plex Mono, monospace", "font-weight":500, "pointer-events":"none"}, root);
+    t.textContent = name.toUpperCase();
+  }
+  for (const [x, y, st] of F.devs) {
+    const c = el("circle", {cx:x*C+C/2, cy:y*C+C/2, r:5, fill:css("--"+st), stroke:"#fff", "stroke-width":1.5, "pointer-events":"none"}, root);
+    if (st === "down") el("animate", {attributeName:"r", values:"5;7;5", dur:"1.2s", repeatCount:"indefinite"}, c);
+  }
+}
+
+// ---- leader lines: from the clicked tab to every [data-link] part of the view it opened ----
+const LN = document.getElementById("links");
+let linkSource = null;
+function targetsOf(view) { return [...view.querySelectorAll("[data-link]")].filter(t => t.offsetParent); }
+const LT = document.getElementById("linkTop");
+// Routes are lists of points joined by axis-aligned segments (blueprint style).
+// From a tab: top tabs drop down then run sideways; sidebar links run right then down.
+function routeFromTab(src, d, i) {
+  const s = src.getBoundingClientRect();
+  if (src.classList.contains("feat")) {
+    const sx = s.left + s.width / 2, lane = s.bottom + 14 + i * 7;   // stagger lanes so lines never overlap
+    const tx = Math.min(d.left + 28 + i * 6, d.right - 12);
+    return [[sx, s.bottom], [sx, lane], [tx, lane], [tx, d.top]];
+  }
+  const sy = s.top + s.height / 2, lane = s.right + 10 + i * 7;
+  const ty = Math.max(d.top + 14, Math.min(d.top + 22 + i * 4, d.bottom - 8));
+  return [[s.right, sy], [lane, sy], [lane, ty], [d.left, ty]];
+}
+// From one component to the next: straight where they overlap, otherwise one elbow through the gap.
+function routeBetween(s, d) {
+  if (d.top >= s.bottom - 2) {                                   // next one is below
+    const a = Math.max(s.left, d.left), b = Math.min(s.right, d.right);
+    if (b - a > 24) { const x = (a + b) / 2; return [[x, s.bottom], [x, d.top]]; }
+    const cx = s.left + s.width / 2, dx = d.left + d.width / 2, mid = (s.bottom + d.top) / 2;
+    return [[cx, s.bottom], [cx, mid], [dx, mid], [dx, d.top]];
+  }
+  if (d.left >= s.right - 2) {                                   // next one is to the right
+    const a = Math.max(s.top, d.top), b = Math.min(s.bottom, d.bottom);
+    if (b - a > 24) { const y = (a + b) / 2; return [[s.right, y], [d.left, y]]; }
+    const cy = s.top + s.height / 2, dy = d.top + d.height / 2, mid = (s.right + d.left) / 2;
+    return [[s.right, cy], [mid, cy], [mid, dy], [d.left, dy]];
+  }
+  return null;
+}
+// Does an axis-aligned polyline pass through rectangle r (shrunk a little so touching edges is fine)?
+function crosses(pts, r) {
+  const L = r.left + 3, R = r.right - 3, T = r.top + 3, B = r.bottom - 3;
+  for (let k = 1; k < pts.length; k++) {
+    const [x1, y1] = pts[k - 1], [x2, y2] = pts[k];
+    const minx = Math.min(x1, x2), maxx = Math.max(x1, x2), miny = Math.min(y1, y2), maxy = Math.max(y1, y2);
+    if (maxx >= L && minx <= R && maxy >= T && miny <= B) return true;
+  }
+  return false;
+}
+const gap = (a, b) => Math.max(0, a.top - b.bottom, b.top - a.bottom) + Math.max(0, a.left - b.right, b.left - a.right);
+// If the line from the tab would run through an already-linked component, start from that component instead
+// (the one nearest the destination), so the chain reads tab -> A -> B and lines never overlap.
+function planRoute(src, d, i, placed, others) {
+  const direct = routeFromTab(src, d, i);
+  const blockers = placed.filter(p => crosses(direct, p.rect));
+  if (!blockers.length) return direct;
+  blockers.sort((a, b) => gap(a.rect, d) - gap(b.rect, d));
+  for (const b of blockers) {
+    const r = routeBetween(b.rect, d);
+    if (r && !others.some(o => o !== d && o !== b.rect && crosses(r, o))) return r;
+  }
+  return routeBetween(blockers[0].rect, d) || direct;
+}
+function svgEl(t, a, p = LN) { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; }
+function drawLinks(animate) {
+  LN.innerHTML = ""; LT.innerHTML = "";
+  document.querySelectorAll(".linked").forEach(x => x.classList.remove("linked"));
+  const view = document.querySelector(".view:not([hidden])");
+  if (!linkSource || !view || !linkSource.offsetParent) return;
+  const ts = targetsOf(view), rects = ts.map(t => t.getBoundingClientRect()), placed = [];
+  ts.forEach((t, i) => {
+    const pts = planRoute(linkSource, rects[i], i, placed, rects);
+    placed.push({ rect: rects[i] });
+    const r = { d: "M" + pts.map(p => p.join(" ")).join("L"), x: pts[pts.length - 1][0], y: pts[pts.length - 1][1] };
+    const base = svgEl("path", { d:r.d, class:"base" });
+    const flow = svgEl("path", { d:r.d, class:"flow" });
+    svgEl("circle", { cx:r.x, cy:r.y, r:3.5, class:"end" }, LT);
+    svgEl("circle", { cx:r.x, cy:r.y, r:3.5, class:"pulse" }, LT);
+    const label = t.dataset.link, w = label.length * 6.4 + 14;
+    const g = svgEl("g", { class:"tag" }, LT);
+    const tr = t.getBoundingClientRect();
+    const lx = Math.min(tr.right - w - 4, r.x + 8), ly = tr.top - 9;
+    svgEl("rect", { x:lx, y:ly, width:w, height:17, rx:3 }, g);
+    svgEl("text", { x:lx + 7, y:ly + 12 }, g).textContent = label;
+    const len = base.getTotalLength(), delay = animate ? i * 140 : 0;
+    if (animate) {
+      base.style.strokeDasharray = len; base.style.strokeDashoffset = len;
+      base.getBoundingClientRect();                   // commit start state before transition
+      base.style.transition = `stroke-dashoffset .75s cubic-bezier(.6,0,.2,1) ${delay}ms`;
+      base.style.strokeDashoffset = 0;
+    }
+    setTimeout(() => { flow.classList.add("live"); g.classList.add("live"); t.classList.add("linked"); }, animate ? delay + 650 : 0);
+  });
+}
+const relink = () => requestAnimationFrame(() => drawLinks(false));
+window.addEventListener("resize", relink);
+document.querySelector("main").addEventListener("scroll", relink, { passive:true });
+document.getElementById("track").addEventListener("scroll", relink, { passive:true });
+
+// ---- navigation: top feature bar + left settings both switch the main view ----
+function show(id, name, src) {
+  document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== id);
+  if (id === "v-stub") document.getElementById("stubName").textContent = name || "";
+  linkSource = src || null;
+  requestAnimationFrame(() => drawLinks(true));
+}
+document.querySelectorAll(".feat").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".feat").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("#settings a").forEach(x => x.classList.remove("on"));
+  show(b.dataset.view, b.dataset.name, b);
+});
+document.querySelectorAll("#settings a").forEach(a => a.onclick = e => {
+  e.preventDefault();
+  document.querySelectorAll("#settings a").forEach(x => x.classList.toggle("on", x === a));
+  document.querySelectorAll(".feat").forEach(x => x.classList.remove("on"));
+  show(a.dataset.view, a.dataset.name, a);
+});
+document.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => document.querySelector(`.feat[data-view="${b.dataset.goto}"]`).click());
+document.querySelectorAll(".arrow").forEach(b => b.onclick = () => document.getElementById("track").scrollBy({left: b.dataset.dir * 240}));
+document.querySelectorAll("#floorsel button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#floorsel button").forEach(x => x.classList.toggle("on", x === b));
+  document.getElementById("roomInfo").textContent = "—";
+  drawFloor(b.textContent);
+});
+
+// ---- users (fake, in-memory) ----
+const users = [
+  ["สมชาย ใจดี","owner@factory.example","บริหาร","owner","ใช้งาน"],
+  ["วิภา ศรีสุข","it@factory.example","IT","it_admin","ใช้งาน"],
+  ["นภา แก้วมณี","acc1@factory.example","บัญชี","staff","ใช้งาน"],
+  ["ธนา มีสุข","sales@factory.example","ขาย","staff","ใช้งาน"],
+  ["ปรีชา ทองดี","prod@factory.example","ผลิต","staff","ระงับ"],
+  ["อรุณ สว่าง","store@factory.example","คลัง","staff","รอตอบรับ"],
+];
+function renderUsers() {
+  const tb = document.getElementById("users"); tb.innerHTML = "";
+  users.forEach((u, i) => {
+    const tr = document.createElement("tr");
+    const cls = u[4] === "ใช้งาน" ? "ok" : u[4] === "ระงับ" ? "down" : "warn";
+    [u[0], u[1], u[2], u[3]].forEach((v, j) => { const td = document.createElement("td"); td.textContent = v; if (j > 0) td.className = "mono"; tr.appendChild(td); });
+    const st = document.createElement("td"); st.innerHTML = `<span class="pill ${cls}"></span>`; st.firstChild.textContent = u[4]; tr.appendChild(st);
+    const act = document.createElement("td");
+    const rm = document.createElement("button"); rm.className = "btn danger"; rm.textContent = "ลบ";
+    rm.onclick = () => { if (rm.dataset.armed) { users.splice(i, 1); renderUsers(); } else { rm.dataset.armed = 1; rm.textContent = "ยืนยันลบ?"; } };
+    act.appendChild(rm); tr.appendChild(act); tb.appendChild(tr);
+  });
+  document.querySelector('#settings a[data-view="v-users"] small').textContent = users.length;
+}
+document.getElementById("addUser").onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  users.push([f.name.value, f.email.value, f.dept.value, f.role.value, "รอตอบรับ"]); f.reset(); renderUsers();
+};
+
+// ======== drafted views (fake data, in-memory only) ========
+// Every string from data goes through textContent, never innerHTML, so a device or file name can't inject markup.
+const $ = id => document.getElementById(id);
+function mk(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const pill = (cls, text) => mk("span", "pill " + cls, text);
+// cell spec: Node -> appended, [text, class] -> classed text, string -> plain text
+function td(v) {
+  if (v instanceof Node) { const c = mk("td"); c.appendChild(v); return c; }
+  return Array.isArray(v) ? mk("td", v[1], v[0]) : mk("td", "", v);
+}
+function fillRows(tbody, rows) {
+  tbody.replaceChildren(...rows.map(r => { const tr = mk("tr"); r.forEach(v => tr.appendChild(td(v))); return tr; }));
+}
+// Destructive actions need a second click, same pattern as deleting a user.
+function confirmClick(btn, armedLabel, run) {
+  btn.onclick = e => { e.preventDefault(); if (btn.dataset.armed) run(); else { btn.dataset.armed = 1; btn.textContent = armedLabel; } };
+}
+// Segmented control: one active button; heights may change, so re-route the leader lines after.
+function seg(id, onPick) {
+  const box = $(id);
+  box.querySelectorAll("button").forEach(b => b.onclick = () => {
+    box.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    onPick(b.dataset.v); relink();
+  });
+}
+function checkbox(checked, onChange, cls) {
+  const cb = mk("input", cls); cb.type = "checkbox"; cb.checked = !!checked;
+  cb.onchange = () => onChange(cb.checked);
+  return cb;
+}
+function hash8(s) {                                   // FNV-1a: tiny, deterministic; enough for a fake chain
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+const nowHM = () => new Date().toTimeString().slice(0, 5);
+
+// ---- FM-WO work orders ----
+const WO_PILL = { "เปิด":"info", "กำลังทำ":"warn", "รอตรวจ":"rev", "ปิด":"ok" };
+const workOrders = [
+  { id:"WO-0107", title:"รีสตาร์ตพอร์ต Gi0/1 บน sw-core", target:"sw-core", room:"Supply Room", status:"กำลังทำ", who:"วิภา ศรีสุข", from:"INC-0042 · APR อนุมัติ 07:48",
+    steps:[["แจ้ง Reception ว่าเน็ตจะหลุด ~1 นาที", true], ["ถ่ายรูปไฟสถานะพอร์ตก่อนแก้", true], ["shutdown / no shutdown พอร์ต Gi0/1", false], ["ping pc-acc2 ให้ตอบ 3 รอบติด", false], ["แนบรูปหลังแก้ แล้วส่งตรวจ", false]],
+    tools:["โน้ตบุ๊ก IT + สาย console USB-RJ45", "กุญแจตู้ rack Supply Room", "มือถือสแกน QR"] },
+  { id:"WO-0106", title:"เปลี่ยนตลับหมึก prn-acc", target:"prn-acc", room:"Reception", status:"เปิด", who:"—", from:"TKT-0229 · QR หน้างาน",
+    steps:[["เบิกตลับหมึกจากคลัง", false], ["เปลี่ยนตลับ + พิมพ์หน้าทดสอบ", false], ["ปิดตั๋ว TKT-0229", false]], tools:["ตลับหมึก 26A (คลัง ชั้น B2)", "ถุงมือ"] },
+  { id:"WO-0105", title:"ตรวจสาย LAN ของ pc-acc2", target:"pc-acc2", room:"Reception", status:"รอตรวจ", who:"วิภา ศรีสุข", from:"INC-0042",
+    steps:[["ตรวจหัว RJ45 ฝั่งโต๊ะ", true], ["ทดสอบสายด้วย cable tester", true], ["บันทึกผลใน ticket", true]], tools:["cable tester", "หัว RJ45 + คีม"] },
+  { id:"WO-0104", title:"ย้าย ap-lib ไปกลางห้อง", target:"ap-lib", room:"Library", status:"ปิด", who:"วิภา ศรีสุข", from:"KB-011",
+    steps:[["ปิด PoE พอร์ต 14", true], ["ย้ายและยึดขาแขวน", true], ["วัดสัญญาณ 4 มุมห้อง", true]], tools:["บันได", "สว่าน + พุก", "มือถือ (Wi-Fi analyzer)"] },
+  { id:"WO-0103", title:"ทำความสะอาดเลนส์ cam-kiln2", target:"cam-kiln2", room:"Press Room", status:"เปิด", who:"—", from:"TKT-0228 · QR หน้างาน",
+    steps:[["รอเตาเผาพักเครื่อง", false], ["เช็ดเลนส์ + ตรวจซีลกันความร้อน", false], ["ดูภาพจาก NVR ยืนยัน", false]], tools:["ผ้าไมโครไฟเบอร์", "ถุงมือกันร้อน"] },
+];
+let woSel = 0, woFilterV = "";
+function renderWoList() {
+  const list = $("woList"), shown = workOrders.filter(w => !woFilterV || w.status === woFilterV);
+  $("woCount").textContent = shown.length + " / " + workOrders.length + " ใบ";
+  list.replaceChildren();
+  shown.forEach(w => {
+    const i = workOrders.indexOf(w), row = mk("div", "row click" + (i === woSel ? " sel" : "")), g = mk("div", "grow");
+    g.append(mk("div", "", w.title), mk("div", "m", w.id + " · " + w.room + " · " + w.who));
+    row.append(pill(WO_PILL[w.status], w.status), g);
+    row.onclick = () => { woSel = i; renderWo(); };
+    list.appendChild(row);
+  });
+  if (!shown.length) list.appendChild(mk("div", "row m", "ไม่มีใบงานในสถานะนี้"));
+}
+function renderWoSteps(w) {
+  $("woSteps").replaceChildren(...w.steps.map(s => {
+    const li = mk("li", s[1] ? "done" : ""), lab = mk("label");
+    lab.append(checkbox(s[1], v => { s[1] = v; renderWoSteps(w); }), document.createTextNode(s[0]));
+    li.appendChild(lab); return li;
+  }));
+  const done = w.steps.filter(s => s[1]).length;
+  $("woBar").style.width = done / w.steps.length * 100 + "%";
+  $("woProg").textContent = done + "/" + w.steps.length + " ขั้น";
+}
+function renderWoDetail() {
+  const w = workOrders[woSel];
+  $("woId").textContent = w.id; $("woTitle").textContent = w.title;
+  $("woTarget").textContent = w.target + " · " + w.room; $("woFrom").textContent = w.from;
+  $("woWho").replaceChildren(...["—", ...users.map(u => u[0])].map(n => mk("option", "", n)));
+  $("woWho").value = w.who;
+  $("woStatus").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === w.status));
+  renderWoSteps(w);
+  $("woTools").replaceChildren(...w.tools.map(t => mk("li", "", t)));
+  $("woQrId").textContent = w.target; $("woQrUrl").textContent = "cheng.local/q/" + w.target;
+  drawQR($("woQr"), w.target);
+}
+function renderWo() { renderWoList(); renderWoDetail(); relink(); }
+// Placeholder QR: modules derived from the text so each label looks different. Not scannable.
+function drawQR(box, text) {
+  const N = 21; let h = parseInt(hash8(text), 16) | 0 || 1, d = "";
+  const finder = (x, y) => x < 8 && y < 8 || x > N - 9 && y < 8 || x < 8 && y > N - 9;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    h ^= h << 13; h ^= h >>> 17; h ^= h << 5;           // xorshift32: cheap deterministic noise
+    if (!finder(x, y) && (h & 1)) d += `M${x} ${y}h1v1h-1z`;
+  }
+  for (const [x, y] of [[0, 0], [N - 7, 0], [0, N - 7]]) d += `M${x} ${y}h7v7h-7zM${x+1} ${y+1}h5v5h-5zM${x+2} ${y+2}h3v3h-3z`;
+  box.setAttribute("viewBox", `-1 -1 ${N + 2} ${N + 2}`);
+  box.replaceChildren();
+  el("rect", { x:-1, y:-1, width:N + 2, height:N + 2, fill:"#fff" }, box);
+  el("path", { d, fill:"#1d2939", "fill-rule":"evenodd" }, box);
+}
+function initWo() {
+  seg("woFilter", v => { woFilterV = v; renderWoList(); });
+  seg("woStatus", v => { workOrders[woSel].status = v; renderWoList(); });
+  $("woWho").onchange = e => { workOrders[woSel].who = e.target.value; renderWoList(); };
+  renderWo();
+}
+
+// ---- FM-TKT tickets + SLA ----
+const TKT_PILL = { "เปิด":"info", "กำลังทำ":"warn", "รอผู้แจ้ง":"off", "ปิด":"ok" };
+const tickets = [
+  { id:"TKT-0231", t:"sw-core ล่ม · Supply Room", src:"ระบบ", pri:"P1", st:"กำลังทำ", left:-(25 * 60 + 3) },
+  { id:"TKT-0232", t:"prn-prod พิมพ์ไม่ออก (ไลน์ 2)", src:"QR หน้างาน", pri:"P2", st:"เปิด", left:2 * 3600 + 42 * 60 },
+  { id:"TKT-0230", t:"pc-acc1 ช้ามาก", src:"แชท · นภา", pri:"P3", st:"รอผู้แจ้ง", left:5 * 3600 + 10 * 60 },
+  { id:"TKT-0229", t:"หมึก prn-acc ใกล้หมด", src:"QR หน้างาน", pri:"P3", st:"เปิด", left:20 * 60 },
+  { id:"TKT-0228", t:"cam-kiln2 ภาพฝ้า", src:"QR หน้างาน", pri:"P2", st:"เปิด", left:65 * 60 },
+  { id:"TKT-0227", t:"ยอดขาย_ต.ค.xlsx เปิดไม่ได้", src:"แชท · ธนา", pri:"P2", st:"ปิด", left:0 },
+];
+let tktFilterV = "";
+function slaText(k) {
+  if (k.st === "ปิด") return ["ok", "ปิดในเวลา"];
+  const a = Math.abs(k.left), p = n => String(n).padStart(2, "0");
+  const s = Math.floor(a / 3600) + ":" + p(Math.floor(a % 3600 / 60)) + ":" + p(a % 60);
+  if (k.left <= 0) return ["down", "เกิน SLA " + s];
+  if (k.st === "รอผู้แจ้ง") return ["off", "หยุดนับ " + s];
+  return [k.left < 1800 ? "warn" : "ok", "เหลือ " + s];
+}
+function renderTkt() {
+  const shown = tickets.filter(k => !tktFilterV || k.st === tktFilterV);
+  $("tktCount").textContent = shown.length + " รายการ";
+  fillRows($("tktRows"), shown.map(k => {
+    const [c, t] = slaText(k); k.el = pill(c + " mono", t);
+    return [[k.id, "mono"], k.t, k.src, [k.pri, "mono"], pill(TKT_PILL[k.st], k.st), k.el];
+  }));
+}
+// Count down once a second; "waiting for reporter" pauses the clock (common SLA rule).
+function tickSla() {
+  tickets.forEach(k => {
+    if (k.st !== "ปิด" && k.st !== "รอผู้แจ้ง") k.left--;
+    if (k.el) { const [c, t] = slaText(k); k.el.className = "pill mono " + c; k.el.textContent = t; }
+  });
+  $("tktBreach").textContent = tickets.filter(k => k.st !== "ปิด" && k.left <= 0).length;
+}
+function initTkt() { seg("tktFilter", v => { tktFilterV = v; renderTkt(); }); renderTkt(); setInterval(tickSla, 1000); }
+
+// ---- FM-FDR File Doctor ----
+const FDR_LAYERS = [
+  ["1", "ZIP container", "ok", "ผ่าน", "CRC ตรงทุก entry · 14 ไฟล์"],
+  ["2", "XML parts", "warn", "เตือน", "sheet3.xml ขาดแท็กปิดที่ byte 48,212"],
+  ["3", "Sheets", "warn", "เตือน", "รายวัน อ่านได้ถึงแถว 1,204 จาก 1,310"],
+  ["4", "Formulas", "down", "ไม่ผ่าน", "#REF! 37 เซลล์ อ้างแถวที่หาย"],
+  ["5", "Links / macros", "ok", "ผ่าน", "ไม่มี VBA · ลิงก์ภายนอก 1 (\\\\srv-01\\share)"],
+  ["6", "Content", "ok", "ผ่าน", "entropy ปกติ · ไม่พบลายเซ็น ransomware"],
+];
+// Reveal layer results one by one so the 6-layer order reads as a pipeline.
+function runFdr(name) {
+  $("fdrFile").textContent = name; $("fdrSum").textContent = "กำลังตรวจ…";
+  const tb = $("fdrRows");
+  fillRows(tb, FDR_LAYERS.map(l => [[l[0], "mono"], [l[1], "mono"], pill("off", "รอ"), ""]));
+  FDR_LAYERS.forEach((l, i) => setTimeout(() => {
+    tb.rows[i].cells[2].replaceChildren(pill(l[2], l[3]));
+    tb.rows[i].cells[3].textContent = l[4];
+    if (i === FDR_LAYERS.length - 1) $("fdrSum").textContent = "ผ่าน 3 · เตือน 2 · ไม่ผ่าน 1";
+  }, 200 * (i + 1)));
+}
+function initFdr() {
+  const drop = $("fdrDrop"), sample = "ยอดขาย_ต.ค.2569.xlsx";
+  drop.onclick = () => runFdr(sample);
+  drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); runFdr(sample); } };
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  // Only the file NAME is used (shown via textContent); the prototype never reads file content.
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; runFdr(f ? f.name : sample); };
+  $("fdrDl").onclick = () => { $("fdrMsg").textContent = "สร้างสำเนาแล้ว (จำลอง)"; };
+  confirmClick($("fdrReplace"), "ยืนยันแทนที่?", () => {
+    $("fdrReplace").disabled = true; $("fdrReplace").textContent = "แทนที่แล้ว";
+    $("fdrMsg").textContent = "ต้นฉบับย้ายไป quarantine 30 วัน";
+  });
+  runFdr(sample);
+}
+
+// ---- FM-AUD device audit ----
+const AUD_KIND = { new:["info", "ใหม่"], missing:["down", "หายไป"], changed:["warn", "เปลี่ยน"] };
+const auditDiff = [
+  { k:"new", ip:"192.168.10.77", id:"—", fp:"Android · mDNS Galaxy-A54", note:"ไม่อยู่ในทะเบียน · มือถือพนักงาน?" },
+  { k:"new", ip:"192.168.20.41", id:"—", fp:"Hikvision · :80 :554", note:"กล้องใหม่ ยังไม่ลงทะเบียน" },
+  { k:"missing", ip:"192.168.20.32", id:"cam-kiln2", fp:"Hikvision · :554", note:"ไม่เห็นมา 3 วัน" },
+  { k:"missing", ip:"192.168.10.22", id:"pc-acc2", fp:"Windows 11 · :445", note:"หายตั้งแต่ 07:41 (sw-core)" },
+  { k:"changed", ip:"192.168.10.5", id:"srv-01", fp:"Windows Server 2019 · +:3389", note:"เปิดพอร์ต RDP ใหม่" },
+  { k:"changed", ip:"192.168.10.31", id:"prn-acc", fp:"HP LaserJet · MAC ใหม่", note:"MAC ไม่ตรงทะเบียน" },
+];
+let audFilterV = "";
+const audPicked = new Set();
+function renderAud() {
+  const shown = auditDiff.filter(r => !audFilterV || r.k === audFilterV);
+  fillRows($("audRows"), shown.map(r => {
+    const cb = checkbox(audPicked.has(r), v => { v ? audPicked.add(r) : audPicked.delete(r); audBtn(); });
+    cb.disabled = !!r.wo; cb.setAttribute("aria-label", "เลือก " + r.ip);
+    return [cb, pill(...AUD_KIND[r.k]), [r.ip, "mono"], [r.id, "mono"], [r.fp, "mono"], r.wo ? pill("rev", r.wo) : r.note];
+  }));
+  audBtn();
+}
+function audBtn() { const n = audPicked.size; $("audWo").disabled = !n; $("audWo").textContent = "สร้างใบงาน (" + n + ")"; }
+// Each picked row becomes an open work order in FM-WO, so the two views share one list.
+function audToWo() {
+  const made = [];
+  audPicked.forEach(r => {
+    const id = "WO-0" + (100 + workOrders.length + 3), target = r.id !== "—" ? r.id : r.ip;
+    workOrders.unshift({ id, title:"ตรวจ " + target + " · " + r.note, target, room:"ตามผล audit", status:"เปิด", who:"—", from:"Device Audit · 29 พ.ย.",
+      steps:[["ไปดูเครื่องที่หน้างาน", false], ["ยืนยันเจ้าของ / ลงทะเบียน หรือถอดออก", false], ["อัปเดตทะเบียนอุปกรณ์", false]], tools:["มือถือสแกน QR", "โน้ตบุ๊ก IT"] });
+    r.wo = id; made.push(id);
+  });
+  audPicked.clear(); woSel = 0; renderWo(); renderAud();
+  $("audMsg").textContent = "สร้าง " + made.join(", ") + " แล้ว · ดูในหน้าใบงาน";
+}
+function initAud() {
+  seg("audFilter", v => { audFilterV = v; renderAud(); });
+  $("audWo").onclick = audToWo;
+  $("audScan").onclick = () => {
+    $("audScan").disabled = true; $("audLast").textContent = "กำลังสแกน 192.168.10.0/24 …";
+    setTimeout(() => { $("audScan").disabled = false; $("audLast").textContent = "วันนี้ " + nowHM() + " · 41 โฮสต์ · 3 นาที"; }, 1500);
+  };
+  renderAud();
+}
+
+// ---- FM-BKP backup heartbeat + expiry ----
+const beats = [
+  ["srv-01 · postgres dump", "ทุกคืน 02:00", "วันนี้ 02:14", "1.8 GB", [1.5, 1.55, 1.6, 1.62, 1.7, 1.75, 1.8], "ok", "ปกติ"],
+  ["srv-01 · share → offsite", "ทุกคืน 02:30", "วันนี้ 02:47", "34 GB", [31, 31.5, 32, 32.4, 33, 33.6, 34], "ok", "ปกติ"],
+  ["NAS · snapshot", "ทุกชั่วโมง", "07:00", "220 MB", [200, 260, 210, 230, 190, 240, 220], "ok", "ปกติ"],
+  ["pc-acc1 · Documents", "ทุกคืน 21:00", "26 พ.ย. 21:04", "4.1 GB", [4, 4, 4.1, 4.1, 0, 0, 0], "down", "ขาด 3 คืน"],
+  ["pc-acc2 · Documents", "ทุกคืน 21:00", "เมื่อคืน 21:02", "0.6 GB", [3.9, 3.9, 4, 4, 4, 4, 0.6], "warn", "ขนาดลด 85%"],
+];
+const expiry = [
+  ["vpn.factory.example", "TLS cert", "2 ธ.ค. 2569", 3], ["portal.factory.example", "TLS cert", "11 ธ.ค. 2569", 12],
+  ["factory.example", "โดเมน", "21 เม.ย. 2570", 143], ["MX factory.example", "DNS", "ตรงค่าที่บันทึก", ["ok", "ตรง"]],
+  ["srv-01 :3389", "พอร์ต", "ไม่ควรเปิด", ["down", "เปิดอยู่"]], ["srv-01 :443", "พอร์ต", "ควรเปิด", ["ok", "เปิด"]],
+];
+function spark(vals, st) {
+  const s = document.createElementNS(NS, "svg"), max = Math.max(...vals) || 1;
+  s.setAttribute("class", "spark"); s.setAttribute("viewBox", "0 0 84 24");
+  const pts = vals.map((v, i) => [2 + i * 80 / (vals.length - 1), 21 - v / max * 18]);
+  el("polyline", { points:pts.map(p => p.join(",")).join(" "), fill:"none", stroke:css("--ink-soft"), "stroke-width":1.5 }, s);
+  const [lx, ly] = pts[pts.length - 1];
+  el("circle", { cx:lx, cy:ly, r:2.6, fill:css("--" + st) }, s);
+  return s;
+}
+function renderBkp() {
+  $("bkpBeats").replaceChildren(...beats.map(b => {
+    const row = mk("div", "row"), g = mk("div", "grow");
+    g.append(mk("div", "mono", b[0]), mk("div", "m", b[1] + " · ล่าสุด " + b[2] + " · " + b[3]));
+    row.append(pill(b[5], b[6]), g, spark(b[4], b[5])); return row;
+  }));
+  fillRows($("bkpExp"), expiry.map(r => {
+    const d = r[3], badge = Array.isArray(d) ? pill(...d) : pill(d < 7 ? "down" : d < 30 ? "warn" : "ok", "เหลือ " + d + " วัน");
+    return [[r[0], "mono"], r[1], [r[2], "mono"], badge];
+  }));
+  $("bkpLog").onclick = () => { $("bkpLog").textContent = "เปิดแบบฟอร์มแล้ว (จำลอง)"; };
+}
+
+// ---- FM-KB knowledge base ----
+const kb = [
+  { id:"KB-014", t:"sw-core พอร์ตค้าง เครื่องใน Reception หลุด", p:"ไฟพอร์ตกะพริบส้ม pc-acc2 ping ไม่ถึง", s:["ดูไฟพอร์ต Gi0/1", "shutdown / no shutdown", "ping pc-acc2 3 รอบ"], ok:9, n:10, st:"approved", by:"วิภา", tags:"sw-core network switch" },
+  { id:"KB-013", t:"Excel ยอดขายเปิดไม่ขึ้นหลังไฟดับ", p:"ไฟล์ .xlsx แจ้ง 'เสียหาย' หลังเซฟค้าง", s:["ส่งเข้า File Doctor", "กู้บนสำเนา", "เทียบแถวกับ backup คืนก่อน"], ok:5, n:6, st:"approved", by:"วิภา", tags:"excel xlsx file doctor" },
+  { id:"KB-012", t:"prn-prod พิมพ์ภาษาไทยเป็นสี่เหลี่ยม", p:"ใบสั่งผลิตพิมพ์ตัวไทยไม่ออก", s:["ลง driver PCL6 ใหม่", "เปิด download soft font", "พิมพ์หน้าทดสอบ"], ok:4, n:4, st:"approved", by:"สมชาย", tags:"printer ปริ้นเตอร์ prn-prod font" },
+  { id:"KB-011", t:"ap-lib สัญญาณหลุดช่วงบ่าย", p:"Wi-Fi Library หลุดเป็นพัก ๆ 13:00–16:00", s:["สแกนช่องสัญญาณ", "ย้ายจาก ch 1 เป็น ch 11", "ย้าย AP ไปกลางห้อง"], ok:2, n:3, st:"draft", by:"", tags:"wifi ap-lib library" },
+  { id:"KB-010", t:"ลืมรหัส Wi-Fi แขก", p:"ลูกค้ามาประชุมต่อ Wi-Fi ไม่ได้", s:["ดูรหัสรายสัปดาห์ในหน้าเซิร์ฟเวอร์", "พิมพ์ QR แขกจากหน้า Wi-Fi"], ok:6, n:6, st:"draft", by:"", tags:"wifi guest แขก" },
+  { id:"KB-009", t:"cam-kiln2 ภาพฝ้าเพราะไอร้อนเตาเผา", p:"ภาพกล้องโซนเตาขาวขุ่นช่วงเผา", s:["รอเตาพัก", "เช็ดเลนส์ + ซีลใหม่", "เอียงกล้องหนีช่องไอร้อน"], ok:3, n:3, st:"approved", by:"วิภา", tags:"camera กล้อง cam-kiln2" },
+];
+let kbFilterV = "";
+function kbCard(a) {
+  const c = mk("div", "card kb"), h = mk("div", "h"), b = mk("div", "b"), f = mk("div", "foot"), ol = mk("ol");
+  h.append(mk("span", "mono", a.id), pill(a.st === "approved" ? "ok" : "warn", a.st === "approved" ? "อนุมัติแล้ว" : "ร่าง (AI)"));
+  h.lastChild.style.marginLeft = "auto";
+  a.s.forEach(x => ol.appendChild(mk("li", "", x)));
+  b.append(mk("div", "", a.t), mk("p", "sub", "ปัญหา: " + a.p), ol);
+  const bar = mk("div", "bar"), i = mk("i"); i.style.width = a.ok / a.n * 100 + "%"; bar.appendChild(i);
+  f.append(mk("span", "mono", "สำเร็จ " + a.ok + "/" + a.n), bar);
+  if (a.st === "approved") f.appendChild(pill("rev", "ตรวจโดย " + a.by));
+  else { const btn = mk("button", "btn", "ตรวจและอนุมัติ"); btn.onclick = () => { a.st = "approved"; a.by = "it_admin"; renderKb(); relink(); }; f.appendChild(btn); }
+  c.append(h, b, f); return c;
+}
+function renderKb() {
+  const q = $("kbQ").value.trim().toLowerCase();
+  const shown = kb.filter(a => (!kbFilterV || a.st === kbFilterV) && (!q || (a.id + a.t + a.p + a.tags).toLowerCase().includes(q)));
+  $("kbCards").replaceChildren(...shown.map(kbCard));
+  if (!shown.length) $("kbCards").appendChild(mk("div", "empty", "ไม่พบบทความที่ตรงกับคำค้น"));
+}
+function initKb() { seg("kbFilter", v => { kbFilterV = v; renderKb(); }); $("kbQ").oninput = () => { renderKb(); relink(); }; renderKb(); }
+
+// ---- SET-DEPT departments + role matrix ----
+const depts = [
+  { n:"บริหาร", code:"exec", m:"1", cls:"confidential", llm:"local ollama", tok:0.08 },
+  { n:"บัญชี", code:"acc", m:"2", cls:"confidential", llm:"local ollama", tok:0.21 },
+  { n:"ขาย", code:"sales", m:"2", cls:"internal", llm:"claude api", tok:0.34 },
+  { n:"ผลิต", code:"prod", m:"2 + 20 QR", cls:"public", llm:"claude api", tok:0.18 },
+  { n:"คลัง", code:"store", m:"1", cls:"internal", llm:"claude api", tok:0.09 },
+  { n:"บุคคล", code:"hr", m:"1", cls:"confidential", llm:"claude api", tok:0.05 },   // deliberately in conflict to show the error state
+  { n:"IT", code:"it", m:"1", cls:"internal", llm:"claude api", tok:0.29 },
+];
+const CLASSES = ["public", "internal", "confidential"];
+function select(options, value, onChange, label) {
+  const s = mk("select"); s.setAttribute("aria-label", label);
+  options.forEach(o => s.appendChild(mk("option", "", o)));
+  s.value = value; s.onchange = () => onChange(s.value, s);
+  return s;
+}
+function renderDept() {
+  fillRows($("deptRows"), depts.map(d => {
+    const s = select(CLASSES, d.cls, v => { d.cls = v; renderDept(); renderLlm(); }, "data_class " + d.n);
+    s.className = "mono cls-" + d.cls;
+    return [d.n, [d.code, "mono"], [d.m, "mono"], s];
+  }));
+}
+const PERMS = [["view.map", "ดูผังและสถานะ"], ["ticket.create", "เปิดตั๋ว / แจ้งปัญหา"], ["action.approve", "อนุมัติคำสั่งแก้ไข"], ["user.manage", "จัดการผู้ใช้"],
+  ["llm.policy", "ตั้งนโยบาย AI"], ["audit.read", "อ่าน audit log"], ["file.doctor", "ใช้ File Doctor"]];
+const grants = { owner:[1, 1, 1, 1, 1, 1, 1], it_admin:[1, 1, 1, 1, 0, 1, 1], staff:[1, 1, 0, 0, 0, 0, 1] };
+const roleChanges = new Set();
+function renderRoles() {
+  fillRows($("roleRows"), PERMS.map(([code, th], i) => {
+    const name = mk("div", "", th); name.appendChild(mk("div", "mono sub", code));
+    return [name, ...["owner", "it_admin", "staff"].map(r => {
+      const cb = checkbox(grants[r][i], v => { grants[r][i] = +v; const k = r + "/" + code; roleChanges.has(k) ? roleChanges.delete(k) : roleChanges.add(k); roleBtn(); });
+      cb.disabled = r === "owner"; cb.setAttribute("aria-label", r + " " + code); return cb;
+    })];
+  }));
+}
+function roleBtn() { $("roleSave").disabled = !roleChanges.size; $("roleSave").textContent = "บันทึก (" + roleChanges.size + ")"; }
+function initDept() {
+  renderDept(); renderRoles();
+  $("roleSave").onclick = () => {
+    roleChanges.forEach(k => appendLog("it_admin", "role.update", k));
+    $("roleMsg").textContent = "บันทึก " + roleChanges.size + " รายการ · เขียนลง audit log แล้ว";
+    roleChanges.clear(); roleBtn(); renderLog();
+  };
+}
+
+// ---- SET-FLR buildings / floors ----
+const floors = [
+  { b:"R.P.D.", f:"1F", id:"rpd1", key:"1F", rooms:11, devs:17, st:"ok", note:"valid · ผนังปิดครบ ทางเชื่อม 2" },
+  { b:"R.P.D.", f:"2F", id:"rpd2", key:"2F", rooms:11, devs:15, st:"ok", note:"valid · ผนังปิดครบ ทางเชื่อม 3" },
+  { b:"R.P.D.", f:"3F", id:"rpd3", key:"3F", rooms:2, devs:3, st:"warn", note:"warning · Main Hall 3F มีแค่ 2 ช่อง ไม่มีทางเชื่อมตรงลง 2F" },
+];
+let flrSel = 0;
+const flrUp = { cub:"", json:"" };
+function renderFlr() {
+  $("flrList").replaceChildren(...floors.map((f, i) => {
+    const row = mk("div", "row click" + (i === flrSel ? " sel" : "")), g = mk("div", "grow");
+    g.append(mk("div", "", f.b + " · " + f.f + " "), mk("div", "m", f.id + " · " + f.rooms + " ห้อง · " + f.devs + " อุปกรณ์"));
+    row.append(pill(f.st, f.st === "ok" ? "valid" : "warning"), g);
+    row.onclick = () => { flrSel = i; renderFlr(); relink(); };
+    return row;
+  }));
+  const f = floors[flrSel], pv = $("flrPreview");
+  $("flrName").textContent = f.id; $("flrNote").textContent = f.note;
+  if (FLOORS[f.key]) drawFloor(f.key, pv, "flrNote");
+  else {                                               // uploaded floors have no traced geometry in this prototype
+    pv.replaceChildren(); pv.setAttribute("viewBox", "0 0 300 120");
+    el("text", { x:150, y:64, "text-anchor":"middle", fill:css("--muted"), "font-size":12, "font-family":"IBM Plex Mono, monospace" }, pv).textContent = "ยังไม่มีตัวอย่าง (ข้อมูลจำลอง)";
+  }
+}
+function initFlr() {
+  const showFiles = () => { $("flrFiles").textContent = [flrUp.cub, flrUp.json].filter(Boolean).join(" + ") || "ยังไม่เลือกไฟล์"; $("flrAdd").disabled = !(flrUp.cub && flrUp.json); };
+  $("flrCub").onclick = () => { flrUp.cub = "kiln1.cub"; showFiles(); };
+  $("flrJson").onclick = () => { flrUp.json = "kiln1.floor.json"; showFiles(); };
+  $("flrAdd").onclick = () => {
+    floors.push({ b:"โรงเผา", f:"1F", id:"kiln1", key:"", rooms:4, devs:0, st:"warn", note:"warning · ยังไม่มีอุปกรณ์ผูกกับห้อง" });
+    flrUp.cub = flrUp.json = ""; showFiles(); flrSel = floors.length - 1; renderFlr(); relink();
+    $("flrFiles").textContent = "เพิ่ม kiln1 แล้ว · ตรวจพบคำเตือน 1";
+  };
+  renderFlr();
+}
+
+// ---- SET-DEV device registry ----
+const devices = [
+  ["sw-core", "switch", "Supply Room", true, "ping", "2s"], ["srv-01", "server", "Operations Room", true, "tcp:445", "5s"],
+  ["nas-01", "server", "Operations Room", true, "http", "30s"], ["pc-acc1", "pc", "Reception", false, "ping", "10s"],
+  ["pc-acc2", "pc", "Reception", false, "ping", "10s"], ["ap-lib", "ap", "Library", false, "http", "30s"],
+  ["cam-gate", "camera", "Entrance", true, "tcp:554", "10s"], ["cam-kiln2", "camera", "Press Room", false, "tcp:554", "10s"],
+  ["prn-acc", "printer", "Reception", false, "http", "60s"], ["prn-prod", "printer", "Press Room", false, "tcp:9100", "60s"],
+];
+let devFilterV = "";
+function renderDev() {
+  const shown = devices.filter(d => !devFilterV || (devFilterV === "critical" ? d[3] : d[1] === devFilterV));
+  $("devCount").textContent = "แสดง " + shown.length + " · ตัวอย่างจาก 35 รายการ";
+  fillRows($("devRows"), shown.map(d => {
+    const crit = checkbox(d[3], v => { d[3] = v; }, "tog"); crit.setAttribute("aria-label", "critical " + d[0]);
+    const rm = mk("button", "btn danger", "ลบ");
+    confirmClick(rm, "ยืนยันลบ?", () => { devices.splice(devices.indexOf(d), 1); renderDev(); relink(); });
+    return [[d[0], "mono"], d[1], d[2], crit, [d[4], "mono"], [d[5], "mono"], rm];
+  }));
+}
+function initDev() {
+  const rooms = [...new Set(["1F", "2F"].flatMap(k => FLOORS[k].rooms.map(r => r[0])))];
+  $("devRoom").replaceChildren(...rooms.map(r => mk("option", "", r)));
+  seg("devFilter", v => { devFilterV = v; renderDev(); });
+  $("devAdd").onsubmit = e => {
+    e.preventDefault(); const f = e.target, id = f.devid.value.trim();
+    if (devices.some(d => d[0] === id)) { $("devMsg").textContent = "มี id นี้แล้ว"; return; }
+    const port = { ping:"", tcp:":22", http:":80" }[f.probe.value];
+    devices.unshift([id, f.type.value, f.room.value, f.crit.checked, f.probe.value + port, f.every.value]);
+    $("devMsg").textContent = "เพิ่ม " + id + " แล้ว"; f.reset(); renderDev(); relink();
+  };
+  renderDev();
+}
+
+// ---- SET-ALR alerts ----
+const channels = [["IRC", "#it-ops @ irc.local:6667", true], ["Email", "it@ · owner@factory.example", true], ["Webhook", "https://hooks.example/cheng (POST JSON)", false]];
+function renderAlr() {
+  $("alrChan").replaceChildren(...channels.map(c => {
+    const row = mk("div", "row"), g = mk("div", "grow"), msg = mk("span", "m");
+    g.append(mk("div", "", c[0]), mk("div", "m", c[1]));
+    const tog = checkbox(c[2], v => { c[2] = v; msg.textContent = ""; }, "tog"); tog.setAttribute("aria-label", "เปิด " + c[0]);
+    const test = mk("button", "btn", "ทดสอบ");
+    test.onclick = () => { msg.textContent = c[2] ? "ส่งแล้ว " + nowHM() : "ปิดอยู่"; };
+    row.append(tog, g, msg, test); return row;
+  }));
+  const q = () => { $("qSum").textContent = $("qOn").checked
+    ? "ช่วง " + $("qFrom").value + "–" + $("qTo").value + " เก็บเป็นสรุปเช้า" + ($("qCrit").checked ? " · critical ยังแจ้งทันที" : " · ทุกระดับเงียบหมด (ไม่แนะนำ)")
+    : "ปิดช่วงเงียบ · แจ้งตลอด 24 ชม."; };
+  ["qOn", "qFrom", "qTo", "qCrit"].forEach(id => $(id).oninput = q); q();
+}
+
+// ---- SET-LLM model policy (reads data_class from SET-DEPT) ----
+const PROVIDERS = ["claude api", "local ollama", "blocked"];
+const fallback = [["claude api", "ภายนอก · ต้องไม่ใช่ confidential"], ["local ollama", "srv-01 · llama3.1:8b"], ["rule-based", "ไม่ใช้ LLM · ตอบจากกฎ"]];
+// External provider + confidential data is a policy violation, not a preference.
+function llmCheck(d) {
+  if (d.llm === "blocked") return pill("off", "ปิด AI");
+  if (d.llm === "claude api" && d.cls === "confidential") return pill("down", "confidential ห้ามส่งออกภายนอก");
+  return pill("ok", "ใช้ได้");
+}
+function renderLlm() {
+  fillRows($("llmRows"), depts.map(d => {
+    const s = select(PROVIDERS, d.llm, v => { d.llm = v; renderLlm(); }, "ผู้ให้บริการ " + d.n);
+    s.className = "mono" + (d.llm === "claude api" && d.cls === "confidential" ? " bad" : "");
+    return [d.n, pill(d.cls === "confidential" ? "down" : d.cls === "public" ? "ok" : "info", d.cls), s, llmCheck(d)];
+  }));
+  const bad = depts.filter(d => d.llm === "claude api" && d.cls === "confidential").length;
+  $("llmErr").textContent = bad ? "ผิดนโยบาย " + bad + " แผนก" : "ไม่มีข้อผิดพลาด";
+  $("llmErr").style.color = bad ? "var(--down)" : "var(--ok)";
+  $("llmBudget").replaceChildren(...depts.flatMap(d => {
+    const bar = mk("div", "bar"), i = mk("i"); i.style.width = d.tok / 0.4 * 100 + "%"; bar.appendChild(i);
+    return [mk("span", "", d.n), bar, mk("span", "mono sub", Math.round(d.tok * 1000) + "k")];
+  }));
+}
+function renderFallback() {
+  $("llmFb").replaceChildren(...fallback.map((f, i) => {
+    const li = mk("li"), g = mk("div", "grow");
+    g.append(mk("span", "mono", f[0]), mk("div", "sub", f[1]));
+    const up = mk("button", "btn", "↑"), dn = mk("button", "btn", "↓");
+    up.disabled = i === 0; dn.disabled = i === fallback.length - 1;
+    up.setAttribute("aria-label", "เลื่อนขึ้น"); dn.setAttribute("aria-label", "เลื่อนลง");
+    const swap = j => { [fallback[i], fallback[j]] = [fallback[j], fallback[i]]; renderFallback(); };
+    up.onclick = () => swap(i - 1); dn.onclick = () => swap(i + 1);
+    li.append(mk("span", "mono sub", i + 1 + "."), g, up, dn); return li;
+  }));
+}
+
+// ---- SET-CON connectors (default-deny) ----
+const connectors = [
+  { n:"Google Sheets", d:"สรุปเหตุรายเดือน → sheet IT", st:["ok", "เชื่อมแล้ว"] },
+  { n:"Google Calendar", d:"เวร on-call + นัดซ่อม", st:["ok", "เชื่อมแล้ว"] },
+  { n:"REST webhook", d:"ERP โรงงาน (ยังไม่ตั้ง URL)", st:["warn", "ยังไม่ตั้งค่า"] },
+];
+const ACTIONS = ["sheets.read", "sheets.append", "calendar.read", "calendar.create", "webhook.post"];
+const acl = { "sheets.read":["exec", "acc", "it"], "sheets.append":["it"], "calendar.read":["exec", "prod", "it"], "calendar.create":["it"], "webhook.post":[] };
+function renderCon() {
+  $("conCards").replaceChildren(...connectors.map(c => {
+    const card = mk("div", "card"), h = mk("div", "h", c.n), b = mk("div", "b");
+    const st = pill(...c.st); st.style.marginLeft = "auto"; h.appendChild(st);
+    const cut = mk("button", "btn danger", c.st[0] === "ok" ? "ตัดการเชื่อม" : "ตั้งค่า");
+    if (c.st[0] === "ok") confirmClick(cut, "ยืนยันตัด?", () => { c.st = ["off", "ตัดแล้ว"]; renderCon(); });
+    else cut.className = "btn";
+    b.append(mk("div", "sub", c.d), cut); cut.style.marginTop = "8px";
+    card.append(h, b); return card;
+  }));
+}
+function renderAcl() {
+  const hr = mk("tr"); hr.appendChild(mk("th", "", "การกระทำ")); depts.forEach(d => hr.appendChild(mk("th", "", d.code)));
+  $("aclHead").replaceChildren(hr);
+  fillRows($("aclRows"), ACTIONS.map(a => [[a, "mono"], ...depts.map(d => {
+    const cb = checkbox(acl[a].includes(d.code), v => { acl[a] = v ? [...acl[a], d.code] : acl[a].filter(x => x !== d.code); aclCount(); });
+    cb.setAttribute("aria-label", a + " " + d.code); return cb;
+  })]));
+  aclCount();
+}
+function aclCount() { const n = ACTIONS.reduce((s, a) => s + acl[a].length, 0); $("aclCount").textContent = "อนุญาต " + n + " จาก " + ACTIONS.length * depts.length; }
+
+// ---- SET-AUD append-only audit log with a hash chain ----
+const auditLog = [];
+function appendLog(actor, action, target, time) {
+  const prev = auditLog.length ? auditLog[auditLog.length - 1].hash : "00000000";
+  const row = { time:time || new Date().toTimeString().slice(0, 8), actor, action, target, prev };
+  row.hash = hash8(prev + "|" + row.time + "|" + actor + "|" + action + "|" + target);
+  auditLog.push(row);
+}
+[["07:30:02", "system", "login", "it_admin (Google)"], ["07:41:12", "system", "incident.open", "INC-0042 sw-core"],
+ ["07:42:30", "assistant", "action.propose", "APR-0042 restart Gi0/1"], ["07:48:05", "วิภา", "action.approve", "APR-0042"],
+ ["07:48:40", "วิภา", "workorder.create", "WO-0107"], ["07:50:11", "สมชาย", "user.invite", "store@factory.example"],
+ ["07:51:02", "วิภา", "llm.policy", "acc → local ollama"]].forEach(r => appendLog(r[1], r[2], r[3], r[0]));
+// Recompute every hash from its row + the previous hash; the first mismatch is where the chain broke.
+function verifyLog() {
+  let prev = "00000000";
+  for (let i = 0; i < auditLog.length; i++) {
+    const r = auditLog[i], target = i === 2 && $("logTamper").checked ? "APR-0042 restart ALL ports" : r.target;
+    if (r.prev !== prev || hash8(prev + "|" + r.time + "|" + r.actor + "|" + r.action + "|" + target) !== r.hash) return i;
+    prev = r.hash;
+  }
+  return -1;
+}
+function renderLog() {
+  const tampered = $("logTamper").checked;
+  $("logCount").textContent = auditLog.length + " แถว";
+  fillRows($("logRows"), auditLog.map((r, i) => [[r.time, "mono"], r.actor, [r.action, "mono"],
+    i === 2 && tampered ? ["APR-0042 restart ALL ports", "mono"] : [r.target, "mono"], [r.prev.slice(0, 4) + " → " + r.hash.slice(0, 6), "mono"]]).reverse());
+}
+function initLog() {
+  $("logVerify").onclick = () => {
+    const bad = verifyLog(), out = $("logResult");
+    out.replaceChildren(bad < 0 ? pill("ok", "✓ intact · " + auditLog.length + "/" + auditLog.length + " แถว") : pill("down", "✗ chain ขาดที่แถว " + (bad + 1) + " (" + auditLog[bad].time + ")"));
+  };
+  $("logTamper").onchange = () => { renderLog(); $("logResult").textContent = "ข้อมูลเปลี่ยน · กดตรวจอีกครั้ง"; };
+  renderLog();
+}
+
+// ---- SET-WIZ setup wizard ----
+const WIZ = ["องค์กร", "ผู้ใช้", "ผัง", "อุปกรณ์", "นโยบาย AI", "ตรวจทาน"];
+let wizStep = 1;
+function wizFill() {
+  $("wizUsers").replaceChildren(...users.map(u => mk("li", "", u[0] + " · " + u[2] + " · " + u[3])));
+  $("wizFloors").replaceChildren(...floors.map(f => mk("li", "", f.id + " · " + f.b + " " + f.f + " · " + (f.st === "ok" ? "valid" : "warning"))));
+  $("wizDevN").textContent = devices.length; $("wizCritN").textContent = devices.filter(d => d[3]).length;
+  $("wizLlm").replaceChildren(...depts.map(d => mk("li", "", d.n + " (" + d.cls + ") → " + d.llm)));
+  const bad = depts.filter(d => d.llm === "claude api" && d.cls === "confidential");
+  const diff = [["a", "+ ผู้ใช้ " + users.length + " คน (invite-only)"], ["a", "+ ผัง " + floors.length + " ชั้น"], ["a", "+ อุปกรณ์ " + devices.length + " รายการ"],
+    ["c", "~ นโยบาย AI " + depts.length + " แผนก"], ["r", "- webhook ปิดไว้ (default-deny)"], ...bad.map(d => ["r", "! " + d.n + ": confidential → claude api (ต้องแก้ก่อน)"])];
+  $("wizDiff").replaceChildren(...diff.map(([c, t]) => mk("li", c, t)));
+}
+function renderWiz() {
+  $("wizSteps").replaceChildren(...WIZ.map((n, i) => {
+    const s = mk("button", "s" + (i + 1 < wizStep ? " done" : i + 1 === wizStep ? " on" : "")), dot = mk("i", "", i + 1 < wizStep ? "✓" : String(i + 1));
+    s.append(dot, mk("span", "", n)); s.onclick = () => { wizStep = i + 1; renderWiz(); relink(); }; return s;
+  }));
+  document.querySelectorAll("#v-wiz [data-step]").forEach(d => d.hidden = +d.dataset.step !== wizStep);
+  $("wizTitle").textContent = wizStep + ". " + WIZ[wizStep - 1]; $("wizNo").textContent = "STEP " + wizStep + "/6";
+  wizFill();
+  const last = wizStep === WIZ.length;
+  $("wizBack").disabled = wizStep === 1;
+  $("wizNext").textContent = last ? "ยืนยันและเริ่มใช้งาน" : "ถัดไป →";
+  $("wizNext").disabled = last && !$("wizConsent").checked;
+  $("wizMsg").textContent = last && !$("wizConsent").checked ? "ต้องติ๊กยืนยันก่อน" : "";
+}
+function initWiz() {
+  $("wizBack").onclick = () => { wizStep--; renderWiz(); relink(); };
+  $("wizNext").onclick = () => {
+    if (wizStep < WIZ.length) { wizStep++; renderWiz(); relink(); return; }
+    $("wizMsg").textContent = "ตั้งค่าเสร็จ (จำลอง) · บันทึกลง audit log แล้ว"; appendLog("it_admin", "setup.complete", "wizard v1"); renderLog();
+  };
+  $("wizConsent").onchange = renderWiz;
+  renderWiz();
+}
+
+renderUsers();
+drawFloor("1F");
+initWo(); initTkt(); initFdr(); initAud(); renderBkp(); initKb();
+initDept(); initFlr(); initDev(); renderAlr(); renderLlm(); renderFallback(); renderCon(); renderAcl(); initLog(); initWiz();
+show("v-map", "", document.querySelector(".feat.on"));
+</script>
+</body>
+</html>

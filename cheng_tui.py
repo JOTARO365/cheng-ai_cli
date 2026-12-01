@@ -109,8 +109,10 @@ class PromptInput(Input):
                 menu.action_cursor_down(); event.prevent_default(); event.stop()
             elif event.key == "up":
                 menu.action_cursor_up(); event.prevent_default(); event.stop()
-            elif event.key in ("enter", "tab"):
-                self.app.accept_menu(); event.prevent_default(); event.stop()
+            elif event.key == "enter":
+                self.app.accept_menu(run=True); event.prevent_default(); event.stop()
+            elif event.key == "tab":
+                self.app.accept_menu(run=False); event.prevent_default(); event.stop()
             elif event.key == "escape":
                 menu.display = False; event.prevent_default(); event.stop()
             return
@@ -367,16 +369,16 @@ class JotaroTUI(App):
         menu.display = True
         menu.highlighted = 0
 
-    def accept_menu(self, index: int | None = None) -> None:
-        """Insert the highlighted option into the prompt. A command that takes an
-        argument (/model, /users…) leaves a trailing space so the value list opens
-        next; anything else is a final pick that closes the menu."""
+    def accept_menu(self, index: int | None = None, *, run: bool = False) -> None:
+        """Apply the highlighted option. A command that needs an argument (/model, /users…)
+        gets a trailing space and reopens the value list; anything else is a final pick.
+        run=True (Enter / click) runs a final pick immediately; run=False (Tab) only
+        completes the line so the user can edit before running."""
         menu = self.menu
         i = menu.highlighted if index is None else index
         if not menu.display or i is None or i >= len(self._menu_opts):
             return
         chosen, _label = self._menu_opts[i]
-        prompt = self.query_one("#prompt", PromptInput)
         if self._menu_kind == "cmd":
             takes_arg = chosen in {"/model", "/users", "/skills", "/summarize", "/remember"}
             new, final = chosen + (" " if takes_arg else ""), not takes_arg
@@ -386,8 +388,12 @@ class JotaroTUI(App):
             new, final = f"/users {chosen}", True
         else:
             return
+        if final and run:
+            self._execute_line(new)           # one Enter: complete AND run
+            return
+        prompt = self.query_one("#prompt", PromptInput)
         if final:
-            self._closing = True          # the Changed this triggers must NOT reopen
+            self._closing = True              # the Changed this triggers must NOT reopen
             menu.display = False
         prompt.value = new
         prompt.cursor_position = len(new)
@@ -402,15 +408,21 @@ class JotaroTUI(App):
 
     @on(OptionList.OptionSelected, "#menu")
     def _on_menu_selected(self, event: OptionList.OptionSelected) -> None:
-        self.accept_menu(event.option_index)
+        self.accept_menu(event.option_index, run=True)        # clicking an item runs it
 
     @on(Input.Submitted, "#prompt")
     def _submit(self, event: Input.Submitted) -> None:
+        self._execute_line(event.value)
+
+    def _execute_line(self, text: str) -> None:
+        """Run one input line (a / command or a question). Always clears + refocuses the
+        prompt so the field is ready for the next input — the field never goes 'dead'."""
         self.menu.display = False
-        text = event.value.strip()
         prompt = self.query_one("#prompt", PromptInput)
         prompt.value = ""
+        text = (text or "").strip()
         if not text:
+            prompt.focus()
             return
         prompt.remember(text)
         log = self.query_one("#chat", RichLog)
@@ -435,6 +447,7 @@ class JotaroTUI(App):
         elif res.do in ("login", "passwd", "users", "summarize"):
             log.write(Text(f"/{res.do} isn't available in the TUI yet — use the CLI",
                            style="grey58"))
+        prompt.focus()                                        # keep focus on the input
 
     @work(thread=True)
     def _ask(self, text: str) -> None:

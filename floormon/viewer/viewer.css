@@ -1,0 +1,298 @@
+/* viewer.css — CHENG Floor Monitor 2D Viewer
+   shadcn-style design tokens, navy-map floor plan, light/dark.
+   D19: no inline styles injected from untrusted data.
+   Sizing rule: #plan targets only the main floor SVG (not .plan svg, which
+   would also affect the small icon SVGs inside .icon-legend). */
+
+/* ---- Colour tokens ---- */
+:root {
+  /* Explicit color-scheme: tell Chrome we handle dark mode ourselves so it
+     does NOT auto-invert SVG presentation attribute colors (wall stroke etc.) */
+  color-scheme: light dark;
+  --background: #fafafa; --card: #ffffff; --foreground: #09090b;
+  --muted: #71717a; --muted-bg: #f4f4f5;
+  --border: #e4e4e7; --ring: #a1a1aa;
+  --primary: #18181b; --primary-fg: #fafafa;
+  --ok: #16a34a; --ok-bg: #dcfce7;
+  --warn: #ca8a04; --warn-bg: #fef9c3;
+  --down: #dc2626; --down-bg: #fee2e2;
+  --unknown: #a1a1aa;  /* grey — unrecognized / transitional device status (FX-60) */
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.06);
+  --radius: 12px;
+  /* navy-map palette — fixed in both themes (plan is always dark) */
+  --ground: #07080b; --grid-line: rgba(255,255,255,.10);
+  --floor: rgba(14,31,143,.78); --wall: #ffffff;
+  --label: #ffffff; --line-dim: #dfe6ff; --bg: #0e1f8f;
+  --door: #facc15; --stair: #22c55e;
+}
+
+:root[data-theme="dark"] {
+  --background: #09090b; --card: #111113; --foreground: #fafafa;
+  --muted: #a1a1aa; --muted-bg: #1c1c1f;
+  --border: #27272a; --ring: #52525b;
+  --primary: #fafafa; --primary-fg: #09090b;
+  --ok: #4ade80; --ok-bg: rgba(74,222,128,.12);
+  --warn: #facc15; --warn-bg: rgba(250,204,21,.12);
+  --down: #f87171; --down-bg: rgba(248,113,113,.14);
+  --unknown: #71717a;
+  --shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+
+:root[data-theme="light"] {
+  --background: #fafafa; --card: #ffffff; --foreground: #09090b;
+  --muted: #71717a; --muted-bg: #f4f4f5;
+  --border: #e4e4e7; --ring: #a1a1aa;
+  --primary: #18181b; --primary-fg: #fafafa;
+  --ok: #16a34a; --ok-bg: #dcfce7;
+  --warn: #ca8a04; --warn-bg: #fef9c3;
+  --down: #dc2626; --down-bg: #fee2e2;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #09090b; --card: #111113; --foreground: #fafafa;
+    --muted: #a1a1aa; --muted-bg: #1c1c1f;
+    --border: #27272a; --ring: #52525b;
+    --primary: #fafafa; --primary-fg: #09090b;
+    --ok: #4ade80; --ok-bg: rgba(74,222,128,.12);
+    --warn: #facc15; --warn-bg: rgba(250,204,21,.12);
+    --down: #f87171; --down-bg: rgba(248,113,113,.14);
+    --unknown: #71717a;
+    --shadow: 0 1px 2px rgba(0,0,0,.4);
+  }
+}
+
+/* ---- Reset & base ---- */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: "Inter", "Noto Sans Thai", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Inline icon SVGs */
+svg.i {
+  width: 16px; height: 16px; fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+
+/* ---- Top bar ---- */
+.topbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 14px; padding: 10px 20px;
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 600; letter-spacing: -.01em;
+}
+
+.logo {
+  width: 28px; height: 28px; border-radius: 8px;
+  background: var(--primary); color: var(--primary-fg);
+  display: grid; place-items: center;
+}
+
+.sp { flex: 1; }
+
+/* ---- Buttons ---- */
+button { font: inherit; font-size: 13px; cursor: pointer; color: var(--foreground); }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--card);
+  font-weight: 500; transition: background .15s;
+}
+
+.btn:hover { background: var(--muted-bg); }
+.btn.icon { width: 34px; padding: 0; justify-content: center; }
+
+/* ---- Floor-selector segmented control (T-04d) ---- */
+.seg {
+  display: inline-flex; padding: 3px; gap: 2px;
+  background: var(--muted-bg); border-radius: 10px;
+}
+.seg button {
+  border: 0; background: transparent; padding: 5px 12px;
+  border-radius: 7px; color: var(--muted); font-weight: 500;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--card); color: var(--foreground);
+  box-shadow: var(--shadow);
+}
+
+button:focus-visible,
+tr:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* ---- Page wrapper ---- */
+.wrap { max-width: 1440px; margin: 0 auto; padding: 16px 20px 20px; }
+
+.title {
+  display: flex; align-items: flex-end; gap: 12px;
+  margin-bottom: 16px; flex-wrap: wrap;
+}
+
+.title h1 { font-size: 22px; margin: 0; letter-spacing: -.02em; font-weight: 650; }
+.title p  { margin: 2px 0 0; color: var(--muted); }
+
+/* ---- KPI cards ---- */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px; margin-bottom: 16px;
+}
+
+@media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.kpi {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow);
+  display: flex; justify-content: space-between; align-items: flex-start;
+}
+
+.kpi .lab { color: var(--muted); font-size: 13px; font-weight: 500; }
+.kpi .num { font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin-top: 4px; }
+
+.kpi .ico {
+  width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+}
+
+.kpi.down .ico,
+.kpi.lost .ico { background: var(--down-bg); color: var(--down); }
+.kpi.warn .ico  { background: var(--warn-bg); color: var(--warn); }
+.kpi.ok   .ico  { background: var(--ok-bg);   color: var(--ok);   }
+
+/* ---- Two-column main layout ---- */
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; }
+
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+
+/* ---- Cards ---- */
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
+}
+
+.card-h {
+  display: flex; align-items: center; gap: 8px; padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card-h h2  { font-size: 15px; margin: 0; font-weight: 600; }
+.card-h .sub { color: var(--muted); font-size: 12px; }
+.card-b { padding: 6px 8px 8px; }
+.cards  { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---- Floor plan container ---- */
+.plan { position: relative; background: #07080b; }
+
+/* Main floor SVG only — do NOT use ".plan svg" (breaks icon-legend small SVGs) */
+#plan { display: block; width: 100%; height: 78vh; min-height: 520px; }
+
+
+/* ---- Icon legend (card header inline, no innerHTML; FX-60) ---- */
+.icon-legend {
+  /* FX-60: moved to card header; no longer an absolute SVG overlay */
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 12px; font-size: 12px; color: var(--muted); margin-right: 8px;
+}
+
+.icon-legend .t { font-weight: 600; color: var(--foreground); }
+
+.icon-legend span { display: flex; align-items: center; gap: 6px; }
+.icon-legend svg  { width: 18px; height: 18px; flex: none; }
+
+/* ---- Misc chrome ---- */
+.legend  { display: flex; gap: 6px; flex-wrap: wrap; }
+.count   {
+  font-size: 12px; font-weight: 600; background: var(--down);
+  color: #fff; border-radius: 999px; padding: 1px 8px;
+}
+
+/* ---- Tables ---- */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th    { color: var(--muted); font-weight: 500; text-align: left; padding: 8px; font-size: 12px; }
+td    { padding: 9px 8px; border-top: 1px solid var(--border); }
+
+tbody tr { transition: background .12s; }
+tbody tr:hover { background: var(--muted-bg); }
+tr.alert     { cursor: pointer; }
+tr.alert.sel { background: var(--down-bg); }
+
+/* ---- Status pills ---- */
+.st, .pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500;
+  padding: 2px 9px 2px 7px; border-radius: 999px; white-space: nowrap;
+}
+
+.st::before,
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+.st.ok,   .pill.ok   { color: var(--ok);   background: var(--ok-bg);   }
+.st.warn, .pill.warn { color: var(--warn); background: var(--warn-bg); }
+.st.down, .st.lost,
+.pill.down           { color: var(--down); background: var(--down-bg); }
+
+/* ---- Summary chip ---- */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500;
+  padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); background: var(--card);
+}
+
+.chip.bad { color: var(--down); background: var(--down-bg); border-color: transparent; }
+
+.chip.bad::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--down); animation: pulse 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) { .chip.bad::before { animation: none; } }
+
+/* ---- Error banner (strip at top of map; does NOT dim the map below it) ---- */
+/* WHY not inset:0 / full overlay: hiding it dims 70% of the map behind a black layer,
+   making the floor plan unreadable during transient reconnects (coordinator note FX-75). */
+.error-banner {
+  position: absolute; inset: 0 0 auto 0;   /* top strip, full width, auto height */
+  z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(7,8,11,.88); color: #f87171;
+  font-size: 14px; padding: 8px 20px; text-align: center;
+  border-bottom: 1px solid rgba(248,113,113,.35);
+}
+/* WHY: display:flex above overrides the [hidden] attribute, so we must force display:none */
+.error-banner[hidden] { display: none; }
+
+/* ---- Misc ---- */
+.empty { color: var(--muted); font-size: 13px; padding: 16px 8px; text-align: center; }
+.note  { font-size: 12px; color: var(--muted); margin-top: 14px; }
+
+/* ---- Mobile gutter ---- */
+@media (max-width: 480px) { .wrap { padding: 12px 16px 16px; } }
+
+/* ---- Animations ---- */
+@keyframes blink   { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
+@keyframes pulse   {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--down) 55%, transparent); }
+  100% { box-shadow: 0 0 0 8px transparent; }
+}
+
+.blink { animation: blink 1s steps(2, start) infinite; }
+
+@media (prefers-reduced-motion: reduce) { .blink { animation: none; } }
+
+/* T-09d: floor selector + language button must fit a 375px screen. */
+@media (max-width: 640px) {
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+}

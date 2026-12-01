@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ต้นแบบ: เพิ่มผัง — VISSANIC</title>
+<style>
+  :root{--paper:#f7f9fc;--paper-2:#eef3fa;--card:#fff;--ink:#1e4fa8;--ink-soft:#5b7fc2;--ink-faint:#c9d8ef;
+    --fg:#1d2939;--muted:#667085;--border:#cfdcef;--down:#c4322b;--warn:#b26a00;--warn-bg:#fff3d6;--ok:#14804a;--ok-bg:#e3f5ea;
+    --room:#e8f0fc;--font:"IBM Plex Sans Thai",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,monospace}
+  *{box-sizing:border-box} [hidden]{display:none!important}
+  body{margin:0;color:var(--fg);font:14px/1.55 var(--font);background-color:var(--paper);
+    background-image:linear-gradient(rgba(30,79,168,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(30,79,168,.13) 1px,transparent 1px),
+      linear-gradient(rgba(30,79,168,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(30,79,168,.07) 1px,transparent 1px);
+    background-size:100px 100px,100px 100px,20px 20px,20px 20px}
+  main{max-width:1300px;margin:0 auto;padding:16px}
+  .title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  h1{font-size:20px;color:var(--ink);margin:0} .code{font:11px var(--mono);color:var(--ink-soft)} .sp{flex:1}
+  .note{font-size:12px;color:var(--muted);margin:6px 0 0}
+  .proto{font:11px var(--mono);border:1px dashed var(--warn);color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:2px 8px}
+  .card{background:var(--card);border:1.5px solid var(--border);border-radius:6px;margin-bottom:12px}
+  .card>.h{padding:8px 12px;border-bottom:1px dashed var(--ink-faint);color:var(--ink);font-weight:600}
+  .card>.b{padding:10px 12px}
+  .btn{border:1.5px solid var(--border);background:var(--card);color:var(--fg);border-radius:6px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .btn:hover{border-color:var(--ink-soft)} .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.on{border-color:var(--ink);color:var(--ink);background:var(--paper-2);font-weight:600} .btn.danger{color:var(--down)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  input,select{font:inherit;font-size:13px;border:1.5px solid var(--border);border-radius:6px;padding:5px 8px;background:#fff;color:var(--fg);min-width:0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .list-row{display:flex;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px dashed var(--ink-faint);cursor:pointer}
+  .list-row:last-child{border-bottom:0} .list-row.on{background:var(--paper-2)} .list-row .grow{flex:1;min-width:0}
+  .m{font:11px var(--mono);color:var(--muted)}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .field{display:grid;grid-template-columns:84px 1fr;gap:8px;align-items:center;margin-bottom:7px}
+  .field label{color:var(--muted);font-size:12px}
+  #canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair;background:#fff;border-radius:0 0 5px 5px}
+  .msg{padding:8px 12px;border-radius:6px;font-size:13px;margin-bottom:12px;border:1.5px solid}
+  .msg.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .msg.bad{background:#fde4e2;border-color:var(--down);color:var(--down)}
+</style>
+</head>
+<body>
+<main>
+  <!-- หน้าเดิม "ผังอาคารและชั้น" ที่มีปุ่มเพิ่มผัง -->
+  <section id="listView">
+    <div class="title"><h1>ผังอาคารและชั้น</h1><span class="code">SET-FLR</span><span class="proto">ต้นแบบ · ยังไม่บันทึกจริง</span><span class="sp"></span>
+      <button class="btn primary" id="addPlan">+ เพิ่มผัง</button></div>
+    <div class="card"><div class="h">ผังของฉัน</div><div id="plans"></div></div>
+  </section>
+
+  <section id="editView" hidden>
+    <div class="title"><h1>เพิ่มผัง</h1><span class="code">SET-FLR · NEW</span><span class="proto">ต้นแบบ · ยังไม่บันทึกจริง</span><span class="sp"></span>
+      <button class="btn" id="cancel">ยกเลิก</button><button class="btn primary" id="save">ตรวจและบันทึก</button></div>
+    <div id="msg" class="msg" role="status" hidden></div>
+    <div class="card"><div class="b row">
+      <input id="planName" placeholder="ชื่อผัง เช่น ห้องของฉัน" aria-label="ชื่อผัง" style="flex:1;max-width:300px">
+      <span class="m">วิธีสร้างห้อง:</span>
+      <button class="btn on" data-way="draw">วาดเอง</button><button class="btn" data-way="image">อัปโหลดรูป ให้ AI วาด</button>
+    </div>
+    <div class="b" id="imageBox" hidden style="border-top:1px dashed var(--ink-faint)">
+      <div class="row"><input type="file" id="file" accept="image/png,image/jpeg" aria-label="รูปแปลน">
+        <label class="row" style="gap:6px"><input type="checkbox" id="consent">ยินยอมส่งรูปนี้ให้ AI</label>
+        <button class="btn primary" id="draft" disabled>ให้ AI วาดห้อง</button></div>
+      <p class="note">AI วาดเฉพาะผนังและชื่อห้อง แล้วคุณแก้ต่อได้ · อุปกรณ์และสาย LAN คุณใส่เอง<br>
+        ตอนนี้ยังไม่ได้ต่อ AI ที่อ่านรูปได้ ปุ่มในต้นแบบนี้จะวางห้องตัวอย่างให้ดูเท่านั้น</p>
+    </div></div>
+
+    <div class="grid">
+      <div class="card"><div class="h row">
+          <button class="btn on" data-tool="room">① ห้อง</button><button class="btn" data-tool="erase">ลบ</button>
+          <button class="btn" data-tool="device">② อุปกรณ์</button><button class="btn" data-tool="link">③ สาย LAN</button>
+          <span class="m" id="hint" style="font-weight:400"></span></div>
+        <svg id="canvas" viewBox="0 0 640 480" role="img" aria-label="ตารางวาดผัง"></svg>
+      </div>
+      <div>
+        <div class="card" id="deviceCard" hidden><div class="h">อุปกรณ์ที่เลือก</div><div class="b">
+          <div class="field"><label for="dId">รหัส</label><input id="dId"></div>
+          <div class="field"><label for="dType">ชนิด</label><select id="dType"></select></div>
+          <div class="field"><label for="dIp">IP</label><input id="dIp" placeholder="192.168.1.20" inputmode="decimal"></div>
+          <div class="field"><label>การตรวจ</label><span class="row"><label class="row" style="gap:6px"><input type="checkbox" id="dSleeps">พักจอแล้วหายได้</label>
+            <label class="row" style="gap:6px"><input type="checkbox" id="dCrit">สำคัญ</label></span></div>
+          <p class="note">"พักจอแล้วหายได้" = ไม่ตอบ ping จะขึ้นสีเทา ไม่แจ้งว่าล่ม · ไม่ใส่ IP = ไม่ถูก ping</p>
+          <button class="btn danger" id="dDelete">ลบอุปกรณ์นี้</button></div></div>
+        <div class="card"><div class="h">ห้อง</div><div id="rooms"></div></div>
+        <div class="card"><div class="h">อุปกรณ์</div><div id="devices"></div></div>
+        <div class="card"><div class="h">สาย LAN <span class="m">ต้นทาง → ปลายทาง</span></div><div id="links"></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const NS = "http://www.w3.org/2000/svg", W = 32, H = 24, S = 20;
+const TYPES = {router:["เราเตอร์","RT"],switch:["สวิตช์","SW"],ap:["Wi-Fi AP","AP"],server:["เซิร์ฟเวอร์","SV"],pc:["คอมตั้งโต๊ะ","PC"],
+  laptop:["โน้ตบุ๊ก","NB"],tablet:["แท็บเล็ต","TB"],phone:["มือถือ","PH"],printer:["ปริ้นเตอร์","PR"],camera:["กล้อง","CM"]};
+const SLEEPY = ["laptop","tablet","phone"];
+const HINTS = {room:"ลากบนตารางเพื่อวาดห้องสี่เหลี่ยม (ลากทับห้องเดิมที่เลือก = ต่อเติม)",erase:"ลากเพื่อลบพื้นที่",
+  device:"คลิกช่องในห้องเพื่อวาง · คลิกอุปกรณ์เพื่อแก้ไข",link:"คลิกต้นทาง แล้วคลิกปลายทาง"};
+let plan, tool = "room", room = -1, picked = null, linkFrom = null, drag = null;
+const saved = [];
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const svg = (tag, attrs, parent = $("canvas")) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+const key = (x, y) => x + "," + y;
+const device = id => plan.devices.find(d => d.id === id);
+
+function say(text, ok) { const m = $("msg"); m.hidden = !text; m.textContent = text; m.className = "msg " + (ok ? "ok" : "bad"); }
+
+function render() {
+  const c = $("canvas"); c.replaceChildren();
+  for (let x = 0; x <= W; x++) svg("line", {x1:x*S,y1:0,x2:x*S,y2:H*S,stroke:"#e3ecf8"});
+  for (let y = 0; y <= H; y++) svg("line", {x1:0,y1:y*S,x2:W*S,y2:y*S,stroke:"#e3ecf8"});
+  plan.rooms.forEach((r, i) => {
+    r.cells.forEach(k => {
+      const [x, y] = k.split(",").map(Number);
+      svg("rect", {x:x*S,y:y*S,width:S,height:S,fill:i === room ? "#d3e2fb" : "#e8f0fc"});
+      [[0,-1,0,0,1,0],[0,1,0,1,1,1],[-1,0,0,0,0,1],[1,0,1,0,1,1]].forEach(([dx,dy,ax,ay,bx,by]) => {
+        if (!r.cells.has(key(x+dx, y+dy))) svg("line", {x1:(x+ax)*S,y1:(y+ay)*S,x2:(x+bx)*S,y2:(y+by)*S,stroke:"#1e4fa8","stroke-width":2});
+      });
+    });
+    const pts = [...r.cells].map(k => k.split(",").map(Number));
+    const top = Math.min(...pts.map(p => p[1])), row = pts.filter(p => p[1] === top);
+    svg("text", {x:(row.reduce((a, p) => a + p[0] + .5, 0)/row.length)*S,y:top*S+14,"text-anchor":"middle","font-size":12,"font-weight":600,fill:"#1e4fa8"}).textContent = r.name;
+  });
+  plan.links.forEach(l => { const a = device(l.from), b = device(l.to);
+    svg("path", {d:`M${(a.x+.5)*S} ${(a.y+.5)*S}H${(b.x+.5)*S}V${(b.y+.5)*S}`,fill:"none",stroke:"#5b7fc2","stroke-width":1.5,"stroke-dasharray":"5 3"}); });
+  plan.devices.forEach(d => {
+    const g = svg("g", {});
+    const on = d.id === picked || d.id === linkFrom;
+    svg("circle", {cx:(d.x+.5)*S,cy:(d.y+.5)*S,r:on?12:10,fill:on?"#1e4fa8":"#fff",stroke:"#1e4fa8","stroke-width":2}, g);
+    svg("text", {x:(d.x+.5)*S,y:(d.y+.5)*S+3,"text-anchor":"middle","font-size":8,"font-weight":700,fill:on?"#fff":"#1e4fa8"}, g).textContent = TYPES[d.type][1];
+    svg("text", {x:(d.x+.5)*S,y:(d.y+1.5)*S+3,"text-anchor":"middle","font-size":9,fill:"#1d2939",stroke:"#fff","stroke-width":3,"paint-order":"stroke"}, g).textContent = d.id;
+  });
+  if (drag) svg("rect", {x:Math.min(drag.a[0],drag.b[0])*S,y:Math.min(drag.a[1],drag.b[1])*S,width:(Math.abs(drag.a[0]-drag.b[0])+1)*S,
+    height:(Math.abs(drag.a[1]-drag.b[1])+1)*S,fill:tool === "erase" ? "rgba(196,50,43,.18)" : "rgba(30,79,168,.18)",stroke:tool === "erase" ? "#c4322b" : "#1e4fa8"});
+  lists();
+}
+
+function emptyRow(text) { return el("div", {className:"list-row m", textContent:text}); }
+function lists() {
+  $("rooms").replaceChildren(...(plan.rooms.length ? plan.rooms.map((r, i) => {
+    const name = el("input", {value:r.name, className:"grow", ariaLabel:"ชื่อห้อง"});
+    name.onfocus = () => { room = i; };
+    name.onchange = () => { r.name = name.value.trim() || r.name; render(); };
+    const del = el("button", {className:"btn danger", textContent:"ลบ"});
+    del.onclick = () => { removeDevices(d => r.cells.has(key(d.x, d.y))); plan.rooms.splice(i, 1); room = -1; render(); };
+    const row = el("div", {className:"list-row" + (i === room ? " on" : "")}, name, del);
+    row.onclick = e => { if (e.target === row) { room = room === i ? -1 : i; render(); } };
+    return row;
+  }) : [emptyRow("ยังไม่มีห้อง — ลากบนตาราง")]));
+  $("devices").replaceChildren(...(plan.devices.length ? plan.devices.map(d => {
+    const row = el("div", {className:"list-row" + (d.id === picked ? " on" : "")}, el("b", {textContent:TYPES[d.type][1]}),
+      el("span", {className:"grow", textContent:d.id}), el("span", {className:"m", textContent:d.ip || "ไม่มี IP"}));
+    row.onclick = () => { picked = d.id; showDevice(); render(); };
+    return row;
+  }) : [emptyRow("ยังไม่มีอุปกรณ์")]));
+  $("links").replaceChildren(...(plan.links.length ? plan.links.map((l, i) => {
+    const del = el("button", {className:"btn danger", textContent:"ลบ"});
+    del.onclick = () => { plan.links.splice(i, 1); render(); };
+    return el("div", {className:"list-row"}, el("span", {className:"grow m", textContent:l.from + " → " + l.to}), del);
+  }) : [emptyRow("ยังไม่มีสาย")]));
+}
+
+function removeDevices(test) {
+  const gone = new Set(plan.devices.filter(test).map(d => d.id));
+  plan.devices = plan.devices.filter(d => !gone.has(d.id));
+  plan.links = plan.links.filter(l => !gone.has(l.from) && !gone.has(l.to));
+  if (gone.has(picked)) { picked = null; showDevice(); }
+}
+function showDevice() {
+  const d = device(picked); $("deviceCard").hidden = !d; if (!d) return;
+  $("dId").value = d.id; $("dType").value = d.type; $("dIp").value = d.ip; $("dSleeps").checked = d.sleeps; $("dCrit").checked = d.critical;
+}
+function cellAt(e) {
+  const box = $("canvas").getBoundingClientRect();
+  const clamp = (v, max) => Math.max(1, Math.min(max - 2, v));
+  return [clamp(Math.floor((e.clientX - box.left) / box.width * W), W), clamp(Math.floor((e.clientY - box.top) / box.height * H), H)];
+}
+function applyDrag() {
+  const cells = [];
+  for (let x = Math.min(drag.a[0],drag.b[0]); x <= Math.max(drag.a[0],drag.b[0]); x++)
+    for (let y = Math.min(drag.a[1],drag.b[1]); y <= Math.max(drag.a[1],drag.b[1]); y++) cells.push(key(x, y));
+  if (tool === "erase") {
+    plan.rooms.forEach(r => cells.forEach(k => r.cells.delete(k)));
+    plan.rooms = plan.rooms.filter(r => r.cells.size); room = -1;
+    removeDevices(d => cells.includes(key(d.x, d.y)));
+    return;
+  }
+  const free = cells.filter(k => !plan.rooms.some((r, i) => i !== room && r.cells.has(k)));
+  if (!free.length) return;
+  if (room < 0) { plan.rooms.push({name:"ห้อง " + (plan.rooms.length + 1), cells:new Set()}); room = plan.rooms.length - 1; }
+  free.forEach(k => plan.rooms[room].cells.add(k));
+  room = -1;
+}
+function tap(x, y) {
+  const here = plan.devices.find(d => d.x === x && d.y === y);
+  if (tool === "link") {
+    if (!here) return say("คลิกที่ตัวอุปกรณ์", false);
+    if (!linkFrom) { linkFrom = here.id; return say("ต้นทาง: " + here.id + " — คลิกปลายทาง", true); }
+    const from = linkFrom; linkFrom = null;
+    const reaches = (a, b) => a === b || plan.links.some(l => l.from === a && reaches(l.to, b));
+    if (reaches(here.id, from)) return say("สายนี้จะวนเป็นวง จึงเพิ่มไม่ได้", false);
+    if (!plan.links.some(l => l.from === from && l.to === here.id)) plan.links.push({from, to:here.id});
+    return say("", true);
+  }
+  if (here) { picked = here.id; return showDevice(); }
+  if (!plan.rooms.some(r => r.cells.has(key(x, y)))) return say("วางอุปกรณ์ได้เฉพาะในห้อง", false);
+  let n = plan.devices.length + 1; while (device("device-" + n)) n++;
+  plan.devices.push({id:"device-" + n, type:"laptop", ip:"", x, y, sleeps:true, critical:false});
+  picked = "device-" + n; showDevice(); say("", true);
+}
+
+const canvas = $("canvas");
+canvas.onpointerdown = e => { const p = cellAt(e);
+  if (tool === "room" || tool === "erase") { canvas.setPointerCapture(e.pointerId); drag = {a:p, b:p}; } else tap(...p); render(); };
+canvas.onpointermove = e => { if (drag) { drag.b = cellAt(e); render(); } };
+canvas.onpointerup = () => { if (drag) { applyDrag(); drag = null; render(); } };
+canvas.onpointercancel = () => { drag = null; render(); };
+
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => {
+  tool = b.dataset.tool; linkFrom = null; $("hint").textContent = HINTS[tool];
+  document.querySelectorAll("[data-tool]").forEach(x => x.classList.toggle("on", x === b)); render(); });
+document.querySelectorAll("[data-way]").forEach(b => b.onclick = () => {
+  $("imageBox").hidden = b.dataset.way !== "image";
+  document.querySelectorAll("[data-way]").forEach(x => x.classList.toggle("on", x === b)); });
+const canDraft = () => { $("draft").disabled = !($("file").files.length && $("consent").checked); };
+$("file").onchange = $("consent").onchange = canDraft;
+function rect(x0, y0, x1, y1) { const s = new Set(); for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) s.add(key(x, y)); return s; }
+$("draft").onclick = () => {
+  plan.rooms = [{name:"ห้องนอน", cells:rect(2,2,15,14)}, {name:"มุมทำงาน", cells:rect(16,2,28,14)}, {name:"ระเบียง", cells:rect(2,15,28,19)}];
+  plan.devices = []; plan.links = []; picked = null; showDevice(); say("ตัวอย่าง: AI วาดร่างห้องให้แล้ว ตรวจและแก้ได้", true); render(); };
+
+for (const [value, [label]] of Object.entries(TYPES)) $("dType").add(new Option(label, value));
+$("dId").onchange = () => { const d = device(picked), v = $("dId").value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(v) || (v !== d.id && device(v))) { say("รหัสใช้ a-z 0-9 - และห้ามซ้ำ", false); return showDevice(); }
+  plan.links.forEach(l => { if (l.from === d.id) l.from = v; if (l.to === d.id) l.to = v; }); d.id = picked = v; say("", true); render(); };
+$("dType").onchange = () => { const d = device(picked); d.type = $("dType").value; d.sleeps = SLEEPY.includes(d.type); showDevice(); render(); };
+$("dIp").onchange = () => { device(picked).ip = $("dIp").value.trim(); render(); };
+$("dSleeps").onchange = () => { device(picked).sleeps = $("dSleeps").checked; };
+$("dCrit").onchange = () => { device(picked).critical = $("dCrit").checked; };
+$("dDelete").onclick = () => { const id = picked; removeDevices(d => d.id === id); render(); };
+
+function problems() {
+  const out = [];
+  if (!$("planName").value.trim()) out.push("ใส่ชื่อผัง");
+  if (!plan.rooms.length) out.push("ต้องมีอย่างน้อย 1 ห้อง");
+  const seen = new Set();
+  plan.devices.forEach(d => { if (!d.ip) return;
+    const p = d.ip.split(".").map(Number), good = /^(\d{1,3}\.){3}\d{1,3}$/.test(d.ip) && p.every(v => v < 256) &&
+      (p[0] === 10 || (p[0] === 172 && p[1] >= 16 && p[1] < 32) || (p[0] === 192 && p[1] === 168));
+    if (!good) out.push(d.id + ": ใช้ IP ในบ้าน/ออฟฟิศเท่านั้น (10.x, 172.16–31.x, 192.168.x)");
+    else if (seen.has(d.ip)) out.push(d.id + ": IP ซ้ำ"); seen.add(d.ip); });
+  return out;
+}
+function list() {
+  $("plans").replaceChildren(...(saved.length ? saved.map(s => el("div", {className:"list-row"},
+    el("span", {className:"grow", textContent:s.name}), el("span", {className:"m", textContent:`${s.rooms} ห้อง · ${s.devices} อุปกรณ์`}),
+    el("button", {className:"btn", textContent:"ดูบนผัง"}), el("button", {className:"btn", textContent:"แก้ไข"}), el("button", {className:"btn danger", textContent:"ลบ"})))
+    : [emptyRow("ยังไม่มีผังของคุณ — กด + เพิ่มผัง")]));
+}
+function open() {
+  plan = {rooms:[], devices:[], links:[]}; room = -1; picked = linkFrom = drag = null; $("planName").value = ""; say("", true); showDevice();
+  $("listView").hidden = true; $("editView").hidden = false; document.querySelector('[data-tool="room"]').click();
+}
+function close() { $("editView").hidden = true; $("listView").hidden = false; list(); }
+$("addPlan").onclick = open; $("cancel").onclick = close;
+$("save").onclick = () => { const p = problems(); if (p.length) return say(p.join(" · "), false);
+  saved.push({name:$("planName").value.trim(), rooms:plan.rooms.length, devices:plan.devices.length}); close(); };
+list();
+</script>
+</body>
+</html>

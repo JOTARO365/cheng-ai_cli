@@ -1,0 +1,14 @@
+{
+  "id": "door_valid",
+  "description": "valid doors array with h and v entries passes both validators",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "Room A", "rect": [1, 1, 14, 7]}],
+    "devices": [{"id": "sw-1", "room": "room-a", "pos": [1, 1], "critical": true, "probe": {"type": "ping"}}],
+    "links": [],
+    "doors": [[1, 1, "h"], [1, 1, "v"]]
+  },
+  "expected": {"ok": true}
+}

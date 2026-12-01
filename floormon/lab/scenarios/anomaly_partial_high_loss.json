@@ -1,0 +1,40 @@
+{
+  "scenario": "anomaly-partial-high-loss",
+  "description": "A minority of devices (below storm threshold) experience sustained high packet loss. Expected: high_loss incident per affected device. Storm (loop_suspected) must NOT be raised because fail ratio is below threshold.",
+  "devices": {
+    "pc-broken-1": {
+      "timeline": [true, true, false, false, false, false, false, false],
+      "critical": false,
+      "note": "PC with high loss — was seen, now consistently failing"
+    },
+    "pc-broken-2": {
+      "timeline": [true, true, false, false, false, false, false, false],
+      "critical": false,
+      "note": "Second PC with high loss"
+    },
+    "sw-core": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": true,
+      "note": "Core switch — healthy"
+    },
+    "ap-meeting": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": true,
+      "note": "Meeting AP — healthy"
+    },
+    "pc-hr-1": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": false,
+      "note": "HR PC — healthy"
+    },
+    "pc-hr-2": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": false,
+      "note": "HR PC 2 — healthy"
+    }
+  },
+  "_notes": {
+    "threshold_note": "storm_ratio and loss_threshold_pct are placeholders until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

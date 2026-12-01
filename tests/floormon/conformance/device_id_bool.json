@@ -1,0 +1,12 @@
+{
+  "id": "device_id_bool",
+  "description": "FX-62: device id must be a non-empty string (true)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "devices": [{"id": true, "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false}
+}

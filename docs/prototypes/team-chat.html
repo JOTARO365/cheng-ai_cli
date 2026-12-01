@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ตัวอย่างหน้าจอแชททีม — VISSANIC</title>
+<!-- Prototype only: sample data, nothing connects anywhere. Same stylesheet as the live app. -->
+<link rel="stylesheet" href="../../floormon/viewer/app.css">
+<style>
+[hidden] { display:none !important; }
+body { display:flex; flex-direction:column; }
+.proto { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; padding:8px 14px; background:#fff7d6; border-bottom:2px dashed #b26a00; font-size:12px; }
+.proto b { color:#7a4a00; }
+.proto .grp { display:flex; align-items:center; gap:6px; }
+.proto button { font:inherit; border:1px solid #d9b25c; background:#fff; border-radius:var(--radius); padding:3px 10px; cursor:pointer; }
+.proto button.on { background:#7a4a00; border-color:#7a4a00; color:#fff; }
+.app { flex:1; min-height:0; height:auto; position:relative; }
+.work { position:relative; }
+.work > main { flex:1; min-height:0; display:flex; flex-direction:column; overflow:auto; }
+
+/* chat panel: one component, used full page (A) and in the drawer (B) */
+.tc { display:grid; grid-template-columns:210px minmax(0,1fr); min-height:0; height:100%; background:var(--card); border:1.5px solid var(--ink); border-radius:var(--radius); overflow:hidden; }
+.tc-chans { border-right:1px dashed var(--ink-faint); background:var(--paper); padding:8px; display:flex; flex-direction:column; gap:4px; }
+.tc-chan { display:grid; grid-template-columns:1fr auto; gap:0 8px; text-align:left; border:1px solid transparent; background:none; border-radius:var(--radius); padding:6px 9px; font:inherit; cursor:pointer; color:var(--fg); }
+.tc-chan:hover { border-color:var(--ink-faint); background:var(--card); }
+.tc-chan.on { border-color:var(--ink); background:var(--card); }
+.tc-chan .nm { font-family:var(--mono); font-weight:600; color:var(--ink); }
+.tc-chan .ds { grid-column:1/-1; font-size:11px; color:var(--muted); }
+.tc-chan .un { font-family:var(--mono); font-size:11px; padding:0 6px; border-radius:99px; background:var(--down-bg); color:var(--down); align-self:center; }
+.tc-main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.tc-head { display:flex; align-items:center; gap:10px; padding:9px 14px; border-bottom:1px dashed var(--ink-faint); flex-wrap:wrap; }
+.tc-head .nm { font-family:var(--mono); font-weight:600; color:var(--ink); }
+.tc-head .st { margin-left:auto; }
+.tc-banner { display:flex; align-items:center; gap:10px; padding:8px 14px; font-size:13px; background:var(--down-bg); color:var(--down); }
+.tc-banner.wait { background:var(--warn-bg); color:var(--warn); }
+.tc-banner button { margin-left:auto; }
+.tc-list { flex:1; min-height:140px; overflow:auto; padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+.tc-since { align-self:center; font-size:11px; color:var(--muted); border-bottom:1px dashed var(--ink-faint); padding:0 10px 2px; }
+.tc-msg { max-width:80%; padding:7px 12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--paper); font-size:13px; overflow-wrap:anywhere; }
+.tc-msg .w { font:11px var(--mono); opacity:.7; display:flex; gap:8px; }
+.tc-msg.me { align-self:flex-end; background:var(--ink); border-color:var(--ink); color:#fff; }
+.tc-msg.bot { background:var(--paper-2); }
+.tc-msg.failed { background:var(--card); border:1.5px dashed var(--down); color:var(--fg); }
+.tc-msg.failed .why { color:var(--down); font-size:12px; margin-top:2px; }
+.tc-inc { border:1.5px solid var(--down); border-left-width:5px; border-radius:var(--radius); padding:8px 12px; font-size:13px; background:var(--card); overflow-wrap:anywhere; }
+.tc-inc.closed { border-color:var(--ok); }
+.tc-inc .w { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:3px; font:11px var(--mono); color:var(--muted); }
+.tc-inc button { margin-top:6px; }
+.tc-foot { border-top:1px dashed var(--ink-faint); }
+.tc-foot .compose { border-top:0; }
+.tc-foot .compose input { min-width:0; }
+.tc-hint { padding:0 14px 8px; font-size:12px; color:var(--muted); }
+.tc-hint.err { color:var(--down); }
+.tc-ro { padding:12px 14px; font-size:13px; color:var(--muted); background:var(--paper); }
+
+/* A: full page */
+#viewChat { flex:1; min-height:0; }
+.fill { display:flex; flex-direction:column; flex:1; min-height:0; }
+
+/* B: drawer over any page */
+.drawer { position:absolute; top:0; right:0; bottom:0; width:min(440px,100%); z-index:20; padding:10px; background:var(--paper); border-left:1.5px solid var(--ink); box-shadow:-8px 0 24px rgba(30,79,168,.18); display:flex; flex-direction:column; gap:8px; }
+.drawer .dh { display:flex; align-items:center; gap:8px; font-weight:600; color:var(--ink); }
+.drawer .dh button { margin-left:auto; }
+.drawer .tc { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); flex:1; }
+.drawer .tc-chans { flex-direction:row; border-right:0; border-bottom:1px dashed var(--ink-faint); overflow-x:auto; }
+.drawer .tc-chan { flex:none; }
+.drawer .tc-chan .ds { display:none; }
+.chatbtn { position:relative; }
+.chatbtn .n { font:11px var(--mono); padding:0 6px; border-radius:99px; background:var(--down-bg); color:var(--down); margin-left:6px; }
+.map-demo { width:100%; max-width:760px; height:auto; display:block; }
+.feat .n { margin-left:2px; }
+/* wide screens: the drawer makes room instead of covering the floor plan */
+@media (min-width:1100px) {
+  .work.with-drawer > .slidebar, .work.with-drawer > main { margin-right:440px; }
+}
+@media (max-width:760px) {
+  .proto { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; }
+  .proto > * { flex:none; }
+  .app { grid-template-columns:minmax(0,1fr); grid-template-rows:56px minmax(0,1fr); height:auto; }
+  aside.settings, .sheet, .brand-sub, .who-txt { display:none; }
+  .tc { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  .tc-chans { flex-direction:row; border-right:0; border-bottom:1px dashed var(--ink-faint); overflow-x:auto; }
+  .tc-chan { flex:none; }
+  .tc-chan .ds { display:none; }
+  .tc-msg { max-width:92%; }
+}
+</style>
+</head>
+<body class="app-blueprint">
+
+<div class="proto" role="group" aria-label="ตัวควบคุมตัวอย่าง">
+  <b>ตัวอย่าง · ข้อมูลสมมติ ยังไม่ต่อระบบจริง</b>
+  <span class="grp">รูปแบบ <button data-set="layout" data-v="a">A · หน้าเต็ม</button><button data-set="layout" data-v="b">B · แผงข้าง</button></span>
+  <span class="grp">ผู้ใช้ <button data-set="role" data-v="it">ทีม IT</button><button data-set="role" data-v="staff">พนักงาน</button></span>
+  <span class="grp">การเชื่อมต่อ <button data-set="link" data-v="on">ต่ออยู่</button><button data-set="link" data-v="wait">กำลังต่อ</button><button data-set="link" data-v="down">หลุด</button></span>
+  <span class="grp">ชื่อผู้ส่ง <button data-set="names" data-v="irc">ตามระบบตอนนี้</button><button data-set="names" data-v="real">ชื่อจริง (ต้องทำเพิ่ม)</button></span>
+  <span class="grp"><button id="protoAlert">+ แจ้งเตือนใหม่</button></span>
+</div>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="logo" aria-hidden="true">V</div>VISSANIC<span class="brand-sub">AI monitor management system</span></div>
+    <span class="sheet">SHEET A-01 · R.P.D. · REV 0.1</span>
+    <div class="right">
+      <button class="btn chatbtn" id="drawerBtn" type="button" aria-expanded="false">แชท<span class="n" id="drawerBadge" hidden></span></button>
+      <span class="avatar" id="avatar" aria-hidden="true">IT</span>
+      <span class="who-txt" id="whoName">it_admin</span>
+    </div>
+  </header>
+
+  <aside class="settings" aria-label="ตั้งค่า">
+    <div class="side-h">ตั้งค่า</div>
+    <a href="#">ผู้ใช้</a><a href="#">เซิร์ฟเวอร์</a><a href="#">ผังอาคารและชั้น</a><a href="#">การแจ้งเตือน</a>
+  </aside>
+
+  <div class="work">
+    <div class="slidebar">
+      <div class="track" role="tablist">
+        <button class="feat" data-view="map" type="button">ผังและสถานะ</button>
+        <button class="feat" data-view="inc" type="button">เหตุการณ์</button>
+        <button class="feat" data-view="chat" id="chatTab" type="button">แชททีม<span class="n" id="tabBadge" hidden></span></button>
+        <button class="feat" data-view="ai" type="button">ผู้ช่วย AI</button>
+      </div>
+    </div>
+    <main>
+      <section class="fill" id="viewMap">
+        <div class="title"><h1>ผังและสถานะ</h1><span class="code">FM-MAP</span></div>
+        <svg class="map-demo" viewBox="0 0 640 300" role="img" aria-label="ผังตัวอย่าง อุปกรณ์ sw-core ล่ม">
+          <g fill="#e8f0fc" stroke="#1e4fa8" stroke-width="2">
+            <rect x="10" y="10" width="220" height="130"/><rect x="230" y="10" width="190" height="130"/><rect x="420" y="10" width="210" height="130"/>
+            <rect x="10" y="170" width="300" height="120"/><rect x="310" y="170" width="320" height="120"/>
+          </g>
+          <g font-family="monospace" font-size="13" fill="#1e4fa8">
+            <text x="22" y="32">RECEPTION</text><text x="242" y="32">MAIN HALL</text><text x="432" y="32">SUPPLY ROOM</text><text x="22" y="192">OFFICE</text><text x="322" y="192">SERVER</text>
+          </g>
+          <circle cx="470" cy="230" r="11" fill="#c4322b"/><text x="490" y="235" font-family="monospace" font-size="13" fill="#c4322b">sw-core ล่ม</text>
+        </svg>
+      </section>
+      <section class="fill" id="viewInc" hidden><div class="title"><h1>เหตุการณ์</h1><span class="code">FM-INC</span></div><div class="empty"><b>หน้าเดิมของแอป</b>ปุ่ม "ดูเหตุการณ์" ในแชทจะพามาหน้านี้</div></section>
+      <section class="fill" id="viewAi" hidden><div class="title"><h1>ผู้ช่วย AI</h1><span class="code">FM-AI</span></div><div class="empty"><b>หน้าเดิมของแอป</b>แยกจากแชททีม ไม่เปลี่ยน</div></section>
+      <section class="fill" id="viewChat" hidden>
+        <div class="title"><h1>แชททีม</h1><span class="code">FM-IRC</span></div>
+        <div class="fill" id="slotPage"></div>
+      </section>
+    </main>
+
+    <div class="drawer" id="drawer" hidden>
+      <div class="dh">แชททีม <span class="code mono">FM-IRC</span><button class="btn" id="drawerClose" type="button">ปิด</button></div>
+      <div class="fill" id="slotDrawer"></div>
+    </div>
+  </div>
+</div>
+
+<template id="chatTpl">
+  <div class="tc">
+    <nav class="tc-chans" aria-label="ช่องแชท"></nav>
+    <div class="tc-main">
+      <div class="tc-head"><span class="nm"></span><span class="sub"></span><span class="pill st"></span></div>
+      <div class="tc-banner" role="status" hidden><span></span><button class="btn" type="button">ลองต่อใหม่</button></div>
+      <div class="tc-list" role="log" aria-live="polite"></div>
+      <div class="tc-foot">
+        <div class="tc-ro" hidden>ช่องนี้อ่านอย่างเดียว ระบบเป็นผู้โพสต์แจ้งเตือน ถ้าต้องการความช่วยเหลือให้ส่งใน #it-help</div>
+        <form class="compose"><input type="text" maxlength="1000" aria-label="ข้อความ" autocomplete="off"><button class="btn primary" type="submit">ส่ง</button></form>
+        <div class="tc-hint" role="status"></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+"use strict";
+// Prototype logic only. Text always goes in through textContent.
+const CHANNELS = [
+  { id: "#alerts",  desc: "แจ้งเตือนจากระบบ", write: false, itOnly: false },
+  { id: "#it-help", desc: "ขอความช่วยเหลือจาก IT", write: true, itOnly: false },
+  { id: "#it-ops",  desc: "เฉพาะทีม IT", write: true, itOnly: true },
+];
+const NAMES = { "w-3f9a1c2e": "สมชาย (IT)", "w-b71d04aa": "นภา (บัญชี)", "cheng-bot": "บอทระบบ" };
+const msgs = {
+  "#alerts": [
+    { t: "07:41", nick: "cheng-bot", inc: { id: "e4d75648", state: "open", text: "Upstream device sw-core DOWN — 16 downstream affected สาเหตุที่น่าจะเป็น: switch หลักไม่ตอบ" } },
+    { t: "07:52", nick: "cheng-bot", inc: { id: "b02c91fd", state: "closed", text: "ปิดแล้ว — ap-lib กลับมาตอบแล้ว" } },
+  ],
+  "#it-help": [
+    { t: "07:43", nick: "w-b71d04aa", text: "เน็ตห้องบัญชีใช้ไม่ได้ค่ะ" },
+    { t: "07:43", nick: "cheng-bot", text: "[echo] w-b71d04aa: เน็ตห้องบัญชีใช้ไม่ได้ค่ะ" },
+    { t: "07:45", nick: "w-3f9a1c2e", text: "รับเรื่องแล้วครับ กำลังดู switch หลัก" },
+  ],
+  "#it-ops": [
+    { t: "07:46", nick: "w-3f9a1c2e", text: "sw-core ไฟดับที่ตู้ rack จะเข้าไปดูหน้างาน" },
+  ],
+};
+const query = new URLSearchParams(location.search);
+const state = {
+  layout: query.get("layout") || "a", role: query.get("role") || "it", link: query.get("link") || "on",
+  names: query.get("names") || "irc", view: query.get("view") || "", chan: query.get("chan") || "#alerts",
+  drawer: false, unread: { "#alerts": 0, "#it-help": 1, "#it-ops": 0 }, sent: [], draft: "", hint: "", hintErr: false,
+};
+if (!state.view) state.view = state.layout === "a" ? "chat" : "map";
+state.drawer = state.layout === "b";
+
+const $ = (s, root = document) => root.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const me = () => state.role === "it" ? "w-51c0de77" : "w-9ab4e210";
+const myName = () => state.role === "it" ? "คุณ (IT)" : "คุณ (พนักงาน)";
+const visible = () => CHANNELS.filter(c => state.role === "it" || !c.itOnly);
+const shownName = nick => nick === me() ? (state.names === "real" ? myName() : nick) : (state.names === "real" ? (NAMES[nick] || nick) : nick);
+const clock = () => new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+
+function chatShowing() {
+  return state.layout === "a" ? state.view === "chat" : state.drawer;
+}
+
+function renderChat(host) {
+  const node = $("#chatTpl").content.firstElementChild.cloneNode(true);
+  const chan = visible().find(c => c.id === state.chan) || visible()[0];
+  state.chan = chan.id;
+  state.unread[chan.id] = 0;
+
+  const nav = $(".tc-chans", node);
+  for (const c of visible()) {
+    const b = el("button", "tc-chan" + (c.id === chan.id ? " on" : ""));
+    b.type = "button";
+    b.append(el("span", "nm", c.id));
+    if (state.unread[c.id]) b.append(el("span", "un", String(state.unread[c.id])));
+    b.append(el("span", "ds", c.desc + (c.write ? "" : " · อ่านอย่างเดียว")));
+    b.onclick = () => { state.chan = c.id; state.hint = ""; render(); };
+    nav.append(b);
+  }
+  $(".tc-head .nm", node).textContent = chan.id;
+  $(".tc-head .sub", node).textContent = chan.desc;
+  const pill = $(".tc-head .st", node);
+  const link = { on: ["ok", "ต่ออยู่"], wait: ["warn", "กำลังต่อ"], down: ["down", "ไม่ได้เชื่อมต่อ"] }[state.link];
+  pill.classList.add(link[0]);
+  pill.textContent = link[1];
+
+  const banner = $(".tc-banner", node);
+  banner.hidden = state.link === "on";
+  banner.classList.toggle("wait", state.link === "wait");
+  $("span", banner).textContent = state.link === "wait" ? "กำลังเชื่อมต่อแชท…" : "เชื่อมต่อแชทไม่ได้ ข้อความใหม่อาจไม่แสดง";
+  const retry = $("button", banner);
+  retry.hidden = state.link === "wait";
+  retry.onclick = () => { state.link = "wait"; render(); setTimeout(() => { state.link = "on"; render(); }, 1200); };
+
+  const list = $(".tc-list", node);
+  list.append(el("div", "tc-since", "แสดงเฉพาะข้อความตั้งแต่เปิดหน้านี้"));
+  for (const m of msgs[chan.id]) {
+    if (m.inc) {
+      const card = el("div", "tc-inc" + (m.inc.state === "closed" ? " closed" : ""));
+      const w = el("div", "w");
+      w.append(el("span", "pill " + (m.inc.state === "closed" ? "ok" : "down"), m.inc.state === "closed" ? "ปิดแล้ว" : "เหตุการณ์ใหม่"),
+               el("span", "", "INCIDENT " + m.inc.id), el("span", "", m.t));
+      const go = el("button", "btn", "ดูเหตุการณ์");
+      go.type = "button";
+      go.onclick = () => { state.view = "inc"; state.drawer = false; render(); };
+      card.append(w, el("div", "", m.inc.text), go);
+      list.append(card);
+      continue;
+    }
+    const mine = m.nick === me();
+    const box = el("div", "tc-msg" + (m.failed ? " failed" : mine ? " me" : m.nick === "cheng-bot" ? " bot" : ""));
+    const w = el("div", "w");
+    w.append(el("span", "", shownName(m.nick)), el("span", "", m.t));
+    box.append(w, el("div", "", m.text));
+    if (m.failed) box.append(el("div", "why", "ส่งไม่สำเร็จ: " + m.failed));
+    list.append(box);
+  }
+
+  const form = $(".compose", node), input = $("input", form), send = $("button", form);
+  form.hidden = !chan.write;
+  $(".tc-ro", node).hidden = chan.write;
+  const offline = state.link !== "on";
+  input.disabled = send.disabled = offline;
+  input.placeholder = offline ? "รอการเชื่อมต่อ" : "พิมพ์ข้อความถึง " + chan.id;
+  input.value = state.draft;
+  input.oninput = () => { state.draft = input.value; };
+  const hint = $(".tc-hint", node);
+  hint.textContent = state.hint;
+  hint.classList.toggle("err", state.hintErr);
+  hint.hidden = !state.hint || !chan.write;
+  form.onsubmit = ev => { ev.preventDefault(); submit(input.value); };
+
+  host.replaceChildren(node);
+  list.scrollTop = list.scrollHeight;
+}
+
+// Mirrors the gateway's answers: approval_on_ui and rate_limited keep the text in the box.
+function submit(raw) {
+  const text = raw.trim();
+  if (!text || state.link !== "on") return;
+  const now = Date.now();
+  state.sent = state.sent.filter(t => now - t < 1000);
+  state.hintErr = true;
+  if (/^!(approve|deny)/i.test(text)) {
+    state.hint = "อนุมัติผ่านแชทไม่ได้ ให้ทำที่หน้า \"รออนุมัติ\"";
+  } else if (state.sent.length >= 5) {
+    state.hint = "ส่งถี่เกินไป รอสักครู่แล้วกดส่งอีกครั้ง";
+  } else {
+    state.sent.push(now);
+    msgs[state.chan].push({ t: clock(), nick: me(), text });
+    state.draft = ""; state.hint = ""; state.hintErr = false;
+  }
+  render();
+  const input = $(".compose input");
+  if (input) input.focus();
+}
+
+function render() {
+  const pageMode = state.layout === "a";
+  if (!pageMode && state.view === "chat") state.view = "map";
+  for (const [view, id] of [["map", "#viewMap"], ["inc", "#viewInc"], ["chat", "#viewChat"], ["ai", "#viewAi"]]) $(id).hidden = state.view !== view;
+  for (const b of document.querySelectorAll(".feat")) b.classList.toggle("on", b.dataset.view === state.view);
+  $("#chatTab").hidden = !pageMode;
+  $("#drawerBtn").hidden = pageMode;
+  $("#drawer").hidden = pageMode || !state.drawer;
+  $(".work").classList.toggle("with-drawer", !pageMode && state.drawer);
+  $("#drawerBtn").setAttribute("aria-expanded", String(state.drawer));
+  $("#slotPage").replaceChildren();
+  $("#slotDrawer").replaceChildren();
+  if (chatShowing()) renderChat($(pageMode ? "#slotPage" : "#slotDrawer"));
+  const total = visible().reduce((n, c) => n + state.unread[c.id], 0);
+  for (const id of ["#tabBadge", "#drawerBadge"]) { $(id).textContent = String(total); $(id).hidden = !total; }
+  for (const b of document.querySelectorAll("[data-set]")) b.classList.toggle("on", state[b.dataset.set] === b.dataset.v);
+  $("#avatar").textContent = state.role === "it" ? "IT" : "ST";
+  $("#whoName").textContent = state.role === "it" ? "it_admin" : "พนักงาน";
+}
+
+for (const b of document.querySelectorAll("[data-set]")) b.onclick = () => {
+  state[b.dataset.set] = b.dataset.v;
+  state.hint = "";
+  if (b.dataset.set === "layout") { state.view = b.dataset.v === "a" ? "chat" : "map"; state.drawer = b.dataset.v === "b"; }
+  render();
+};
+for (const b of document.querySelectorAll(".feat")) b.onclick = () => { state.view = b.dataset.view; render(); };
+$("#drawerBtn").onclick = () => { state.drawer = !state.drawer; render(); };
+$("#drawerClose").onclick = () => { state.drawer = false; render(); };
+$("#protoAlert").onclick = () => {
+  msgs["#alerts"].push({ t: clock(), nick: "cheng-bot", inc: { id: Math.random().toString(16).slice(2, 10), state: "open", text: "pc-acc2 DOWN (ข้อมูลสมมติ)" } });
+  if (!(chatShowing() && state.chan === "#alerts")) state.unread["#alerts"] += 1;
+  render();
+};
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+{
+  "scenario": "office1-core-switch-down",
+  "description": "Switch หลัก (sw-core) ล่มทำให้อุปกรณ์ใน office1 ออฟไลน์ — ใช้ device id จริงของ office1.floor.json",
+  "devices": {
+    "sw-core": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": true,
+      "note": "Switch หลัก: ล่มตั้งแต่รอบ 3 → กู้คืนรอบ 6"
+    },
+    "srv-01": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": true,
+      "note": "Server หลัก: ล่มพร้อม sw-core"
+    },
+    "ap-meet": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false,
+      "note": "AP ห้องประชุม: ล่มพร้อม sw-core"
+    },
+    "pc-acc1": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "pc-acc2": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "prn-off": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "pc-prod": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "ap-show": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "cam-01": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "pc-srv": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "ap-lobby": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    },
+    "pc-meet2": {
+      "timeline": [true, true, false, false, false, true, true, true],
+      "critical": false
+    }
+  }
+}

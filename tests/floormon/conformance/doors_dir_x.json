@@ -1,0 +1,12 @@
+{
+  "id": "doors_dir_x",
+  "description": "door direction x (not h or v) must be rejected",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": [], "doors": [[1, 1, "x"]]
+  },
+  "expected": {"ok": false, "errors_contain": ["direction must be"]}
+}

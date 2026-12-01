@@ -1,0 +1,12 @@
+{
+  "id": "rect_last_valid",
+  "description": "rect x1=W-1 (last valid column) must pass",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,15,7]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": true}
+}

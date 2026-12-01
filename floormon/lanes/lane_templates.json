@@ -1,0 +1,40 @@
+{
+  "_comment": "lane_templates.json — lane job template registry (T-80). Only templates listed here may be submitted via LaneRunner. A template_id not in this file is rejected (fail-closed).",
+  "templates": {
+    "claude.analyze": {
+      "lane": "claude",
+      "model": "claude-opus-4-5",
+      "max_turns": 1,
+      "timeout_sec": 60,
+      "description": "Analyse an IT incident or device status and suggest a root cause. Used by the analyzer when Claude is the configured provider."
+    },
+    "claude.summarize": {
+      "lane": "claude",
+      "model": "claude-opus-4-5",
+      "max_turns": 1,
+      "timeout_sec": 45,
+      "description": "Summarise a set of recent events into a short incident summary suitable for the #alerts IRC channel."
+    },
+    "claude.health": {
+      "lane": "claude",
+      "model": "",
+      "max_turns": 1,
+      "timeout_sec": 15,
+      "description": "Health check: runs `claude auth status --text` and returns whether the CLI session is logged in. No prompt needed; kind must be \"health\"."
+    },
+    "claude.login_start": {
+      "lane": "claude",
+      "model": "",
+      "max_turns": 1,
+      "timeout_sec": 120,
+      "description": "Start the browser OAuth login flow. UNVERIFIED — CLI not installed yet. Returns the claude.ai URL for the user to open."
+    },
+    "claude.login_finish": {
+      "lane": "claude",
+      "model": "",
+      "max_turns": 1,
+      "timeout_sec": 30,
+      "description": "Complete the OAuth login by accepting the pasted code. UNVERIFIED — CLI not installed yet."
+    }
+  }
+}

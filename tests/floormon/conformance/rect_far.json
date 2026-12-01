@@ -1,0 +1,12 @@
+{
+  "id": "rect_far",
+  "description": "rect far outside map bounds must be rejected",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,1000,1000]}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["outside map"]}
+}

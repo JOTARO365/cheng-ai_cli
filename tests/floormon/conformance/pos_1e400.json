@@ -1,0 +1,7 @@
+{
+  "id": "pos_1e400",
+  "description": "pos with 1e400 (Infinity after parse) must be rejected — also flagged by written-form check",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "{\"version\":1,\"cub\":\"good.cub\",\"rooms\":[{\"id\":\"a\",\"name\":\"A\",\"rect\":[1,1,14,7]}],\"devices\":[{\"id\":\"d\",\"room\":\"a\",\"pos\":[1e400,1],\"critical\":true,\"probe\":{\"type\":\"ping\"}}],\"links\":[]}",
+  "expected": {"ok": false, "errors_contain": ["pos"]}
+}

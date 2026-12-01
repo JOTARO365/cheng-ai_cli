@@ -1,0 +1,18 @@
+{
+  "id": "kind_valid",
+  "description": "rooms with all valid kind values pass both validators",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [
+      {"id": "room-a", "name": "Office", "kind": "room", "rect": [1, 1, 5, 7]},
+      {"id": "corridor-a", "name": "Corridor", "kind": "corridor", "rect": [6, 1, 10, 7]},
+      {"id": "stairs-a", "name": "Stairs", "kind": "stairs", "rect": [11, 1, 14, 4]},
+      {"id": "outdoor-a", "name": "Terrace", "kind": "outdoor", "rect": [11, 5, 14, 7]}
+    ],
+    "devices": [{"id": "sw-1", "room": "room-a", "pos": [1, 1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": true}
+}

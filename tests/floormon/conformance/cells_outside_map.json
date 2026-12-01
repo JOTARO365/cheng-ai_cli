@@ -1,0 +1,13 @@
+{
+  "id": "cells_outside_map",
+  "description": "room cells entries that lie outside the map bounds must be rejected",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "Mixed Room", "cells": [[1, 1], [500, 500]]}],
+    "devices": [],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["outside map"]}
+}

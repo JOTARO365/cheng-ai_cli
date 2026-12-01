@@ -1,0 +1,13 @@
+{
+  "id": "rooms_string_item",
+  "description": "rooms array containing a string instead of object must be rejected without crashing",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": ["x"],
+    "devices": [],
+    "links": []
+  },
+  "expected": {"ok": false}
+}

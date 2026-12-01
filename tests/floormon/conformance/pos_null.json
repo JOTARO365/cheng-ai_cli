@@ -1,0 +1,12 @@
+{
+  "id": "pos_null",
+  "description": "device pos explicitly set to null must be rejected (null != absent; FX-59)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "devices": [{"id": "d", "room": "a", "pos": null, "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["pos"]}
+}

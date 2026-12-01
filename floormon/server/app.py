@@ -1,0 +1,674 @@
+"""floormon/server/app.py — FastAPI application factory (T-07).
+
+Responsibilities:
+  - WebSocket hub (protocol v1, AF §5.5): accept connections, send snapshot + events.
+  - Static viewer serving (viewer/ directory).
+  - Floor file serving (GET /floors/<id>.cub and /floors/<id>.floor.json):
+    allowlisted floor ids only; validate_floor MUST pass before serving (Gate B).
+    No directory listing; traversal rejected.
+  - POST /ingest/events (AF §5.25 ฎ).
+  - Security headers (CSP — D19).
+  - Proxy marker handling (A-73): trust X-CHENG-Proxy marker; treat proxied requests
+    as untrusted/remote; strip client-forged markers.
+
+Factory pattern (create_app) so tests can inject fakes for store, bus, floor_data,
+verifier without touching module-level globals.
+
+WHY bind 127.0.0.1 only: external access is through the reverse proxy only
+(AF §5.15 item 4), never directly from the LAN to this process.
+"""
+from __future__ import annotations
+
+import hashlib
+import asyncio
+import json
+import time
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import FileResponse
+
+from floormon.bus import Bus
+from floormon.origin import build_allowed_origins, check_ws_origin
+from floormon.server.auth import SessionVerifier, _CURRENT_VERIFIER, inject_verifier
+from floormon.accounts.service import IT_ROLES
+from floormon.server.ingest import ALLOWED_EVENT_KINDS, IngestGate
+
+# ── Floor allowlist (server-side) ─────────────────────────────────────────────
+# Maps allowed floor IDs → (cub suffix, json suffix).
+# Only floor IDs present here may be served.  New floors must be added explicitly.
+# WHY server-side allowlist: viewer sends arbitrary ?floor= param; we must never
+# serve arbitrary filesystem paths — only the files whose floor validates.
+_FLOOR_ALLOWLIST: frozenset[str] = frozenset({"office1"})
+
+log = logging.getLogger(__name__)
+
+# "admin" is the development stub's role.
+_IT_ROLES = IT_ROLES | {"admin"}
+WS_RECHECK_SEC = 30.0
+
+PROTOCOL_VERSION = 1
+
+# Proxy marker header name (A-73).
+_PROXY_MARKER_HEADER = "X-CHENG-Proxy"
+
+# Default CSP (D19): no inline scripts, no external resources.
+_CSP_VALUE = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "connect-src 'self' ws: wss:; "
+    "frame-ancestors 'none';"
+)
+
+
+# ── middleware ────────────────────────────────────────────────────────────────
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Add CSP and other security headers to every response (D19)."""
+
+    async def dispatch(self, request: Request, call_next: Any) -> Response:
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = _CSP_VALUE
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        # Without this a browser may keep an old script next to a new page
+        # (heuristic caching).  "no-cache" still stores files but asks first.
+        if request.url.path.startswith(("/viewer", "/floors")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+class ProxyMarkerMiddleware(BaseHTTPMiddleware):
+    """Handle proxy marker (A-73).
+
+    - Strip X-CHENG-Proxy header added by the client (not by our proxy).
+    - Set request.state.is_proxied = True when the header arrives from the proxy.
+    - Requests arriving via proxy are UNTRUSTED/REMOTE even if they come from
+      127.0.0.1 (the proxy is on localhost).
+
+    WHY strip client-forged markers: a client on localhost could add this header
+    to bypass IP-based trust.  We strip it then re-add it only from the proxy layer.
+    The app never re-adds it — the proxy does.
+    """
+
+    async def dispatch(self, request: Request, call_next: Any) -> Response:
+        # Mark whether this request came through the proxy.
+        request.state.is_proxied = _PROXY_MARKER_HEADER in request.headers
+        # We cannot mutate request.headers directly in Starlette — record it in state
+        # and downstream code reads request.state.is_proxied, not the raw header.
+        response = await call_next(request)
+        # Ensure the marker is never forwarded to the client.
+        if _PROXY_MARKER_HEADER in response.headers:
+            del response.headers[_PROXY_MARKER_HEADER]
+        return response
+
+
+# ── WS connection state ───────────────────────────────────────────────────────
+
+class _WSClient:
+    """State for one WebSocket connection."""
+
+    def __init__(self, ws: WebSocket, session: dict, floor_id: str) -> None:
+        self.ws = ws
+        self.session = session
+        self.floor_id = floor_id
+
+
+# ── app factory ──────────────────────────────────────────────────────────────
+
+def create_app(
+    *,
+    store: Any = None,
+    bus: Bus | None = None,
+    floor_data: dict | None = None,
+    verifier: SessionVerifier | None = None,
+    ingest_keys: dict[str, bytes] | None = None,
+    viewer_dir: str | Path | None = None,
+    floors_dir: str | Path | None = None,
+    floor_allowlist: frozenset[str] | None = None,
+    building_allowlist: frozenset[str] | None = None,
+    public_base_url: str = "http://127.0.0.1:8765",
+    allowed_origins: frozenset[str] | None = None,
+    user_floors: Any = None,
+    floor_vision: Any = None,
+    monitoring: bool = False,
+    irc_configured: bool = False,
+    accounts: Any = None,
+    google: Any = None,
+) -> FastAPI:
+    """Create and configure the FastAPI app.
+
+    Args:
+        store:           PgStore-compatible object (may be None in unit tests).
+        bus:             Bus instance; a new Bus() is created if not provided.
+        floor_data:      Parsed + validated floor.json dict.
+        verifier:        SessionVerifier; falls back to module-level _CURRENT_VERIFIER.
+        ingest_keys:     {key_id: secret_bytes} for HMAC validation.
+        viewer_dir:      Path to the static viewer directory.
+        floors_dir:      Path to the floors directory (served at /floors/).
+                         If None, defaults to <viewer_dir>/../floors/ when viewer_dir
+                         is set, otherwise floor serving is disabled.
+        floor_allowlist: Explicit set of allowed floor IDs.  Defaults to
+                         _FLOOR_ALLOWLIST.  Pass frozenset() to disable floor serving.
+        public_base_url: Used for cookie scope, CORS, redirects (A-73 §config).
+        allowed_origins: Explicit set of allowed WS Origin values.  When None,
+                         built from public_base_url + FM_ALLOWED_ORIGINS env.
+                         Fail-closed: missing/null/unknown origin → 1008.
+    """
+    _bus = bus or Bus()
+    _verifier = verifier or _CURRENT_VERIFIER
+    if accounts is not None:
+        # Password sign-in replaces every other way of saying who someone is.
+        from floormon.server.auth_api import CookieVerifier
+        _verifier = CookieVerifier(accounts)
+        inject_verifier(_verifier)
+    _floor = floor_data or {}
+    _gate = IngestGate(ingest_keys or {})
+    _floor_allowlist: frozenset[str] = (
+        floor_allowlist if floor_allowlist is not None else _FLOOR_ALLOWLIST
+    )
+    _building_allowlist: frozenset[str] = (
+        building_allowlist if building_allowlist is not None else frozenset()
+    )
+
+    # Resolve floors directory.
+    _floors_dir: Path | None = None
+    if floors_dir:
+        fp = Path(floors_dir)
+        if fp.exists():
+            _floors_dir = fp
+    elif viewer_dir:
+        fp2 = Path(viewer_dir).parent / "floors"
+        if fp2.exists():
+            _floors_dir = fp2
+
+    # WHY build from public_base_url: the browser Origin on a loopback page is
+    # the scheme+host+port where the page was served.  public_base_url records
+    # exactly that.  FM_ALLOWED_ORIGINS adds reverse-proxy / staging URLs.
+    _allowed_origins: frozenset[str] = (
+        allowed_origins
+        if allowed_origins is not None
+        else build_allowed_origins(public_base_url=public_base_url)
+    )
+
+    app = FastAPI(title="CHENG Floor Monitor", version="0.1.0")
+
+    # ── middleware ─────────────────────────────────────────────────────────
+    if accounts is not None:
+        from floormon.server.auth_api import AuthGate
+        app.add_middleware(AuthGate, verifier=_verifier)    # added first = innermost
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(ProxyMarkerMiddleware)
+
+    # ── static viewer (optional — viewer_dir may not exist in pure API tests) ─
+    if viewer_dir:
+        vp = Path(viewer_dir)
+        if vp.exists():
+            app.mount("/viewer", StaticFiles(directory=str(vp), html=True), name="viewer")
+
+    def _serve_building_path(path: str) -> FileResponse:
+        """Serve building.json or one of its floors; only allowlisted buildings,
+        only files that building.json lists, only after Python validation passes."""
+        parts = path.split("/")
+        if len(parts) != 2 or ".." in path or "\\" in path or not _floors_dir:
+            raise HTTPException(status_code=403, detail="traversal not allowed")
+        building_id, name = parts
+        if building_id not in _building_allowlist:
+            raise HTTPException(status_code=403, detail="building not in allowlist")
+        bdir = _floors_dir / building_id
+        bpath = bdir / "building.json"
+        if not bpath.is_file():
+            raise HTTPException(status_code=404, detail="building not found")
+        from floormon.floors.validator import validate_building, validate_floor
+        try:
+            bres = validate_building(bpath)
+        except Exception as exc:  # validator must not raise; fail closed if it does
+            raise HTTPException(status_code=500, detail="building validation error") from exc
+        if not bres.ok:
+            raise HTTPException(status_code=403, detail="building validation failed")
+        if name == "building.json":
+            return FileResponse(str(bpath), media_type="application/json")
+        listed = {f.get("floor") for f in json.loads(bpath.read_text(encoding="utf-8")).get("floors", [])
+                  if isinstance(f, dict)}
+        stem = name[: -len(".floor.json")] if name.endswith(".floor.json") else (
+            name[: -len(".cub")] if name.endswith(".cub") else None)
+        if not stem or f"{stem}.floor.json" not in listed:
+            raise HTTPException(status_code=403, detail="floor not listed in building")
+        cub, fjson = bdir / f"{stem}.cub", bdir / f"{stem}.floor.json"
+        if not (cub.is_file() and fjson.is_file()) or not validate_floor(cub, fjson).ok:
+            raise HTTPException(status_code=403, detail="floor validation failed")
+        if name.endswith(".cub"):
+            return FileResponse(str(cub), media_type="text/plain; charset=utf-8")
+        return FileResponse(str(fjson), media_type="application/json")
+
+    # ── floor file serving (GET /floors/<floor_id>.cub|.floor.json) ───────
+    # Serves floor files ONLY after validate_floor passes (Gate B requirement).
+    # Allowlist enforced; traversal rejected (no path separators or '..').
+    if _floors_dir and _floor_allowlist:
+
+        @app.get("/floors/{filename:path}")
+        async def serve_floor_file(filename: str) -> FileResponse:
+            """Serve a floor file (.cub or .floor.json) after validation.
+
+            Allowed patterns: <floor_id>.cub  |  <floor_id>.floor.json
+            Only floor IDs in floor_allowlist are served.
+            validate_floor must return ok=True; otherwise 403.
+            Traversal (any '..', '/', '\') is rejected with 403.
+            """
+            # WHY here: this catch-all route is registered first, so building paths
+            # ("<building>/building.json", "<building>/<floor>.cub|.floor.json")
+            # must be handled here or they never reach a more specific route.
+            if "/" in filename:
+                return _serve_building_path(filename)
+
+            # Reject traversal: path separators and parent-dir markers are forbidden.
+            # 'filename' is already the raw URL segment; Starlette preserves it.
+            if ".." in filename or "\\" in filename:
+                raise HTTPException(status_code=403, detail="traversal not allowed")
+
+            # Extract floor_id and ext.
+            floor_id: str | None = None
+            if filename.endswith(".floor.json"):
+                floor_id = filename[: -len(".floor.json")]
+            elif filename.endswith(".cub"):
+                floor_id = filename[: -len(".cub")]
+
+            if not floor_id or floor_id not in _floor_allowlist:
+                raise HTTPException(status_code=403, detail="floor not in allowlist")
+
+            # Double-check: floor_id must not contain path separators after stripping.
+            if "/" in floor_id or "\\" in floor_id or ".." in floor_id:
+                raise HTTPException(status_code=403, detail="traversal not allowed")
+
+            cub_path = _floors_dir / f"{floor_id}.cub"
+            json_path = _floors_dir / f"{floor_id}.floor.json"
+
+            if not cub_path.exists() or not json_path.exists():
+                raise HTTPException(status_code=404, detail="floor files not found")
+
+            # Validate the whole floor before serving any part of it.
+            # WHY validate both when serving one: a partial floor (e.g. a valid
+            # .cub but invalid .floor.json) must not be reachable at all.
+            try:
+                from floormon.floors.validator import validate_floor
+                result = validate_floor(cub_path, json_path)
+                if not result.ok:
+                    log.warning(
+                        "serve_floor_file: validation failed for %r: %s",
+                        floor_id,
+                        result.errors,
+                    )
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"floor validation failed: {'; '.join(result.errors)}",
+                    )
+            except HTTPException:
+                raise
+            except Exception as exc:
+                log.warning("serve_floor_file: validate_floor error for %r: %s", floor_id, exc)
+                raise HTTPException(status_code=500, detail="floor validation error") from exc
+
+            # Serve the requested file.
+            target = cub_path if filename.endswith(".cub") else json_path
+            media_type = (
+                "text/plain; charset=utf-8"
+                if filename.endswith(".cub")
+                else "application/json"
+            )
+            return FileResponse(str(target), media_type=media_type)
+
+    # ── Building file serving (GET /floors/<building_id>/building.json) ───
+    # Serves building.json only after validate_building passes.
+    # Building ID must be in building_allowlist; traversal rejected.
+    if _floors_dir and _building_allowlist:
+
+        @app.get("/floors/{building_id}/building.json")
+        async def serve_building_json(building_id: str) -> FileResponse:
+            """Serve a building's building.json after validate_building passes.
+
+            WHY separate from floor serving: buildings live in sub-directories
+            (floors/rpd/building.json) while floor files are flat.  The existing
+            floor handler rejects paths containing '/' — this handler handles
+            the sub-directory case explicitly.
+            """
+            # Reject traversal.
+            if ".." in building_id or "/" in building_id or "\\" in building_id:
+                raise HTTPException(status_code=403, detail="traversal not allowed")
+            if not building_id or building_id not in _building_allowlist:
+                raise HTTPException(status_code=403, detail="building not in allowlist")
+
+            building_path = _floors_dir / building_id / "building.json"
+            if not building_path.exists():
+                raise HTTPException(status_code=404, detail="building not found")
+
+            try:
+                from floormon.floors.validator import validate_building
+                result = validate_building(building_path)
+                if not result.ok:
+                    log.warning(
+                        "serve_building_json: validation failed for %r: %s",
+                        building_id,
+                        result.errors,
+                    )
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"building validation failed: {'; '.join(result.errors)}",
+                    )
+            except HTTPException:
+                raise
+            except Exception as exc:
+                log.warning("serve_building_json: error for %r: %s", building_id, exc)
+                raise HTTPException(status_code=500, detail="building validation error") from exc
+
+            return FileResponse(str(building_path), media_type="application/json")
+
+    # ── WebSocket hub ──────────────────────────────────────────────────────
+
+    @app.websocket("/ws")
+    async def ws_endpoint(ws: WebSocket) -> None:
+        # ── Origin / CSRF check (AF §5.5, §2.1) ───────────────────────────
+        # Must happen BEFORE accept() so a rejected connection is closed at
+        # the HTTP upgrade level (close code 1008, policy violation).
+        # Starlette normalises header names to lowercase.
+        origin = ws.headers.get("origin")
+        if not check_ws_origin(origin, _allowed_origins, context="server/ws"):
+            await ws.close(1008)
+            return
+
+        # ── Locality check (FX-83) ─────────────────────────────────────────
+        # When dev stub / mock is active, a cloudflared tunnel also connects
+        # from 127.0.0.1 and would receive an admin session.  Close BEFORE
+        # accept so the rejection is at the HTTP upgrade level (code 1008).
+        # Gate-approved WebSockets (scope["fm_gate_ok"] set by
+        # TunnelGateMiddleware) are allowed through.
+        # In production (no dev flags) real auth (T-42) handles trust; skip.
+        from floormon.server.locality import is_local_or_gate_ok
+        from floormon.server.auth import dev_stub_enabled
+        from floormon.server.api_v1 import mock_enabled
+        if (dev_stub_enabled() or mock_enabled()):
+            if not is_local_or_gate_ok(ws):
+                await ws.close(1008)
+                return
+
+        await ws.accept()
+        session: dict | None = None
+
+        # ── 1. Expect hello{v:1, floor_id} ────────────────────────────────
+        try:
+            raw = await ws.receive_text()
+            msg = json.loads(raw)
+        except Exception:
+            await ws.send_text(json.dumps({"v": PROTOCOL_VERSION, "kind": "error",
+                                            "code": "bad_message", "msg": "expected JSON"}))
+            await ws.close()
+            return
+
+        # Protocol version check.
+        if msg.get("v") != PROTOCOL_VERSION:
+            await ws.send_text(json.dumps({
+                "v": PROTOCOL_VERSION,
+                "kind": "error",
+                "code": "version_mismatch",
+                "msg": f"server speaks v{PROTOCOL_VERSION}; client sent v{msg.get('v')}",
+            }))
+            await ws.close()
+            return
+
+        if msg.get("kind") != "hello":
+            await ws.send_text(json.dumps({"v": PROTOCOL_VERSION, "kind": "error",
+                                            "code": "bad_message", "msg": "expected hello"}))
+            await ws.close()
+            return
+
+        # Auth check (stub passes when FM_DEV_STUB_AUTH=1).
+        # For WS we pass a fake Request wrapper — real auth (T-42) reads cookies.
+        session = _verifier.verify(ws)  # type: ignore[arg-type]
+        if session is not None and accounts is not None and session["role"] not in _IT_ROLES:
+            session = None          # network status is for IT only
+        if session is None:
+            await ws.send_text(json.dumps({"v": PROTOCOL_VERSION, "kind": "error",
+                                            "code": "unauthorized", "msg": "no valid session"}))
+            await ws.close()
+            return
+
+        floor_id: str = msg.get("floor_id", "")
+
+        # ── 2. Send snapshot ───────────────────────────────────────────────
+        snapshot = _build_snapshot(_floor, store)
+        await ws.send_text(json.dumps({
+            "v": PROTOCOL_VERSION,
+            "kind": "snapshot",
+            **snapshot,
+        }))
+
+        # ── 3. Subscribe to bus and relay events ───────────────────────────
+        q = _bus.subscribe()
+        checked = time.monotonic()
+        try:
+            while True:
+                # A disabled or signed-out user must not keep receiving events.
+                if accounts is not None and time.monotonic() - checked >= WS_RECHECK_SEC:
+                    checked = time.monotonic()
+                    current = await asyncio.to_thread(_verifier.verify, ws)
+                    if current is None or current["role"] not in _IT_ROLES:
+                        await ws.send_text(json.dumps({
+                            "v": PROTOCOL_VERSION, "kind": "error",
+                            "code": "unauthorized", "msg": "the session ended"}))
+                        break
+                try:
+                    event = q.get_nowait()
+                except Exception:
+                    # Queue is empty — wait for next event without blocking receive.
+                    # Use asyncio.wait with timeout to also allow client→server messages.
+                    done, _ = await asyncio.wait(
+                        [asyncio.ensure_future(q.get()),
+                         asyncio.ensure_future(ws.receive_text())],
+                        return_when=asyncio.FIRST_COMPLETED,
+                        timeout=WS_RECHECK_SEC,
+                    )
+                    # Cancel the task that did NOT complete.
+                    for task in _:
+                        task.cancel()
+                    if not done:
+                        # Ping keepalive.
+                        try:
+                            await ws.send_text(json.dumps({"v": PROTOCOL_VERSION,
+                                                            "kind": "ping"}))
+                        except Exception:
+                            break
+                        continue
+                    result = done.pop().result()
+                    if isinstance(result, str):
+                        # Client sent a message.
+                        _handle_client_message(result, session)
+                        continue
+                    event = result
+
+                # q was evicted by backpressure — disconnect slow client.
+                if q not in _bus._subscribers:
+                    await ws.send_text(json.dumps({"v": PROTOCOL_VERSION, "kind": "error",
+                                                    "code": "backpressure",
+                                                    "msg": "client too slow"}))
+                    break
+
+                await ws.send_text(json.dumps({
+                    "v": PROTOCOL_VERSION,
+                    "kind": "event",
+                    "event": event.payload,
+                }))
+
+        except WebSocketDisconnect:
+            pass
+        except Exception as e:
+            log.warning("ws: unexpected error for %s: %s", floor_id, e)
+        finally:
+            _bus.unsubscribe(q)
+
+    # ── /ingest/events ──────────────────────────────────────────────────────
+
+    @app.post("/ingest/events")
+    async def ingest_events(request: Request) -> JSONResponse:
+        # Proxied requests (marker set by proxy layer) are always remote — blocked.
+        # The real localhost-only enforcement is at the ASGI server binding
+        # (uvicorn --host 127.0.0.1); this check is defense-in-depth for direct access.
+        # "testclient" is Starlette's test-framework synthetic host, treated as local.
+        _LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost", "testclient"})
+        client_host = (request.client.host if request.client else "")
+        is_proxied = getattr(request.state, "is_proxied", False)
+        if is_proxied or client_host not in _LOCAL_HOSTS:
+            raise HTTPException(status_code=403, detail="ingest only from localhost")
+
+        raw_body = await request.body()
+        try:
+            body = json.loads(raw_body)
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=422, detail="invalid JSON")
+
+        # Reject non-object bodies (list, string, etc.) before passing to validate.
+        # WHY 400 not 422: the payload shape is fundamentally wrong, not a schema error.
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="body must be a JSON object")
+
+        key_id = request.headers.get("X-Collector-Key-ID", "")
+        nonce = request.headers.get("X-Collector-Nonce", "")
+        ts = request.headers.get("X-Collector-TS", "")
+        signature = request.headers.get("X-Collector-Sig", "")
+
+        _gate.validate(body, key_id, nonce, ts, signature, raw_body)
+
+        # Enqueue to bus for the analyzer and WS hub.
+        from floormon.bus import Event as BusEvent
+        await _bus.publish(BusEvent(kind=body.get("kind", ""), payload=body))
+
+        return JSONResponse({"ok": True})
+
+    # ── health ──────────────────────────────────────────────────────────────
+
+    @app.get("/health")
+    async def health() -> JSONResponse:
+        return JSONResponse({"ok": True, "v": PROTOCOL_VERSION})
+
+    # ── API v1 router (T-09c) ───────────────────────────────────────────────
+    # Include always; mock routes inside the router return 404 when FM_MOCK_API≠1.
+    from floormon.server.api_v1 import create_router as _create_v1_router
+    from floormon.server.api_v1 import install_error_envelope
+    from floormon.server.mock_api import get_mock_store as _get_mock_store
+    from floormon.server.auth_api import mode_router as _auth_mode_router
+    if accounts is not None:
+        from floormon.accounts.google import GoogleLogin, config_path
+        from floormon.server.auth_api import google_router as _google_router
+        google = google or GoogleLogin(config_path())   # idle until the client file exists
+        app.include_router(_google_router(
+            accounts, google, public_base_url=public_base_url,
+            secure_cookie=public_base_url.startswith("https://")))
+    app.include_router(_auth_mode_router(
+        "password" if accounts is not None else "demo", accounts, google))
+    _api_router = _create_v1_router(
+        store=store,
+        mock_store=_get_mock_store(),
+        allowed_origins=_allowed_origins,
+        verifier=_verifier,
+    )
+    if monitoring:
+        # Before the mock routes: /devices must be the live one.
+        from floormon.server.audit import AuditTrail
+        from floormon.server.monitor_api import create_router as _create_monitor_router
+        app.state.audit = AuditTrail(store)
+        app.include_router(_create_monitor_router(
+            store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
+            verifier=_verifier, allowed_origins=_allowed_origins,
+            irc_configured=irc_configured))
+    if accounts is not None:
+        # Before the mock routes: users and departments must be the real ones.
+        from floormon.server.audit import AuditTrail
+        from floormon.server.auth_api import create_router as _create_auth_router
+        if not hasattr(app.state, "audit") and hasattr(store, "write_audit"):
+            app.state.audit = AuditTrail(store)
+        app.include_router(_create_auth_router(
+            accounts, allowed_origins=_allowed_origins,
+            secure_cookie=public_base_url.startswith("https://")))
+    app.include_router(_api_router)
+    install_error_envelope(app)
+
+    # ── the user's own floor plans (only when run.py provides the service) ──
+    if user_floors is not None:
+        from floormon.userfloors.api import create_router as _create_floors_router
+        app.include_router(_create_floors_router(
+            user_floors, verifier=_verifier, allowed_origins=_allowed_origins,
+            vision=floor_vision))
+
+    # ── SIWC OAuth callback router (T-80 provider auth) ─────────────────────
+    # Mounts GET /auth/callback at root (not under /api/v1/) because the OAuth
+    # redirect_uri must match exactly what the authorization server expects.
+    # WHY separate from api_v1: callback is at root path, not under /api/v1/.
+    from floormon.server.siwc import create_callback_router as _create_siwc_router
+    _siwc_router = _create_siwc_router()
+    app.include_router(_siwc_router)
+
+    return app
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def _build_snapshot(floor_data: dict, store: Any) -> dict:
+    """Build the snapshot payload for a new WS subscriber.
+
+    Returns floor metadata + current device statuses + open incidents.
+    """
+    statuses: list[dict] = []
+    open_incidents: list[dict] = []
+
+    if store is not None:
+        try:
+            for ds in store.list_device_statuses() if hasattr(store, "list_device_statuses") else []:
+                statuses.append({
+                    "device_id": ds.device_id,
+                    "status": ds.status,
+                    "since": ds.since.isoformat() if hasattr(ds.since, "isoformat") else str(ds.since),
+                })
+            active = [i for state in ("open", "acknowledged")
+                      for i in store.list_incidents(status=state)]
+            for inc in active:
+                open_incidents.append({
+                    "incident_id": str(inc.incident_id),
+                    "root_device": inc.root_device_id,
+                    "affected": inc.affected,
+                    "status": inc.status,
+                    "summary": inc.summary,
+                    "opened_at": (
+                        inc.opened_at.isoformat()
+                        if inc.opened_at and hasattr(inc.opened_at, "isoformat")
+                        else str(inc.opened_at or "")
+                    ),
+                })
+        except Exception as exc:
+            log.warning("snapshot: store query failed: %s", exc)
+
+    return {
+        "floor": floor_data,
+        "statuses": statuses,
+        "open_incidents": open_incidents,
+    }
+
+
+def _handle_client_message(raw: str, session: dict) -> None:
+    """Process a client→server WS message (best-effort; errors are logged)."""
+    try:
+        msg = json.loads(raw)
+    except Exception:
+        return
+    kind = msg.get("kind")
+    if kind == "ack_incident":
+        log.info("ack_incident from %s: %s", session.get("user_id"), msg.get("incident_id"))
+    elif kind == "chat_send":
+        log.info("chat_send from %s", session.get("user_id"))
+    # Other kinds are silently ignored (forward-compat).

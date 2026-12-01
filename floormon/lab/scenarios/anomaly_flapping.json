@@ -1,0 +1,25 @@
+{
+  "scenario": "anomaly-flapping",
+  "description": "A device repeatedly transitions between OK and FAIL within a short window, indicating a flapping link. Expected: flapping incident (kind=flapping), 1 per device. Brief single-blip does NOT trigger an incident (hysteresis).",
+  "devices": {
+    "pc-sales-1": {
+      "timeline": [true, false, true, false, true, false, true, false],
+      "critical": false,
+      "note": "Sales PC — rapidly flapping (many transitions)"
+    },
+    "sw-sales": {
+      "timeline": [true, true, true, true, true, true, true, true],
+      "critical": true,
+      "note": "Sales switch — stable, so storm is NOT suspected"
+    },
+    "pc-single-blip": {
+      "timeline": [true, true, false, true, true, true, true, true],
+      "critical": false,
+      "note": "Single blip only — below hysteresis threshold, no incident"
+    }
+  },
+  "_notes": {
+    "threshold_note": "flap_count threshold is a placeholder until measured on real data",
+    "format_note": "JSON chosen — PyYAML not in venv; matches existing lab scenario format"
+  }
+}

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Tell the browser we handle both color schemes — prevents auto dark-mode inversion of SVG colors -->
+<meta name="color-scheme" content="light dark">
+<!--
+  CSP: script-src 'self' disallows inline scripts and eval().
+  style-src 'self' 'unsafe-inline' is needed for CSS variables applied via
+  style attributes by the browser theme system; no user data ever flows into
+  style attributes in this application.
+  D19 / SECURITY §3: no inline script, no innerHTML, no eval anywhere in
+  floormon/viewer/** — verified by grep test in tests/floormon/viewer/.
+-->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<title>VISSANIC Monitor</title>
+<link rel="stylesheet" href="viewer.css">
+<!-- i18n.js first (plain script): synchronous setup of window.t / applyI18n -->
+<script src="i18n.js"></script>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <div class="brand">
+    <span class="logo">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 21V8l9-5 9 5v13"/>
+        <path d="M9 21v-6h6v6"/>
+      </svg>
+    </span>
+    VISSANIC Monitor
+  </div>
+  <span class="sp"></span>
+  <!-- TH/EN language toggle (T-09d) -->
+  <button id="indexLangBtn" type="button" class="btn icon" aria-label="Toggle language TH/EN">TH/EN</button>
+  <button id="btnTheme" type="button" class="btn icon" aria-label="Toggle theme">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+    </svg>
+  </button>
+</div>
+
+<div class="wrap">
+  <!-- Page title + summary chip -->
+  <div class="title">
+    <div>
+      <h1 data-i18n="index.floor_title">ผังชั้น</h1>
+      <p id="floorLabel" data-i18n="index.floor_loading">กำลังโหลด…</p>
+    </div>
+    <span id="summary" class="chip" aria-live="polite" data-i18n="index.summary">-</span>
+  </div>
+
+  <!-- KPI cards -->
+  <div class="kpis" role="region" aria-label="KPI">
+    <div class="kpi down">
+      <div>
+        <div class="lab" data-i18n="index.kpi_down">ห้องล่ม</div>
+        <div class="num" id="kpiDown">0</div>
+      </div>
+      <span class="ico" aria-hidden="true">
+        <svg class="i" viewBox="0 0 24 24">
+          <path d="M12 9v4M12 17h.01"/>
+          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>
+        </svg>
+      </span>
+    </div>
+    <div class="kpi lost">
+      <div>
+        <div class="lab" data-i18n="index.kpi_lost">อุปกรณ์หาย</div>
+        <div class="num" id="kpiLost">0</div>
+      </div>
+      <span class="ico" aria-hidden="true">
+        <svg class="i" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="7"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+      </span>
+    </div>
+    <div class="kpi warn">
+      <div>
+        <div class="lab" data-i18n="index.kpi_warn">เฝ้าระวัง</div>
+        <div class="num" id="kpiWarn">0</div>
+      </div>
+      <span class="ico" aria-hidden="true">
+        <svg class="i" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 7v5l3 2"/>
+        </svg>
+      </span>
+    </div>
+    <div class="kpi ok">
+      <div>
+        <div class="lab" data-i18n="index.kpi_ok">อุปกรณ์ปกติ</div>
+        <div class="num" id="kpiOk">0</div>
+      </div>
+      <span class="ico" aria-hidden="true">
+        <svg class="i" viewBox="0 0 24 24">
+          <path d="M20 6 9 17l-5-5"/>
+        </svg>
+      </span>
+    </div>
+  </div>
+
+  <!-- Two-column layout: plan + side cards -->
+  <div class="grid">
+    <section class="card" aria-label="Floor plan">
+      <div class="card-h">
+        <h2 data-i18n="index.plan_title">ผังชั้น</h2>
+        <span class="sub" data-i18n="index.plan_sub">คลิกแถวแจ้งเตือนเพื่อไฮไลต์</span>
+        <span class="sp"></span>
+        <!-- Icon legend built by JS (DOM APIs, no innerHTML); FX-60: in header before status pills -->
+        <div id="iconLegend" class="icon-legend" aria-label="Device icons"></div>
+        <div class="legend">
+          <span class="pill ok" data-i18n="legend.ok">ปกติ</span>
+          <span class="pill warn" data-i18n="legend.warn">เฝ้าระวัง</span>
+          <span class="pill down" data-i18n="legend.down">ล่ม / หาย</span>
+        </div>
+      </div>
+      <div class="plan">
+        <!-- Main floor plan SVG — sized by #plan rule, NOT .plan svg -->
+        <svg id="plan" role="img" data-i18n-aria="viewer.floor_plan" aria-label="ผังห้องและอุปกรณ์"></svg>
+        <!-- Error display: shown when floor load fails -->
+        <div id="loadError" class="error-banner" hidden></div>
+      </div>
+    </section>
+
+    <aside class="cards" aria-label="Alerts and devices">
+      <!-- Alert table -->
+      <div class="card">
+        <div class="card-h">
+          <h2 data-i18n="index.alert_title">แจ้งเตือน</h2>
+          <span id="alertCount" class="count" aria-live="polite">0</span>
+        </div>
+        <div class="card-b">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="index.col_device_room">อุปกรณ์/ห้อง</th>
+                <th data-i18n="index.col_room">ห้อง</th>
+                <th data-i18n="index.col_status">สถานะ</th>
+                <th data-i18n="index.col_time">เวลา</th>
+              </tr>
+            </thead>
+            <tbody id="alertRows"></tbody>
+          </table>
+          <div id="alertEmpty" class="empty" data-i18n="index.no_alerts">ไม่มีแจ้งเตือน</div>
+        </div>
+      </div>
+
+      <!-- Device table -->
+      <div class="card">
+        <div class="card-h">
+          <h2 data-i18n="index.device_title">อุปกรณ์ทั้งหมด</h2>
+        </div>
+        <div class="card-b">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="index.col_device">อุปกรณ์</th>
+                <th data-i18n="index.col_room">ห้อง</th>
+                <th data-i18n="index.col_status">สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="devRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <p class="note" data-i18n="index.note">อ่านข้อมูลจาก floor.json + .cub ผ่าน allowlist — ไม่มี build step (D19)</p>
+</div>
+
+<!-- WS connection status banner (shown by net.js when offline or on error; hidden when connected). -->
+<div id="wsStatus" class="error-banner" hidden aria-live="polite"></div>
+
+<!-- All JS in separate module files; no inline script (CSP enforces this). -->
+<script type="module" src="viewer.js"></script>
+<script type="module" src="net.js"></script>
+<!-- Wire TH/EN toggle for index.html -->
+<script src="index-lang.js"></script>
+</body>
+</html>

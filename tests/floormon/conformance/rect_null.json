@@ -1,0 +1,12 @@
+{
+  "id": "rect_null",
+  "description": "rect explicitly set to null must be rejected (null != absent; FX-59)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": null}],
+    "devices": [{"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["rect"]}
+}

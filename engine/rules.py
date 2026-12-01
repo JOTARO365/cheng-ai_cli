@@ -107,6 +107,68 @@ def decide_account_lockout(user: str, t: Thresholds) -> Decision:
     )
 
 
+def decide_probe_result(
+    consecutive_fails: int,
+    t: Thresholds,
+    is_moving: bool = False,
+    host_resolved: bool = True,
+) -> Decision:
+    """Decide device status from consecutive probe failure count (AF §5.1 hysteresis).
+
+    Rules (T-07 scope, 2-consecutive-failures):
+      - host_resolved=False → UNKNOWN (DeviceResolver returned None; not DOWN per A-83/FX-41)
+      - is_moving=True      → UNKNOWN (device intentionally relocated; suppress DOWN alert)
+      - consecutive_fails == 0           → OK
+      - 0 < consecutive_fails < threshold → WARN (soft; not yet paging)
+      - consecutive_fails >= threshold    → DOWN
+    """
+    if not host_resolved:
+        return Decision(
+            ACTION_WAIT, "info",
+            "device_id not resolved to host (DeviceResolver returned None) — status UNKNOWN",
+        )
+    if is_moving:
+        return Decision(
+            ACTION_WAIT, "info",
+            "device is moving — DOWN alert suppressed (AF §5.32)",
+        )
+    if consecutive_fails == 0:
+        return Decision(ACTION_LOG, "info", "probe ok")
+    if consecutive_fails >= t.probe_down_consecutive_min:
+        return Decision(
+            ACTION_ALERT, "critical",
+            f"{consecutive_fails} consecutive probe failures (>= {t.probe_down_consecutive_min}) — DOWN",
+            alert=True,
+        )
+    return Decision(
+        ACTION_LOG, "warning",
+        f"{consecutive_fails} consecutive failure(s) (< {t.probe_down_consecutive_min}) — WARN, watching",
+    )
+
+
+def find_root_device(
+    device_id: str,
+    links: list[dict],
+) -> str | None:
+    """Find the upstream root device for device_id using floor.json links (AF §5.32).
+
+    links is the floor.json ``links`` list, each element ``{"from": src, "to": dst}``.
+    Returns the nearest upstream device that has device_id as a downstream child,
+    or None if device_id has no upstream (it is already the root or unlinked).
+
+    WHY linear scan not graph traversal: floor graphs are small (<200 devices);
+    full BFS would add complexity without measurable gain at this scale.
+    """
+    # Build child→parent map (direct upstream only; full topology is the analyzer's job)
+    child_to_parent: dict[str, str] = {}
+    for edge in links:
+        src = edge.get("from")
+        dst = edge.get("to")
+        if src and dst:
+            child_to_parent[dst] = src
+    return child_to_parent.get(device_id)
+
+
 # --------------------------------------------------------------------------
 # Engine: wires decisions to side effects (DB, alerts, AI).
 # --------------------------------------------------------------------------

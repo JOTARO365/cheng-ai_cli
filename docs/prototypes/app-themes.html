@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="th" data-theme="graphite">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHENG Theme Draft</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Prototype only — fake data. Three candidate themes share one token set; the 2D navy map is fixed (approved). */
+:root, [data-theme="graphite"] {
+  --bg:#09090b; --surface:#111113; --surface-2:#18181b; --fg:#fafafa; --muted:#a1a1aa; --border:#27272a;
+  --accent:#fafafa; --accent-fg:#09090b; --nav:#0c0c0e; --nav-active:#1f1f23;
+  --ok:#4ade80; --warn:#facc15; --down:#f87171; --unknown:#71717a;
+  --ok-bg:rgba(74,222,128,.12); --warn-bg:rgba(250,204,21,.12); --down-bg:rgba(248,113,113,.14);
+  --radius:12px; --font:"IBM Plex Sans Thai", system-ui, sans-serif;
+  --ground:#07080b;
+}
+[data-theme="control"] {
+  --bg:#060b1a; --surface:#0b1430; --surface-2:#101c40; --fg:#e6edff; --muted:#8ea0c8; --border:#1c2a55;
+  --accent:#38bdf8; --accent-fg:#04101f; --nav:#050916; --nav-active:#12204a;
+  --ok:#34d399; --warn:#fbbf24; --down:#fb7185; --unknown:#64748b;
+  --ok-bg:rgba(52,211,153,.12); --warn-bg:rgba(251,191,36,.13); --down-bg:rgba(251,113,133,.15);
+  --radius:6px; --ground:#040814;
+}
+[data-theme="paper"] {
+  --bg:#f6f3ee; --surface:#ffffff; --surface-2:#f0ebe3; --fg:#1c1917; --muted:#78716c; --border:#e2dbd0;
+  --accent:#b4532a; --accent-fg:#ffffff; --nav:#efe9df; --nav-active:#e3d9ca;
+  --ok:#15803d; --warn:#b45309; --down:#b91c1c; --unknown:#a8a29e;
+  --ok-bg:#dcfce7; --warn-bg:#fef3c7; --down-bg:#fee2e2;
+  --radius:10px; --ground:#1b2133;
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg); color:var(--fg); font:14px/1.5 var(--font); }
+.mono { font-family:"IBM Plex Mono", ui-monospace, monospace; }
+.app { display:grid; grid-template-columns:220px 1fr 340px; height:100vh; }
+/* nav */
+nav { background:var(--nav); border-right:1px solid var(--border); padding:16px 12px; display:flex; flex-direction:column; gap:4px; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:600; padding:4px 8px 18px; }
+.logo { width:28px; height:28px; border-radius:8px; background:var(--accent); color:var(--accent-fg); display:grid; place-items:center; font-weight:700; }
+nav a { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; color:var(--muted); text-decoration:none; }
+nav a.active { background:var(--nav-active); color:var(--fg); }
+nav a .count { margin-left:auto; font-size:12px; background:var(--down-bg); color:var(--down); padding:0 7px; border-radius:99px; }
+nav .sep { flex:1; }
+.user { display:flex; gap:10px; align-items:center; padding:10px; border-top:1px solid var(--border); font-size:13px; }
+.avatar { width:30px; height:30px; border-radius:50%; background:var(--surface-2); display:grid; place-items:center; }
+svg.i { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+/* main */
+main { overflow:auto; padding:20px 24px; display:flex; flex-direction:column; gap:16px; }
+.top { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.top h1 { font-size:20px; margin:0; }
+.seg { display:flex; background:var(--surface-2); border:1px solid var(--border); border-radius:var(--radius); padding:3px; margin-left:auto; }
+.seg button { border:0; background:none; color:var(--muted); padding:5px 12px; border-radius:calc(var(--radius) - 3px); font:inherit; cursor:pointer; }
+.seg button.on { background:var(--surface); color:var(--fg); box-shadow:0 1px 2px rgba(0,0,0,.2); }
+.pill { font-size:12px; padding:2px 10px; border-radius:99px; display:inline-flex; align-items:center; gap:6px; }
+.pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.ok { color:var(--ok); background:var(--ok-bg); } .warn { color:var(--warn); background:var(--warn-bg); }
+.down { color:var(--down); background:var(--down-bg); }
+.kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); }
+.kpi { padding:14px 16px; }
+.kpi .l { color:var(--muted); font-size:13px; } .kpi .v { font-size:26px; font-weight:600; }
+.kpi .v.down { background:none; } .kpi .v.warn { background:none; } .kpi .v.ok { background:none; }
+.map-card header, .side header { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--border); font-weight:600; }
+.map-card header .floors { margin-left:auto; }
+.map-wrap { background:var(--ground); background-image:linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px); background-size:16px 16px; border-radius:0 0 var(--radius) var(--radius); }
+#map { width:100%; height:440px; display:block; }
+.legend { display:flex; gap:14px; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--border); color:var(--muted); font-size:12px; }
+/* right column */
+.side { border-left:1px solid var(--border); background:var(--surface); display:flex; flex-direction:column; min-height:0; }
+.tabs { display:flex; border-bottom:1px solid var(--border); }
+.tabs button { flex:1; border:0; background:none; color:var(--muted); padding:12px; font:inherit; cursor:pointer; border-bottom:2px solid transparent; }
+.tabs button.on { color:var(--fg); border-bottom-color:var(--accent); }
+.pane { flex:1; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:12px; }
+.pane[hidden] { display:none; }
+.inc { padding:12px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface-2); display:flex; flex-direction:column; gap:6px; }
+.inc .t { font-weight:600; display:flex; gap:8px; align-items:center; }
+.inc .m { color:var(--muted); font-size:12px; }
+.approve { border-color:var(--warn); }
+.btns { display:flex; gap:8px; margin-top:4px; }
+.btn { border:1px solid var(--border); background:var(--surface); color:var(--fg); border-radius:8px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
+.btn.primary { background:var(--accent); color:var(--accent-fg); border-color:var(--accent); }
+.msg { max-width:88%; padding:8px 12px; border-radius:var(--radius); background:var(--surface-2); font-size:13px; }
+.msg.me { align-self:flex-end; background:var(--accent); color:var(--accent-fg); }
+.msg .who { font-size:11px; color:var(--muted); margin-bottom:2px; }
+.msg.me .who { color:inherit; opacity:.7; }
+.msg.bot { border:1px solid var(--border); }
+.compose { display:flex; gap:8px; padding:12px; border-top:1px solid var(--border); }
+.compose input { flex:1; background:var(--surface-2); border:1px solid var(--border); color:var(--fg); border-radius:8px; padding:8px 10px; font:inherit; }
+.picker { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); display:flex; gap:6px; background:#000c; color:#fff; padding:6px; border-radius:12px; z-index:9; font-size:13px; }
+.picker button { border:0; border-radius:8px; padding:6px 12px; font:inherit; cursor:pointer; background:#ffffff1a; color:#fff; }
+.picker button.on { background:#fff; color:#000; }
+@media (max-width:1100px) { .app { grid-template-columns:64px 1fr; } nav a span, .brand span, .user div, nav a .count { display:none; } .side { grid-column:1/-1; border-left:0; min-height:480px; } .app { height:auto; } }
+@media (max-width:640px) { .app { grid-template-columns:1fr; } nav { flex-direction:row; overflow:auto; } .brand, .user, nav .sep { display:none; } .kpis { grid-template-columns:repeat(2,1fr); } main { padding:16px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand"><div class="logo">C</div><span>CHENG Monitor</span></div>
+    <a class="active" href="#"><svg class="i"><use href="#i-map"/></svg><span>ผังและสถานะ</span></a>
+    <a href="#"><svg class="i"><use href="#i-alert"/></svg><span>เหตุการณ์</span><b class="count">2</b></a>
+    <a href="#"><svg class="i"><use href="#i-check"/></svg><span>รออนุมัติ</span><b class="count">1</b></a>
+    <a href="#"><svg class="i"><use href="#i-clip"/></svg><span>ใบงาน</span></a>
+    <a href="#"><svg class="i"><use href="#i-box"/></svg><span>อุปกรณ์</span></a>
+    <a href="#"><svg class="i"><use href="#i-doc"/></svg><span>File Doctor</span></a>
+    <div class="sep"></div>
+    <a href="#"><svg class="i"><use href="#i-gear"/></svg><span>ตั้งค่า</span></a>
+    <div class="user"><div class="avatar">IT</div><div>it_admin<br><small style="color:var(--muted)">แผนก IT</small></div></div>
+  </nav>
+
+  <main>
+    <div class="top">
+      <h1>R.P.D. ชั้น 1</h1>
+      <span class="pill down">ล่ม 2 รายการ</span>
+      <span class="pill ok mono">LIVE · 2s</span>
+      <div class="seg floors" id="floors"><button class="on">ชั้น 1</button><button>ชั้น 2</button><button>ชั้น 3</button></div>
+    </div>
+    <div class="kpis">
+      <div class="card kpi"><div class="l">ห้องที่มีปัญหา</div><div class="v down" style="color:var(--down)">1</div></div>
+      <div class="card kpi"><div class="l">อุปกรณ์ล่ม</div><div class="v" style="color:var(--down)">2</div></div>
+      <div class="card kpi"><div class="l">เฝ้าระวัง</div><div class="v" style="color:var(--warn)">1</div></div>
+      <div class="card kpi"><div class="l">ปกติ</div><div class="v" style="color:var(--ok)">14</div></div>
+    </div>
+    <section class="card map-card">
+      <header>ผังชั้น <span style="color:var(--muted);font-weight:400;font-size:13px">คลิกห้องเพื่อดูอุปกรณ์</span></header>
+      <div class="map-wrap"><svg id="map" aria-label="ผังชั้น R.P.D. ชั้น 1"></svg></div>
+      <div class="legend"><span class="pill ok">ปกติ</span><span class="pill warn">เฝ้าระวัง</span><span class="pill down">ล่ม / หาย</span><span>● Switch ● Server ● AP ● PC ● Printer ● Camera</span></div>
+    </section>
+  </main>
+
+  <aside class="side">
+    <div class="tabs"><button class="on" data-pane="p-inc">เหตุการณ์</button><button data-pane="p-chat">แชทกับผู้ช่วย</button></div>
+    <div class="pane" id="p-inc">
+      <div class="inc approve">
+        <div class="t"><span class="pill warn">รออนุมัติ</span> รีสตาร์ตพอร์ต sw-core</div>
+        <div class="m">ผู้ช่วยเสนอ: Core Switch ไม่ตอบ ping 3 รอบ อุปกรณ์ปลายทาง 1 ตัวหายตาม · ความเสี่ยง: ต่ำ · ย้อนกลับได้</div>
+        <div class="btns"><button class="btn primary">อนุมัติ</button><button class="btn">ดูรายละเอียด</button><button class="btn">ปฏิเสธ</button></div>
+      </div>
+      <div class="inc"><div class="t"><span class="pill down">ล่ม</span> sw-core · Supply Room</div><div class="m mono">07:41:12 · critical · 3 ครั้งติด</div></div>
+      <div class="inc"><div class="t"><span class="pill down">หาย</span> pc-acc2 · Reception</div><div class="m mono">07:41:14 · เชื่อมกับ sw-core</div></div>
+      <div class="inc"><div class="t"><span class="pill warn">เฝ้าระวัง</span> pc-acc1 · Reception</div><div class="m mono">07:39:02 · latency 180ms</div></div>
+    </div>
+    <div class="pane" id="p-chat" hidden>
+      <div class="msg"><div class="who">ระบบ</div>sw-core ล่ม 07:41 — กระทบ Supply Room และ Reception</div>
+      <div class="msg me"><div class="who">คุณ</div>pc-acc2 หายเพราะ switch หรือเปล่า</div>
+      <div class="msg bot"><div class="who">ผู้ช่วย</div>น่าจะใช่ pc-acc2 ต่อผ่าน sw-core และหายหลัง switch 2 วินาที ผมเสนอรีสตาร์ตพอร์ตไว้ในแท็บเหตุการณ์ รอคุณอนุมัติ</div>
+    </div>
+    <div class="compose"><input placeholder="ถามผู้ช่วย…" aria-label="ข้อความ"><button class="btn primary">ส่ง</button></div>
+  </aside>
+</div>
+
+<div class="picker" id="picker">
+  <button data-t="graphite" class="on">A · Graphite</button>
+  <button data-t="control">B · Control Room</button>
+  <button data-t="paper">C · Paper</button>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 18h0"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+</svg>
+
+<script>
+// Fake data: R.P.D. 1F rooms (traced parts, inclusive cell rects) + device statuses.
+const C = 16;
+const ROOMS = [
+  ["Operations Room",[[3,8,8,13]]], ["Supply Room",[[4,14,8,16]],"down"],
+  ["West Central Passage",[[9,12,10,23],[11,15,15,16],[14,11,15,14]]], ["West Office",[[11,17,19,21]]],
+  ["Reception",[[14,22,19,25]],"warn"], ["South West Hallway",[[3,24,13,25],[3,21,4,23]]],
+  ["Main Hall",[[20,9,27,26]]], ["Entrance",[[23,27,25,30],[16,31,31,34]]],
+  ["East Hallway",[[28,15,30,26],[31,17,39,18],[39,19,40,24],[41,23,42,24]]],
+  ["Press Room",[[33,10,37,16]]], ["East Stairway",[[38,8,41,13]]],
+];
+const DEVS = [[5,9,"ok"],[7,11,"ok"],[5,15,"down"],[7,15,"ok"],[9,19,"ok"],[12,18,"ok"],[16,20,"ok"],
+  [15,23,"warn"],[17,24,"down"],[5,24,"ok"],[21,15,"ok"],[21,22,"ok"],[17,32,"ok"],[28,20,"ok"],
+  [34,12,"ok"],[34,15,"ok"],[39,12,"ok"]];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("map");
+function el(t, a, parent = svg) { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); parent.appendChild(e); return e; }
+function draw() {
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", `${2*C} ${7*C} ${42*C} ${29*C}`);
+  const own = new Map();
+  for (const [name, parts, st] of ROOMS) for (const [x0,y0,x1,y1] of parts) {
+    el("rect", {x:x0*C, y:y0*C, width:(x1-x0+1)*C, height:(y1-y0+1)*C, fill:"rgba(14,31,143,.82)"});
+    if (st) el("rect", {x:x0*C, y:y0*C, width:(x1-x0+1)*C, height:(y1-y0+1)*C, fill:css("--"+st), "fill-opacity":.28});
+    for (let y=y0; y<=y1; y++) for (let x=x0; x<=x1; x++) own.set(x+","+y, name);
+  }
+  let d = "";
+  for (const [k, r] of own) {
+    const [x, y] = k.split(",").map(Number), X = x*C, Y = y*C;
+    for (const [dx,dy,ax,ay,bx,by] of [[0,-1,X,Y,X+C,Y],[0,1,X,Y+C,X+C,Y+C],[-1,0,X,Y,X,Y+C],[1,0,X+C,Y,X+C,Y+C]]) {
+      const n = own.get((x+dx)+","+(y+dy));
+      if (n === r || (n && (dx > 0 || dy > 0))) continue;
+      d += `M${ax} ${ay}L${bx} ${by}`;
+    }
+  }
+  el("path", {d, stroke:"#fff", "stroke-width":2.5, fill:"none"});
+  for (const [name, parts] of ROOMS) {
+    const p = parts.reduce((a,b) => (b[2]-b[0])*(b[3]-b[1]) > (a[2]-a[0])*(a[3]-a[1]) ? b : a);
+    const t = el("text", {x:(p[0]+p[2]+1)*C/2, y:p[1]*C+12, "text-anchor":"middle", fill:"#fff", "font-size":10, "font-weight":600});
+    t.textContent = name;
+  }
+  for (const [x, y, st] of DEVS) {
+    const c = el("circle", {cx:x*C+C/2, cy:y*C+C/2, r:6, fill:css("--"+st), stroke:"#fff", "stroke-width":1.5});
+    if (st === "down") el("animate", {attributeName:"opacity", values:"1;.3;1", dur:"1.2s", repeatCount:"indefinite"}, c);
+  }
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll("#picker button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  try { localStorage.setItem("cheng-theme-draft", t); } catch (e) {}
+  draw();
+}
+document.getElementById("picker").onclick = e => { if (e.target.dataset.t) setTheme(e.target.dataset.t); };
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".pane").forEach(p => p.hidden = p.id !== b.dataset.pane);
+});
+document.querySelectorAll("#floors button").forEach(b => b.onclick = () =>
+  document.querySelectorAll("#floors button").forEach(x => x.classList.toggle("on", x === b)));
+let saved = null; try { saved = localStorage.getItem("cheng-theme-draft"); } catch (e) {}
+setTheme(saved || "graphite");
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "id": "top_level_null",
+  "description": "floor.json that is JSON null must be rejected without crashing",
+  "cub_fixture": "good.cub",
+  "floor_json_raw": "null",
+  "expected": {"ok": false}
+}

@@ -1,0 +1,13 @@
+{
+  "id": "name_en_too_long",
+  "description": "room name_en exceeding 60 characters is rejected by both validators",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "ห้อง A", "name_en": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "rect": [1, 1, 14, 7]}],
+    "devices": [{"id": "sw-1", "room": "room-a", "pos": [1, 1], "critical": true, "probe": {"type": "ping"}}],
+    "links": []
+  },
+  "expected": {"ok": false}
+}

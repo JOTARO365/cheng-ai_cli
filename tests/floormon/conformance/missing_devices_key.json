@@ -1,0 +1,11 @@
+{
+  "id": "missing_devices_key",
+  "description": "missing devices key must be rejected — devices is required (FX-59 Python fix)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["devices"]}
+}

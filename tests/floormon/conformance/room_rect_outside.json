@@ -1,0 +1,13 @@
+{
+  "id": "room_rect_outside",
+  "description": "room rect whose starting corner is completely outside the map must be rejected",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1,
+    "cub": "good.cub",
+    "rooms": [{"id": "room-a", "name": "Far Room", "rect": [100, 100, 200, 200]}],
+    "devices": [],
+    "links": []
+  },
+  "expected": {"ok": false, "errors_contain": ["outside map"]}
+}

@@ -1,0 +1,15 @@
+{
+  "id": "link_from_list",
+  "description": "link from field as list must be rejected — was Python TypeError (FX-59 crash fix)",
+  "cub_fixture": "good.cub",
+  "floor_json": {
+    "version": 1, "cub": "good.cub",
+    "rooms": [{"id": "a", "name": "A", "rect": [1,1,14,7]}],
+    "devices": [
+      {"id": "d", "room": "a", "pos": [1,1], "critical": true, "probe": {"type": "ping"}},
+      {"id": "d2", "room": "a", "pos": [2,1], "critical": false, "probe": {"type": "ping"}}
+    ],
+    "links": [{"from": ["d"], "to": "d2"}]
+  },
+  "expected": {"ok": false, "errors_contain": ["from"]}
+}

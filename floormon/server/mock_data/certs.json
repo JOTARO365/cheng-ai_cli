@@ -1,0 +1,5 @@
+[
+  {"name": "srv-01 TLS", "type": "cert", "expires": "2027-02-15", "status": "ok"},
+  {"name": "CHENG domain", "type": "dns", "expires": "2027-06-01", "status": "ok"},
+  {"name": "LDAP port", "type": "port", "expires": null, "status": "ok"}
+]
