@@ -427,6 +427,37 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## Assets, address ranges and setup (added 2026-12-01; docs/ASSETS.md)
+- `GET /api/v1/assets`; `POST /api/v1/assets {key, fields}`; `/remove {key}`, `/import {csv, apply}`, `GET /export.csv` (the last three owner/IT admin)
+- `POST /api/v1/assets/ranges {name, addresses, dept, kinds, reserved}`, `/ranges/{id}/remove`, `/ranges/{id}/suggest`
+- `GET /api/v1/setup` -> `{steps: [{id, view, needed, done: true|false|null}]}`
+
+## Summary and trends (added 2026-12-01; docs/INSIGHT.md)
+- `GET /api/v1/insight?days=7|30|90` -> `{digest, signals, report, rules, truncated, settings, provider, can_change}`
+- `POST /api/v1/insight/settings {digest_on, hour}` (owner/IT admin)
+- `GET /api/v1/insight/figures?days=` and `POST /api/v1/insight/explain {days}` -> `{answer, unchecked}`
+
+## Folders for the AI (added 2026-12-01; docs/AI_FILES.md)
+- `GET /api/v1/files` -> `{folders, changes, provider, can_manage}`
+- `POST /api/v1/files/folders {name, path, mode: read|edit}`, `/folders/{id}/remove` (owner/IT admin); `GET /folders/{id}/files`
+- `POST /api/v1/files/preview {folder, path, addresses}` -> the text that would be sent, with `fingerprint`
+- `POST /api/v1/files/ask {folder, path, addresses, fingerprint, question, edit}` -> `{answer, change}`
+- `POST /api/v1/files/changes/{id} {decision: apply|reject}` (owner/IT admin; apply needs a recent sign-in)
+
+## Automatic approval (added 2026-12-01; docs/AUTO_APPROVAL.md)
+- `GET /api/v1/auto`; `POST /api/v1/auto/level {level: 0..3, auto_look}` (raising: owner, recent sign-in; lowering: owner/IT admin)
+- `POST /api/v1/auto/computers {computer_id, username}`
+- `POST /api/v1/tickets/{id}/triage` now also returns `auto: {done, why}`; ticket badges carry `automatic`
+
+## Knowledge: guides and case notes (added 2026-12-01; docs/KNOWLEDGE.md)
+- `GET /api/v1/knowledge[?q=]` -> `{guides, cases, waiting, can_review}`
+- `POST /api/v1/knowledge/guides` and `/guides/{id}` {title, keywords, symptoms, steps, staff_message} (a draft)
+- `/guides/{id}/review {edited_at}` and `/retire` (owner/IT admin; 409 `changed`)
+- `POST /api/v1/knowledge/cases {ticket_id, resolution, guide_id}` (409 `ticket_not_done`)
+- `POST /api/v1/knowledge/cases/{id}/review {use}` (owner/IT admin): only reviewed cases go to the AI
+- `POST /api/v1/tickets/{id}/triage/{triage_id}` refuses a message with a link (409 `has_link`) unless `links_ok`; proposals carry `draft_link`
+- The ticket AI view's `sends` now includes matching reviewed guides and past cases. The sample route `/api/v1/kb` is unused.
+
 ## Backups and expiry dates (added 2026-12-01; docs/WATCH.md)
 - `GET /api/v1/watch` -> `{items:[{id,kind,name,...settings,result:{state,codes,...},checked_at}], can_edit}`
 - `POST /api/v1/watch {kind: backup|cert|port|dns|date, name, ...}` and `/{id}/remove` (owner/IT admin; 400 `bad_<field>`, 409 `too_many`)

@@ -89,6 +89,10 @@ class AddressBook:
         self._checked_at = ""
         self._scanned: tuple[datetime, dict] | None = None
 
+    def answers_at(self, ip: str) -> str | None:
+        """The hardware that answers at *ip* now: "" nobody, None cannot ask."""
+        return self._resolve(ip)
+
     # ── what is kept ────────────────────────────────────────────────────────
 
     def _book(self) -> dict:

@@ -147,6 +147,11 @@ def create_app(
     lan_url: "str | Callable[[], str]" = "",
     address_book: "str | os.PathLike | None" = None,
     watch_file: "str | os.PathLike | None" = None,
+    knowledge_file: "str | os.PathLike | None" = None,
+    files_dir: "str | os.PathLike | None" = None,
+    auto_file: "str | os.PathLike | None" = None,
+    insight_file: "str | os.PathLike | None" = None,
+    assets_file: "str | os.PathLike | None" = None,
 ) -> FastAPI:
     """Create and configure the FastAPI app.
 
@@ -598,6 +603,14 @@ def create_app(
             lambda: _device_rows(_floor, user_floors, store))
         app.include_router(_create_address_router(
             book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.assets.register import AssetBook as _AssetBook
+        from floormon.server.asset_api import create_router as _create_asset_router
+        app.state.assets = _AssetBook(
+            Path(assets_file) if assets_file else None,
+            lambda: _device_rows(_floor, user_floors, store))
+        app.include_router(_create_asset_router(
+            book=app.state.assets, ask=app.state.addresses.answers_at, verifier=_verifier,
+            allowed_origins=_allowed_origins))
         from floormon.server.watch_api import create_router as _create_watch_router
         from floormon.watch.book import WatchBook as _WatchBook
         app.state.watch = _WatchBook(Path(watch_file) if watch_file else None)
@@ -627,11 +640,70 @@ def create_app(
             from floormon.server.lan_api import create_router as _create_lan_router
             app.include_router(_create_lan_router(
                 verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.kb.book import KnowledgeBook as _KnowledgeBook
+        from floormon.server.kb_api import create_router as _create_kb_router
+        app.state.knowledge = _KnowledgeBook(Path(knowledge_file) if knowledge_file else None)
+        app.state.work.knowledge = app.state.knowledge        # the AI first look uses it
+        app.include_router(_create_kb_router(
+            book=app.state.knowledge, work=app.state.work, verifier=_verifier,
+            allowed_origins=_allowed_origins))
+        from floormon.server import ai_config as _ai_config
+        from floormon.files.book import FileAccess as _FileAccess
+        from floormon.files.guard import never_given as _never_given
+        from floormon.server.files_api import create_router as _create_files_router
+        # This system's own folders (code, data, keys) are never given to the AI.
+        _own = [Path(__file__).resolve().parents[2], _ai_config._secrets_dir()]
+        _own += [Path(p) for p in (files_dir, os.getenv("FM_USER_FLOORS_DIR")) if p]
+        app.state.files = _FileAccess(Path(files_dir) if files_dir else None,
+                                      forbidden=_never_given(extra=_own))
+        app.include_router(_create_files_router(
+            files=app.state.files, verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.server.auto_api import create_router as _create_auto_router
+        from floormon.work.auto import AutoApproval as _AutoApproval
+
+        def _is_staff(username: str) -> bool:
+            user = accounts.repo.get_user(username) if accounts is not None and username else None
+            return bool(user and user["status"] == "active" and user["role"] == "dept_member")
+
+        def _staff() -> list[dict]:
+            found = accounts.repo.list_users() if accounts is not None else []
+            return [{"username": u["username"], "name": u["name"]} for u in found
+                    if u["status"] == "active" and u["role"] == "dept_member"]
+
+        def _auto_record(actor: str, action: str, target: str = "", **detail: Any) -> None:
+            trail = getattr(app.state, "audit", None)
+            if trail is not None:
+                trail.record(actor, action, target, **detail)
+
+        app.state.auto = _AutoApproval(
+            Path(auto_file) if auto_file else None, app.state.work, is_staff=_is_staff,
+            remote=lambda: app.state.remote, record=_auto_record)
+        app.state.remote.auto_gate = app.state.auto.still_allows
+        app.include_router(_create_auto_router(
+            approval=app.state.auto, remote=lambda: app.state.remote, staff=_staff,
+            verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.insight.service import Insight as _Insight
+        from floormon.server.insight_api import create_router as _create_insight_router
+
+        def _departments() -> dict[str, str]:
+            found = accounts.repo.list_users() if accounts is not None else []
+            return {u["username"]: u["dept"] for u in found}
+
+        app.state.insight = _Insight(
+            Path(insight_file) if insight_file else None, app.state.work, store,
+            departments=_departments, remote=lambda: app.state.remote)
+        app.include_router(_create_insight_router(
+            insight=app.state.insight, verifier=_verifier, allowed_origins=_allowed_origins))
+        from floormon.server.setup_api import create_router as _create_setup_router
+        if accounts is not None:
+            app.include_router(_create_setup_router(
+                accounts=accounts, store=store, floor_data=_floor, user_floors=user_floors,
+                verifier=_verifier))
         from floormon.server.triage_api import create_router as _create_triage_router
         app.include_router(_create_triage_router(
             service=app.state.work, store=store, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers,
-            addresses=app.state.addresses))
+            addresses=app.state.addresses, approval=app.state.auto))
         app.include_router(_create_monitor_router(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,

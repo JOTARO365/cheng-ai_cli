@@ -21,6 +21,8 @@
   let note = null;                 // {key | text(), bad}
   let attach = false;
   let busy = false;
+  let looked = null;               // {id, ok}: the links in the message were checked
+  let linkAsked = 0;               // the proposal whose approval was refused for a link
   let jobs = null;                 // the computer work of this ticket (app-jobs.js)
   let printer = null;              // what the ticket's printer reports (app-printers.js)
 
@@ -52,7 +54,7 @@
   /** The mark on a ticket row, or null when the AI has not looked at it. */
   function badge(looked) {
     if (!looked) return null;
-    if (looked.status === "approved") return pill(t("tri.badge_approved"), "ok");
+    if (looked.status === "approved") return pill(t(looked.automatic ? "tri.badge_auto" : "tri.badge_approved"), "ok");
     if (looked.status === "rejected") return pill(t("tri.badge_rejected"), "off");
     return looked.verdict === "ai" ? pill(t("tri.badge_ai"), "warn") : pill(t("tri.badge_human"), "info");
   }
@@ -93,13 +95,21 @@
         textContent: t("tri.by") + " " + row.decided_by + " · " + when(row.decided_at) }));
     } else if (!found.ended) {
       if (!typed || typed.id !== row.triage_id) typed = { id: row.triage_id, text: body.draft };
+      if (!looked || looked.id !== row.triage_id) looked = { id: row.triage_id, ok: false };
       const message = el("textarea", { id: "triReply", rows: 6, maxLength: 2000, value: typed.text });
-      message.oninput = () => { typed.text = message.value; };
+      const checked = el("input", { type: "checkbox", id: "triLinks", checked: looked.ok, disabled: busy });
+      checked.onchange = () => { looked.ok = checked.checked; };
+      // A changed message has to be looked at again.
+      message.oninput = () => { typed.text = message.value; looked.ok = checked.checked = false; };
       const approve = button(t("tri.approve"), () => decide(row.triage_id, "approve"), "primary");
       const reject = button(t("tri.reject"), () => decide(row.triage_id, "reject"));
       approve.disabled = reject.disabled = busy;
       box.append(el("label", { className: "tri-part" }, el("b", { textContent: t("tri.reply") }), message),
         el("div", { className: "mon-warn", textContent: t("tri.check") }),
+        row.draft_link || linkAsked === row.triage_id
+          ? el("div", { className: "tri-part" }, el("div", { className: "fe-msg bad", textContent: t("tri.link_warn") }),
+            el("label", { className: "wk-check" }, checked, el("span", { textContent: t("tri.link_ok") })))
+          : "",
         el("div", { className: "mon-actions" }, approve, reject));
     }
     return box;
@@ -189,8 +199,15 @@
 
   function decide(triageId, decision) {
     const reply = typed && typed.id === triageId ? typed.text : "";
-    return send((id) => global.apiPost("/api/v1/tickets/" + id + "/triage/" + triageId, { decision, reply }),
-      decision === "approve" ? { text: () => t("tri.done_approved"), bad: false } : null);
+    const links_ok = Boolean(looked && looked.id === triageId && looked.ok);
+    return send(async (id) => {
+      try {
+        await global.apiPost("/api/v1/tickets/" + id + "/triage/" + triageId, { decision, reply, links_ok });
+      } catch (err) {
+        if (String(err.code || err.message).startsWith("has_link")) linkAsked = triageId;
+        throw err;
+      }
+    }, decision === "approve" ? { text: () => t("tri.done_approved"), bad: false } : null);
   }
 
   function open(row) {

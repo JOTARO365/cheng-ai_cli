@@ -31,6 +31,8 @@ _TEXT = {
         "address_moved": ("{device} ย้ายไป IP อื่น", "จาก {ip} ไป {found_ip}"),
         "watch_bad": ("ต้องดูแล: {item}", "{codes}"),
         "watch_soon": ("ใกล้ถึงกำหนด: {item}", "{codes}"),
+        "digest": ("สรุปงาน IT {date}", "แจ้งใหม่ {opened} · ปิด {closed} · ค้าง {open} (เกินกำหนด {overdue}) · เหตุการณ์ใหม่ {incidents} · รูปแบบที่เกิดซ้ำ {signals}"),
+        "digest_quiet": ("สรุปงาน IT {date}", "วันนี้ไม่มีเคสใหม่ · ค้าง {open} (เกินกำหนด {overdue}) · รูปแบบที่เกิดซ้ำ {signals}"),
         "codes": {"backup_late": "ไม่มีไฟล์สำรองใหม่ตามกำหนด", "backup_none": "ไม่พบไฟล์สำรอง", "backup_empty": "ไฟล์สำรองล่าสุดว่างเปล่า", "backup_small": "ไฟล์สำรองล่าสุดเล็กผิดปกติ", "restore_due": "ถึงกำหนดทดสอบกู้คืน", "folder_unreachable": "เปิดโฟลเดอร์ไม่ได้", "share_not_local": "แชร์นี้ไม่ได้อยู่ในวง LAN จึงไม่เปิด", "cert_soon": "ใบรับรองใกล้หมดอายุ", "cert_expired": "ใบรับรองหมดอายุแล้ว", "unreachable": "ต่อไม่ได้", "port_closed": "พอร์ตไม่รับการเชื่อมต่อ", "dns_no_answer": "แปลงชื่อไม่ได้", "dns_unexpected": "ชื่อชี้ไปคนละที่อยู่", "date_soon": "ใกล้ถึงวันหมดอายุ", "date_passed": "เลยวันหมดอายุแล้ว", "no_reply_in_time": "ไม่ตอบในเวลา"},
         "runbooks": {"win_check_basics": "ตรวจสภาพเครื่อง", "win_flush_dns": "ล้างแคช DNS",
                      "win_restart_spooler": "รีสตาร์ตบริการพิมพ์", "win_clear_print_queue": "ล้างคิวพิมพ์",
@@ -53,6 +55,8 @@ _TEXT = {
         "address_moved": ("{device} moved to another address", "from {ip} to {found_ip}"),
         "watch_bad": ("Needs attention: {item}", "{codes}"),
         "watch_soon": ("Coming up: {item}", "{codes}"),
+        "digest": ("IT summary {date}", "new {opened} · closed {closed} · waiting {open} (overdue {overdue}) · new incidents {incidents} · repeated patterns {signals}"),
+        "digest_quiet": ("IT summary {date}", "no new case today · waiting {open} (overdue {overdue}) · repeated patterns {signals}"),
         "codes": {"backup_late": "no new backup in time", "backup_none": "no backup file found", "backup_empty": "the newest backup is empty", "backup_small": "the newest backup is unusually small", "restore_due": "a restore test is due", "folder_unreachable": "the folder cannot be opened", "share_not_local": "the share is not on the local network and is not opened", "cert_soon": "the certificate runs out soon", "cert_expired": "the certificate has expired", "unreachable": "cannot connect", "port_closed": "the port does not accept connections", "dns_no_answer": "the name does not resolve", "dns_unexpected": "the name points somewhere else", "date_soon": "the date is near", "date_passed": "the date has passed", "no_reply_in_time": "no reply in time"},
         "runbooks": {"win_check_basics": "check the computer", "win_flush_dns": "clear the DNS cache",
                      "win_restart_spooler": "restart the print service", "win_clear_print_queue": "clear the print queue",
@@ -126,7 +130,7 @@ def send(state: Any, kind: str, params: dict) -> None:
     task.add_done_callback(_TASKS.discard)
 
 
-def _has_channel(state: Any) -> bool:
+def has_channel(state: Any) -> bool:
     mailer = getattr(state, "mailer", None)
     return getattr(state, "irc_bot", None) is not None or bool(
         mailer is not None and mailer.status()["configured"])
@@ -134,7 +138,7 @@ def _has_channel(state: Any) -> bool:
 
 async def check_once(service: Any, state: Any) -> int:
     """Send the SLA warnings that are due.  Nothing is marked while nobody can be told."""
-    if not await asyncio.to_thread(_has_channel, state):
+    if not await asyncio.to_thread(has_channel, state):
         return 0
     due = await asyncio.to_thread(service.sla_due)
     for kind, params in due:

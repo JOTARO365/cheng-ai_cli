@@ -644,3 +644,25 @@ S27 (แกน): T-89 → T-90 → T-92 → T-91 (ต่อจาก T-01/T-02/T
 - ทำแล้ว: floormon/watch/, server/watch_api.py, viewer/app-watch.js (แทนหน้าตัวอย่าง); ไฟล์สำรอง ใบรับรอง พอร์ต DNS วันหมดอายุ การแจ้งเตือน (docs/WATCH.md)
 - ต่างจากแผน: เก็บเป็นไฟล์ data/watch/checks.json ไม่ใช้ตาราง; ดูไฟล์ในโฟลเดอร์แทน heartbeat
 - ยังไม่ทำ: heartbeat, fm_restore_test, ประวัติ; ยังไม่ได้ลองกับ NAS/บริการจริง
+
+## คลังความรู้และบันทึกเคส — T-16 และ T-18 ส่วนแรก (ผู้ใช้สั่ง 2026-12-01 "เอาให้เสร็จตามแผน ค่อยปรับส่วนที่ต้องการปรับ"; ยังไม่ audit)
+- ทำแล้ว: floormon/kb/, server/kb_api.py, viewer/app-kb.js (แทนหน้าตัวอย่าง); ร่างคู่มือ 3 เรื่อง, ทบทวนก่อนใช้, บันทึกวิธีแก้, แนบให้ AI (docs/KNOWLEDGE.md)
+- ต่างจากแผน: เก็บเป็นไฟล์ data/kb/knowledge.json แทนตาราง fm_case และ markdown
+- รอเจ้าของ: อ่านและทบทวนร่างคู่มือ
+- ยังไม่ทำ: เครื่องมืออ่านไฟล์ (รอ T-60), T-15, T-17
+
+## โฟลเดอร์ที่ AI ใช้ได้ และระดับอนุมัติอัตโนมัติ (ผู้ใช้สั่งเพิ่มจากแผน 2026-12-01; ยังไม่ audit)
+- ทำแล้ว: floormon/files/, server/files_api.py, viewer/app-files.js (docs/AI_FILES.md)
+- ทำแล้ว: floormon/work/auto.py, server/auto_api.py, viewer/app-auto.js (docs/AUTO_APPROVAL.md) — แก้กติกาเดิม "AI เสนออย่างเดียว" ตามคำสั่งผู้ใช้ เฉพาะงานในระดับที่เจ้าของเปิด ค่าเริ่มต้นปิด
+- รอเจ้าของ: เลือกว่าพนักงานควรเห็นอะไรเพิ่ม (ประกาศเหตุขัดข้อง, วิธีแก้เบื้องต้น, ตอบกลับ/แนบรูป, แชต AI) และแยกตามแผนกไหม
+- ยังไม่ทำ: อ่านไฟล์ PDF/Office (T-60), โฟลเดอร์บนเครื่องพนักงาน, ตรวจว่าแก้หายจริงหลังงานอัตโนมัติ
+
+## สรุปและแนวโน้ม — T-18b และ T-19 ส่วนแรก (2026-12-01; ยังไม่ audit)
+- ทำแล้ว: floormon/insight/, server/insight_api.py, viewer/app-insight.js (docs/INSIGHT.md)
+- ต่างจากแผน: รวมเป็นแพ็กเกจเดียว (ไม่ใช่ digest/ trends/ analyst/), ไม่เปิด incident risk_signal, อ่านจากตั๋วแทน fm_case_summary
+- กัน prompt injection เพิ่ม: เคสเก่าต้องทบทวนและแยกกล่องจากคู่มือ; ข้อความถึงพนักงานที่มีลิงก์ต้องยืนยัน
+
+## ทะเบียนอุปกรณ์ ช่วง IP และ Setup Wizard — T-46, T-89 ส่วนแรก (2026-12-01; ยังไม่ audit)
+- ทำแล้ว: floormon/assets/, server/asset_api.py, viewer/app-assets.js (แทนหน้าตัวอย่าง Device Audit) (docs/ASSETS.md); server/setup_api.py, viewer/app-setup.js
+- ต่างจากแผน: เก็บเป็นไฟล์ data/assets/register.json แทน fm_device/fm_asset และ ip_plan.yaml
+- ยังไม่ทำ: ประวัติการย้าย, location_map, นำเข้าจากการค้นพบ, osquery, T-90..T-93

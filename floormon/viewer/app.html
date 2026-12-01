@@ -157,7 +157,7 @@
         </button>
         <button class="feat" data-view="v-aud" role="tab" aria-selected="false">
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
-          Device Audit
+          <span data-i18n="feat.assets">ทะเบียนอุปกรณ์</span>
         </button>
         <button class="feat" data-view="v-bkp" role="tab" aria-selected="false">
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -166,6 +166,14 @@
         <button class="feat" data-view="v-kb" role="tab" aria-selected="false">
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span data-i18n="feat.kb">คลังความรู้</span>
+        </button>
+        <button class="feat" data-view="v-files" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span data-i18n="feat.files">ไฟล์ที่ AI ใช้</span>
+        </button>
+        <button class="feat" data-view="v-sum" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
+          <span data-i18n="feat.sum">สรุปและแนวโน้ม</span>
         </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
@@ -285,6 +293,7 @@
         <p class="sub" data-i18n="work.appr_note">ขั้นตอนที่กระทบการใช้งานต้องให้เจ้าของหรือผู้ดูแล IT อนุมัติ ปกติต้องไม่ใช่คนที่ขอ</p>
         <div class="stack" id="jobList"></div>
         <div class="stack" id="apprList"></div>
+        <div class="stack" id="autoBox"></div>
       </section>
 
       <!-- ── Staff report their own problems ─────────────────────── -->
@@ -382,17 +391,10 @@
         </div>
       </section>
 
-      <!-- ── Device Audit ───────────────────────────────────────── -->
+      <!-- ── Asset register ───────────────────────────────────────── -->
       <section class="view" id="v-aud" hidden>
-        <div class="title"><h1 data-i18n="view.aud_title">Device Audit</h1><span class="code">FM-AUD</span></div>
-        <div class="card gap">
-          <div class="tscroll">
-            <table>
-              <thead><tr><th data-i18n="table.kind">ชนิด</th><th>IP</th><th data-i18n="table.registered">ทะเบียน</th><th>fingerprint</th><th data-i18n="table.remark">หมายเหตุ</th></tr></thead>
-              <tbody id="audRows"></tbody>
-            </table>
-          </div>
-        </div>
+        <div class="title"><h1 data-i18n="view.aud_title">ทะเบียนอุปกรณ์และช่วง IP</h1><span class="code">FM-AST</span></div>
+        <div class="list" id="assetCards"></div>
       </section>
 
       <!-- ── Backup / Cert ──────────────────────────────────────── -->
@@ -419,6 +421,16 @@
           </div>
         </div>
         <div class="list" id="kbCards"></div>
+      </section>
+
+      <section class="view" id="v-sum" hidden>
+        <div class="title"><h1 data-i18n="view.sum_title">สรุปและแนวโน้ม</h1><span class="code">FM-SUM</span></div>
+        <div class="list" id="sumCards"></div>
+      </section>
+
+      <section class="view" id="v-files" hidden>
+        <div class="title"><h1 data-i18n="view.files_title">ไฟล์ที่ AI ใช้ได้</h1><span class="code">FM-FILE</span></div>
+        <div class="list" id="fileCards"></div>
       </section>
 
       <!-- ── Settings: Users ────────────────────────────────────── -->
@@ -703,7 +715,7 @@
       </section>
       <section class="view" id="v-wiz" hidden>
         <div class="title"><h1 data-i18n="view.wiz_title">Setup Wizard</h1><span class="code">SET-WIZ</span></div>
-        <div class="empty"><b data-i18n="msg.no_backend">ยังไม่มี backend</b><span data-i18n="msg.wiz_later">Setup Wizard จะพร้อมเมื่อ backend พร้อม</span></div>
+        <div class="list" id="setupCards"></div>
       </section>
 
     </main><!-- /main -->
@@ -816,6 +828,12 @@
 <script src="app-assistant.js"></script>
 <script src="app-jobs.js"></script>
 <script src="app-server.js"></script>
+<script src="app-kb.js"></script>
+<script src="app-files.js"></script>
+<script src="app-auto.js"></script>
+<script src="app-insight.js"></script>
+<script src="app-assets.js"></script>
+<script src="app-setup.js"></script>
 <script src="app-watch.js"></script>
 <script src="app-printers.js"></script>
 <script src="app-addresses.js"></script>

@@ -41,6 +41,8 @@ class RemoteService:
     def __init__(self, repo: Any, work: Any) -> None:
         self.repo = repo
         self._work = work                    # the ticket service: tickets, approvers, clock
+        # Asked again when a computer collects work nobody approved by hand; none: refused.
+        self.auto_gate: Any = None
 
     def ready(self) -> bool:
         return self._work.repo.ready() and self.repo.ready()
@@ -158,7 +160,9 @@ class RemoteService:
                 continue
             ticket = self._work.repo.get_ticket(job["ticket_id"])
             current = catalogue.read(job["runbook"])
-            if (ticket is None or ticket["status"] in rules.TICKET_ENDED
+            withdrawn = (job["decided_by"].startswith("auto:")
+                         and not (self.auto_gate and self.auto_gate(job)))
+            if (ticket is None or ticket["status"] in rules.TICKET_ENDED or withdrawn
                     or current is None or current["sha256"] != job["sha256"]):
                 self.repo.update_job(job["job_id"], "approved", {"status": "cancelled"})
                 continue
@@ -285,6 +289,32 @@ class RemoteService:
         if decision == "approve" and ticket["status"] == "open":
             self._work.repo.update_ticket(job["ticket_id"], {"status": "in_progress",
                                                              "updated_at": now})
+        return self._named([after])[0]
+
+    def approve_automatically(self, job_id: int, actor: str, note: str) -> dict:
+        """The approval of a level the owner set (floormon.work.auto), never a person's:
+        only that actor's own request, with the same checks."""
+        self._need()
+        job = self.repo.get_job(job_id)
+        if job is None:
+            raise WorkError("not_found", 404)
+        job = self._settle(job)
+        if not actor.startswith("auto:") or job["requested_by"] != actor or job["status"] != "pending":
+            raise WorkError("already_decided", 409)
+        ticket = self._work.repo.get_ticket(job["ticket_id"])
+        if ticket["status"] in rules.TICKET_ENDED:
+            raise WorkError("ticket_ended", 409)
+        current = catalogue.read(job["runbook"])
+        if current is None or current["sha256"] != job["sha256"]:
+            raise WorkError("runbook_changed", 409)
+        self._computer(job["computer_id"])
+        now = self._now()
+        after = self.repo.update_job(job_id, "pending", {
+            "status": "approved", "decided_by": actor, "decided_at": now, "self_approved": False,
+            "decision_note": clean(note, rules.REASON_MAX),
+            "expires_at": now + timedelta(minutes=PICKUP_MIN)})
+        if after is None:
+            raise WorkError("already_decided", 409)
         return self._named([after])[0]
 
     def _shown(self, job: dict, computer: str, title: str) -> dict:

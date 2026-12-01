@@ -500,6 +500,11 @@ def main() -> None:
         lan_url=lambda: door["lan"].url if "lan" in door else "",
         address_book=here.parent / "data" / "devices" / "addresses.json",
         watch_file=here.parent / "data" / "watch" / "checks.json",
+        knowledge_file=here.parent / "data" / "kb" / "knowledge.json",
+        files_dir=here.parent / "data" / "files",
+        auto_file=here.parent / "data" / "auto" / "policy.json",
+        insight_file=here.parent / "data" / "insight" / "settings.json",
+        assets_file=here.parent / "data" / "assets" / "register.json",
     )
 
     # Wire startup: start collector runtime and IRC bot inside uvicorn's event loop.
@@ -523,6 +528,19 @@ def main() -> None:
         if work is not None:
             from floormon.work.notices import watch_sla
             irc_tasks.append(asyncio.create_task(watch_sla(work, app.state), name="sla-watch"))
+        # The daily summary, when an administrator turned it on.
+        insight = getattr(app.state, "insight", None) if hasattr(app, "state") else None
+        if insight is not None:
+            from floormon.insight.service import watch_digest
+            from floormon.work.notices import deliver as deliver_notice, has_channel
+            irc_tasks.append(asyncio.create_task(watch_digest(
+                insight, lambda: has_channel(app.state),
+                lambda kind, params: deliver_notice(app.state, kind, params)), name="daily-digest"))
+        # New staff tickets to the AI, when the owner turned that on.
+        approval = getattr(app.state, "auto", None) if hasattr(app, "state") else None
+        if approval is not None:
+            from floormon.work.auto import watch_tickets
+            irc_tasks.append(asyncio.create_task(watch_tickets(approval), name="ai-auto-look"))
         # Shared, changed or moved device addresses, to e-mail and the team chat.
         book = getattr(getattr(app, "state", None), "addresses", None)
         if book is not None:

@@ -288,80 +288,6 @@ async function _loadFiledoctor() {
 }
 
 // ---------------------------------------------------------------------------
-// Device Audit
-// ---------------------------------------------------------------------------
-
-async function _loadDevAudit() {
-  const tbody = document.getElementById("audRows");
-  if (!tbody) return;
-  _setLoading(tbody);
-  try {
-    const { source, data } = await window.apiFetch("/api/v1/audit/diff");
-    _setMockBadge(source === "mock");
-    const diffs = data.diffs || data.diff || [];
-    tbody.textContent = "";
-    if (diffs.length === 0) { _setEmpty(tbody); return; }
-    for (const d of diffs) {
-      const tr = document.createElement("tr");
-      const _tAud = (typeof window.t === "function") ? window.t : function (k) { return k; };
-      [d.kind || d.type || "", d.ip || "", d.registered ? _tAud("status.yes") : _tAud("status.no"), d.fingerprint || "", d.note || ""].forEach(function (text) {
-        const td = document.createElement("td");
-        td.textContent = text;
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    }
-  } catch (err) {
-    _setError(tbody, err.message);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Knowledge Base
-// ---------------------------------------------------------------------------
-
-async function _loadKb(query) {
-  const el = document.getElementById("kbCards");
-  if (!el) return;
-  _setLoading(el);
-  const path = query ? "/api/v1/kb?q=" + encodeURIComponent(query) : "/api/v1/kb";
-  try {
-    const { source, data } = await window.apiFetch(path);
-    _setMockBadge(source === "mock");
-    const articles = data.articles || data.kb || [];
-    el.textContent = "";
-    if (articles.length === 0) { _setEmpty(el); return; }
-    for (const a of articles) {
-      const card = document.createElement("div");
-      card.className = "card";
-      card.style.marginBottom = "8px";
-      const title = document.createElement("div");
-      title.className = "h";
-      title.textContent = a.title || a.id || "";
-      const body = document.createElement("div");
-      body.className = "b";
-      body.textContent = a.body || a.content || a.summary || "";
-      card.appendChild(title);
-      card.appendChild(body);
-      el.appendChild(card);
-    }
-  } catch (err) {
-    _setError(el, err.message);
-  }
-}
-
-function _wireKbSearch() {
-  const input = document.getElementById("kbQ");
-  if (!input) return;
-  let _kbTimer;
-  input.addEventListener("input", function () {
-    clearTimeout(_kbTimer);
-    const q = this.value.trim();
-    _kbTimer = setTimeout(function () { _loadKb(q); }, 400);
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Connectors
 // ---------------------------------------------------------------------------
 
@@ -400,15 +326,20 @@ const _VIEW_LOADERS = {
     if (window.addressViews) window.addressViews.map();
   },
   "v-inc":  function () { if (window.monitorViews) window.monitorViews.incidents(); },
-  "v-appr": function () { if (window.workViews) window.workViews.approvals(); },
+  "v-appr": function () {
+    if (window.workViews) window.workViews.approvals();
+    if (window.autoViews) window.autoViews.show();
+  },
   "v-my":   function () { if (window.workViews) window.workViews.mine(); },
   "v-wo":   function () { if (window.workViews) window.workViews.orders(); },
   "v-tkt":  function () { if (window.workViews) window.workViews.tickets(); },
   "v-pc":   function () { if (window.jobViews) window.jobViews.computers(); },
   "v-fdr":  _loadFiledoctor,
-  "v-aud":  _loadDevAudit,
+  "v-aud":  function () { if (window.assetViews) window.assetViews.show(); },
   "v-bkp":  function () { if (window.watchViews) window.watchViews.show(); },
-  "v-kb":   function () { _loadKb(""); },
+  "v-kb":   function () { if (window.kbViews) window.kbViews.show(); },
+  "v-files": function () { if (window.fileViews) window.fileViews.show(); },
+  "v-sum": function () { if (window.insightViews) window.insightViews.show(); },
   // Settings sidebar views
   "v-users":  function () {
     if (window.accountViews && window.accountViews.active()) window.accountViews.users();
@@ -428,10 +359,9 @@ const _VIEW_LOADERS = {
   "v-con":    _loadConnectors,
   "v-audlog": function () { if (window.monitorViews) window.monitorViews.auditlog(); },
   "v-chat": function () { if (window.assistantView) window.assistantView.show(); },
-  // Stub: the wizard has no backend yet
   "v-server": function () { if (window.serverView) window.serverView.show(); },
   "v-flr":    function () { if (window.floorEditor) window.floorEditor.show(); },
-  "v-wiz":    function () {},
+  "v-wiz":    function () { if (window.setupViews) window.setupViews.show(); },
 };
 
 function _loadView(viewId) {
@@ -472,7 +402,6 @@ function initApp() {
   });
 
   _wireAddUserForm();
-  _wireKbSearch();
 
   // Show default view (also triggers _loadMapFeed + _loadStatus via _loadView).
   showView("v-map");
@@ -519,8 +448,6 @@ if (typeof document.addEventListener === "function") {
   document.addEventListener("vissanic:langchange", function () {
     const view = document.querySelector(".view:not([hidden])");
     if (!view || view.id === "v-map") return;
-    const q = view.id === "v-kb" ? document.getElementById("kbQ") : null;
-    if (q && q.value.trim()) _loadKb(q.value.trim());
     else _loadView(view.id);
   });
 }

@@ -35,6 +35,7 @@ class WorkService:
         self._approvers = approvers
         self._clock = clock
         self.triage = Triage(self)
+        self.knowledge: Any = None            # reviewed guides and past fixes (floormon.kb)
 
     def now(self) -> datetime:
         return self._clock()

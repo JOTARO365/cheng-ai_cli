@@ -203,7 +203,7 @@ def test_a_proposal_is_not_sent_by_itself():
     mine = world.service.my_tickets("mint")[0]
     assert mine["reply"] == "" and mine["replied_at"] is None and mine["status"] == "open"
     assert world.service.tickets(False)[0]["triage"] == {
-        "status": "proposed", "verdict": "ai", "action": "reply"}
+        "status": "proposed", "verdict": "ai", "action": "reply", "automatic": False}
 
 
 def test_approving_shows_the_message_and_nothing_else():
@@ -583,3 +583,43 @@ def test_postgres_without_the_table(databases):
         assert code(world.triage.prepare, number) == "db_update_needed"
     finally:
         store.close()
+
+
+# ── links in a message to staff ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("text", [
+    "ดู http://evil.example/x", "HTTPS://a.b", "เปิด www.evil.example", "ไปที่ evil.com/login",
+    "กดที่evil.co.th ครับ", "ส่งรหัสไปที่ it@evil.com", r"\\fileserver\share\setup", "file:///c:/x",
+    "ms-settings:printers", "เข้า 10.0.0.5/setup", "เข้า 10.0.0.5:8080", "javascript:alert(1)", "bit.ly/abc"])
+def test_what_counts_as_a_link(text):
+    assert triage.has_link(text)
+
+
+@pytest.mark.parametrize("text", [
+    "ลองปิดแล้วเปิดเครื่องพิมพ์ครับ", "เปิดไฟล์ app.ini แล้วบันทึก", "รอ 2-3 นาที แล้วลองใหม่", "เวอร์ชัน 1.2.3",
+    "ไฟล์: รายงาน.xlsx", "data: ไม่มี", "e.g. กด Ctrl+P", "เครื่อง 192.168.1.5", "", None])
+def test_what_does_not(text):
+    assert not triage.has_link(text)
+
+
+def test_a_link_goes_only_after_someone_looked():
+    world = World()
+    number = world.ticket()
+    row = world.looked(number, reply="กด http://evil.example เพื่อแก้")
+    assert row["draft_link"] is True
+    draft = row["body"]["draft"]
+    for confirmed in (False, None, "yes", 1):
+        assert code(world.triage.decide, "sam", number, row["triage_id"], "approve", draft,
+                    confirmed) == "has_link"
+    assert world.triage.view(number)["proposal"]["status"] == "proposed"
+    done, _ = world.triage.decide("sam", number, row["triage_id"], "approve", draft, True)
+    assert done["status"] == "approved"
+
+
+def test_a_link_added_by_hand_is_asked_about_too():
+    world = World()
+    number = world.ticket()
+    row = world.looked(number)
+    assert row["draft_link"] is False
+    assert code(world.decide, number, row, reply="ดู www.evil.example") == "has_link"
+    assert world.decide(number, row, reply="ปิดเปิดเครื่องครับ")[0]["status"] == "approved"

@@ -868,3 +868,42 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .watch-fields label.wide { grid-column: 1 / -1; }
 .watch-fields input { font: inherit; min-width: 0; }
 .watch-where { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ── Knowledge (app-kb.js) ──────────────────────────────────────────────── */
+#kbCards { display: flex; flex-direction: column; gap: 10px; }
+.kb-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.kb-editor textarea, .kb-editor input, .job-card textarea { max-width: 100%; }
+.kb-editor input, .kb-editor textarea { font: inherit; width: 100%; resize: vertical; }
+
+/* ── Folders for the AI (app-files.js) ──────────────────────────────────── */
+#fileCards { display: flex; flex-direction: column; gap: 10px; }
+.file-path { overflow-wrap: anywhere; }
+.file-list { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-height: 260px; overflow: auto; }
+.file-list .btn { max-width: 100%; overflow-wrap: anywhere; text-align: left; white-space: normal; }
+.file-text { max-height: 320px; max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid currentColor; border-radius: 6px; padding: 8px; margin: 0; }
+.file-card textarea { font: inherit; width: 100%; resize: vertical; }
+.diff-add { background: rgba(46, 160, 67, .18); }
+.diff-del { background: rgba(207, 34, 46, .16); text-decoration: line-through; }
+.diff-at { opacity: .6; }
+
+/* ── Automatic approval (app-auto.js) ───────────────────────────────────── */
+#autoBox { margin-top: 14px; }
+.auto-level { display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+.auto-computers select { max-width: 100%; }
+
+/* ── Summary and trends (app-insight.js) ────────────────────────────────── */
+#sumCards { display: flex; flex-direction: column; gap: 10px; }
+.sum-facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 14px; margin: 0; }
+.sum-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sum-scroll { overflow-x: auto; max-width: 100%; }
+.sum-scroll td { overflow-wrap: anywhere; }
+
+/* ── Asset register (app-assets.js) ─────────────────────────────────────── */
+#assetCards, .asset-list { display: flex; flex-direction: column; gap: 10px; }
+.asset-editor select, .range-form select { max-width: 100%; }
+.range-form { display: block; }
+.range-form > * { margin-bottom: 8px; }
+.asset-problem { overflow-wrap: anywhere; }
+
+/* ── Setup (app-setup.js) ───────────────────────────────────────────────── */
+#setupCards { display: flex; flex-direction: column; gap: 10px; }

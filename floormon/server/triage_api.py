@@ -2,10 +2,11 @@
 
     GET  /api/v1/tickets/{id}/triage[?status=1]     what would be sent, and the last proposal
     POST /api/v1/tickets/{id}/triage                {include_status}: send it to the AI
-    POST /api/v1/tickets/{id}/triage/{triage_id}    {decision: approve|reject, reply}
+    POST /api/v1/tickets/{id}/triage/{triage_id}    {decision: approve|reject, reply, links_ok}
 
 Signed-in IT users on this machine; writes also need an allowed Origin.  Nothing
-is sent to the AI unless someone presses the button, and a personal subscription
+is sent from here unless someone presses the button (the owner can also let new
+tickets be sent by themselves, floormon.work.auto), and a personal subscription
 answers its owner only (floormon.ai.service).  The audit log records who sent
 which ticket to which provider and what was decided, never the text.
 """
@@ -34,7 +35,8 @@ log = logging.getLogger(__name__)
 
 def create_router(*, service: WorkService, store: Any, floor_data: dict, user_floors: Any,
                   verifier: Any, allowed_origins: frozenset[str],
-                  printers: Any = None, addresses: Any = None) -> APIRouter:
+                  printers: Any = None, addresses: Any = None,
+                  approval: Any = None) -> APIRouter:
     router = APIRouter(prefix="/api/v1/tickets")
     limiter = assistant.Limiter()
 
@@ -116,7 +118,13 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
         await audit.record(request, session, "ticket_triage", str(ticket_id), result="ok",
                            provider=row["provider"], model=row["model"], verdict=row["verdict"],
                            step=row["action"], status_attached=attach)
-        return _ok(_plain({"proposal": row}), status=201)
+        outcome = None
+        if approval is not None:              # the level the owner set may settle it now
+            outcome, bad = await _do(approval.consider, row["ticket_id"], row)
+            if outcome and outcome["done"]:
+                found, bad = await _do(service.triage.view, ticket_id)
+                row = found["proposal"] if found else row
+        return _ok(_plain({"proposal": row, "auto": outcome}), status=201)
 
     @router.post("/{ticket_id}/triage/{triage_id}")
     async def decide(ticket_id: int, triage_id: int, request: Request) -> JSONResponse:
@@ -127,12 +135,14 @@ def create_router(*, service: WorkService, store: Any, floor_data: dict, user_fl
         if bad:
             return bad
         done, bad = await _do(service.triage.decide, str(session.get("user_id")), ticket_id,
-                              triage_id, body.get("decision"), body.get("reply"))
+                              triage_id, body.get("decision"), body.get("reply"),
+                              body.get("links_ok") is True)
         if bad is not None:
             return bad
         row, edited = done
         await audit.record(request, session, "triage_decide", str(ticket_id),
-                           decision=row["status"], step=row["action"], edited=edited)
+                           decision=row["status"], step=row["action"], edited=edited,
+                           link=triage.has_link(row["reply"]))
         return _ok(_plain({"proposal": row}))
 
     return router
