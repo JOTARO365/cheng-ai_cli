@@ -134,7 +134,7 @@
         </button>
         <button class="feat" data-view="v-appr" role="tab" aria-selected="false">
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-          <span data-i18n="feat.appr">รออนุมัติ</span>
+          <span data-i18n="feat.appr">รออนุมัติ</span><span class="n" id="apprBadge" hidden></span>
         </button>
         <button class="feat" data-view="v-chat" role="tab" aria-selected="false">
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -274,8 +274,26 @@
       <!-- ── Approvals ──────────────────────────────────────────── -->
       <section class="view" id="v-appr" hidden>
         <div class="title"><h1 data-i18n="view.appr_title">รออนุมัติ</h1><span class="code">FM-APR</span></div>
-        <!-- apprMain: loaded from /api/v1/approvals by app-main.js -->
-        <div id="apprMain" style="max-width:640px" class="card approve"></div>
+        <div class="fe-msg" id="apprMsg" role="status" hidden></div>
+        <p class="sub" data-i18n="work.appr_note">ขั้นตอนที่กระทบการใช้งานต้องให้เจ้าของหรือผู้ดูแล IT อนุมัติ ปกติต้องไม่ใช่คนที่ขอ</p>
+        <div class="stack" id="apprList"></div>
+      </section>
+
+      <!-- ── Staff report their own problems ─────────────────────── -->
+      <section class="view" id="v-my" hidden>
+        <div class="title"><h1 data-i18n="work.my_title">แจ้งปัญหา IT</h1><span class="code">FM-MY</span></div>
+        <div class="fe-msg" id="myMsg" role="status" hidden></div>
+        <form class="card wk-form" id="myForm">
+          <label class="wide"><span data-i18n="work.my_what">เกิดอะไรขึ้น</span><input name="title" maxlength="200" required autocomplete="off" data-i18n-placeholder="work.my_what_hint" placeholder="เช่น ปริ้นเตอร์ไม่พิมพ์"></label>
+          <label class="wide"><span data-i18n="work.my_place">อยู่ที่ไหน</span><input name="place" maxlength="100" autocomplete="off" data-i18n-placeholder="work.my_place_hint" placeholder="เช่น ห้องบัญชี โต๊ะริมหน้าต่าง"></label>
+          <label class="wide"><span data-i18n="work.my_detail">รายละเอียด (ห้ามใส่รหัสผ่าน)</span><textarea name="detail" maxlength="1500" rows="3"></textarea></label>
+          <label class="wide wk-check"><input type="checkbox" name="urgent"> <span data-i18n="work.my_urgent">ทำงานต่อไม่ได้</span></label>
+          <div class="mon-actions wide"><button class="btn primary" type="submit" data-i18n="work.my_send">ส่งเรื่อง</button></div>
+        </form>
+        <div class="card">
+          <div class="h"><span data-i18n="work.my_list">เรื่องที่ฉันแจ้ง</span></div>
+          <div class="list" id="myList"></div>
+        </div>
       </section>
 
       <!-- ── AI Assistant ───────────────────────────────────────── -->

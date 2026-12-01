@@ -501,6 +501,11 @@ def main() -> None:
     async def _startup() -> None:
         irc_tasks.extend(mailer.start())     # first: it must hear every incident
         await user_floors.start_all()
+        # SLA warnings for tickets, to e-mail and the team chat.
+        work = getattr(getattr(app, "state", None), "work", None)
+        if work is not None:
+            from floormon.work.notices import watch_sla
+            irc_tasks.append(asyncio.create_task(watch_sla(work, app.state), name="sla-watch"))
         # Start CollectorRuntime from the lab scenario.
         if lab_scenario_path:
             scenario_path = Path(lab_scenario_path)

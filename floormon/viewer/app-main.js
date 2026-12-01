@@ -25,6 +25,11 @@
  * @param {string} viewId  id of the <section> to show
  */
 function showView(viewId) {
+  // A department member has one page.  Whichever of this script and the sign-in
+  // check runs first, they end up there.
+  const root = document.documentElement;
+  if (root && root.dataset && root.dataset.role === "dept_member") viewId = "v-my";
+
   document.querySelectorAll(".view").forEach(function (s) {
     s.hidden = s.id !== viewId;
   });
@@ -147,83 +152,6 @@ function _wireAddUserForm() {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Approvals view
-// ---------------------------------------------------------------------------
-
-async function _loadApprovals() {
-  // apprMain is the approvals card in v-appr section.
-  const el = document.getElementById("apprMain");
-  if (!el) return;
-  try {
-    const { source, data } = await window.apiFetch("/api/v1/approvals");
-    _setMockBadge(source === "mock");
-    const appr = (data.approvals || []).filter(function (a) { return !a.decision; });
-    if (appr.length === 0) {
-      el.textContent = (typeof window.t === "function") ? window.t("msg.no_approvals") : "No pending approvals";
-      return;
-    }
-    const a = appr[0];
-    el.textContent = "";  // clear safely
-
-    const h = document.createElement("div");
-    h.className = "h";
-    const pill = document.createElement("span");
-    pill.className = "pill warn";
-    pill.textContent = (typeof window.t === "function") ? window.t("status.pending") : "Pending";
-    const title = document.createElement("span");
-    title.textContent = " " + (a.summary || a.action || "");
-    h.appendChild(pill);
-    h.appendChild(title);
-
-    const b = document.createElement("div");
-    b.className = "b";
-    const p = document.createElement("p");
-    const _tt = (typeof window.t === "function") ? window.t : function (k) { return k; };
-    p.textContent = _tt("msg.target") + (a.target || "") + " · " + _tt("msg.risk") + (a.risk || "") + " · " + _tt("msg.reversible") + (a.reversible ? _tt("status.yes") : _tt("status.no"));
-    b.appendChild(p);
-
-    const hash = document.createElement("p");
-    hash.className = "mono";
-    hash.style.color = "var(--ink)";
-    hash.textContent = _tt("msg.hash") + (a.hash || "") + " · " + _tt("msg.expires_in") + (a.expires_in || "?");
-    b.appendChild(hash);
-
-    const btnGroup = document.createElement("div");
-    btnGroup.style.display = "flex";
-    btnGroup.style.gap = "8px";
-
-    const btnAppr = document.createElement("button");
-    btnAppr.className = "btn primary";
-    btnAppr.textContent = (typeof window.t === "function") ? window.t("btn.approve") : "Approve";
-    btnAppr.addEventListener("click", function () { _sendDecision(a.id, "approved", el); });
-
-    const btnRej = document.createElement("button");
-    btnRej.className = "btn danger";
-    btnRej.textContent = (typeof window.t === "function") ? window.t("btn.reject") : "Reject";
-    btnRej.addEventListener("click", function () { _sendDecision(a.id, "rejected", el); });
-
-    btnGroup.appendChild(btnAppr);
-    btnGroup.appendChild(btnRej);
-    b.appendChild(btnGroup);
-
-    el.appendChild(h);
-    el.appendChild(b);
-  } catch (err) {
-    _setError(el, err.message);
-  }
-}
-
-async function _sendDecision(apprId, decision, el) {
-  try {
-    await window.apiPost("/api/v1/approvals/" + encodeURIComponent(apprId) + "/decision",
-                         { decision: decision });
-    // Refresh the approvals view after decision.
-    await _loadApprovals();
-  } catch (err) {
-    _setError(el, err.message);
-  }
-}
 // ---------------------------------------------------------------------------
 // Map view: initial alert feed from /api/v1/incidents
 // ---------------------------------------------------------------------------
@@ -530,7 +458,8 @@ const _VIEW_LOADERS = {
     _loadStatus();
   },
   "v-inc":  function () { if (window.monitorViews) window.monitorViews.incidents(); },
-  "v-appr": _loadApprovals,
+  "v-appr": function () { if (window.workViews) window.workViews.approvals(); },
+  "v-my":   function () { if (window.workViews) window.workViews.mine(); },
   "v-wo":   function () { if (window.workViews) window.workViews.orders(); },
   "v-tkt":  function () { if (window.workViews) window.workViews.tickets(); },
   "v-fdr":  _loadFiledoctor,
@@ -618,7 +547,17 @@ function initApp() {
    */
   setInterval(function () {
     _loadStatus();
+    _refreshBadges();
   }, 15000);
+  _refreshBadges();
+}
+
+/* The numbers on the tabs follow what happens without a page reload. */
+function _refreshBadges() {
+  const role = document.documentElement.dataset ? document.documentElement.dataset.role : "";
+  if (role === "dept_member" || role === "guest") return;      // nothing of theirs to count
+  if (window.monitorViews && window.monitorViews.badge) window.monitorViews.badge();
+  if (window.workViews && window.workViews.badge) window.workViews.badge();
 }
 
 // A floor has just been drawn: colour it without waiting for the next poll.

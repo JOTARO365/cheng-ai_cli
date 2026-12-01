@@ -809,3 +809,12 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .wk-step.done label span { text-decoration: line-through; color: var(--muted); }
 .wk-add { display: flex; gap: 8px; align-self: stretch; }
 .wk-add input { flex: 1; min-width: 0; }
+/* ── approvals and staff reports ─────────────────────────────────────────── */
+.wk-approval { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; padding-left: 26px; }
+.wk-approval input { flex: 1; min-width: 180px; max-width: 420px; }
+.wk-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.wk-card .mon-actions input { min-width: 220px; }
+.wk-check { flex-direction: row !important; align-items: center; }
+#apprBadge[hidden] { display: none; }
+/* a department member sees exactly one page: reporting a problem */
+:root[data-role="dept_member"] main > section#v-my.view:not([hidden]) { display: block !important; }

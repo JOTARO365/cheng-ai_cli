@@ -51,7 +51,7 @@ PUBLIC = frozenset({
 })
 PUBLIC_PREFIXES = ("/viewer/",)
 # Any signed-in user.
-ANY_USER = frozenset({"/api/v1/teamchat"})
+ANY_USER = frozenset({"/api/v1/teamchat", "/api/v1/my/tickets"})   # each checks the role itself
 
 _MESSAGES = {
     "invalid_login": "wrong user name or password",
@@ -80,7 +80,7 @@ class CookieVerifier:
         if who is None or who["must_change"]:
             return None
         return {"user_id": who["username"], "name": who["name"], "role": who["role"],
-                "dept": who["dept"], "session_id": who["session_id"]}
+                "dept": who["dept"], "session_id": who["session_id"], "since": who["since"]}
 
     def verify(self, request: Any) -> dict | None:
         try:

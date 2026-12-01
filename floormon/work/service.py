@@ -6,7 +6,7 @@ go, what depends on the device and whether it answers right now.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from floormon.work import rules
@@ -24,12 +24,14 @@ class WorkService:
     def __init__(self, repo: Any, *, devices: Callable[[], list[dict]],
                  links: Callable[[], list[dict]], incident: Callable[[str], Any],
                  people: Callable[[], list[dict]] | None = None,
+                 approvers: Callable[[], set[str]] | None = None,
                  clock: Callable[[], datetime] = _now) -> None:
         self.repo = repo
         self._devices = devices
         self._links = links
         self._incident = incident
         self._people = people
+        self._approvers = approvers
         self._clock = clock
 
     def _need_tables(self) -> None:
@@ -140,6 +142,10 @@ class WorkService:
         if not changed:
             return self.shown(ticket), []
         changes["updated_at"] = self._clock()
+        restarted = "priority" in changed or (
+            "status" in changed and ticket["status"] in rules.TICKET_ENDED)
+        if restarted and self.repo.ready_more():
+            changes["sla_notified"] = ""
         try:
             after = self.repo.update_ticket(ticket_id, changes)
         except Duplicate:
@@ -150,6 +156,7 @@ class WorkService:
                     self.repo.update_order(order["wo_id"], order["version"], {
                         "status": "cancelled", "closed_at": self._clock(),
                         "updated_at": self._clock()})
+                    self._drop_approvals(order["wo_id"])
         return self.shown(after), changed
 
     # ── work orders ─────────────────────────────────────────────────────────
@@ -172,7 +179,14 @@ class WorkService:
 
     def _with_state(self, order: dict) -> dict:
         device = self._device(order["body"]["device_id"])
-        return {**order, "device_status": device["status"] if device else ""}
+        asked: dict = {}
+        if self.repo.ready_more():
+            for row in self.repo.list_approvals(LIST_MAX, order["wo_id"]):
+                known = asked.get(row["step_index"])
+                if known is None or row["approval_id"] > known["approval_id"]:
+                    asked[row["step_index"]] = self._shown_approval(row)
+        return {**order, "device_status": device["status"] if device else "",
+                "approvals_on": self.repo.ready_more(), "approvals": asked}
 
     def open_order(self, actor: str, ticket_id: object) -> tuple[dict, bool]:
         self._need_tables()
@@ -223,8 +237,9 @@ class WorkService:
         body = order["body"]
         changes: dict = {"updated_at": self._clock()}
         what = wanted[0]
+        spent: dict | None = None
         if what == "step":
-            self._tick(actor, body, data["step"], data.get("confirm") is True)
+            spent = self._tick(actor, wo_id, body, data["step"], data.get("confirm") is True)
         elif what == "add_step":
             if len(body["steps"]) >= rules.STEPS_MAX:
                 raise WorkError("too_many_steps")
@@ -247,23 +262,40 @@ class WorkService:
         after = self.repo.update_order(wo_id, order["version"], changes)
         if after is None:
             raise WorkError("changed", 409)
+        if spent is not None:                  # one approval, one time
+            self.repo.update_approval(spent["approval_id"], "approved", {
+                "status": "used", "used_at": self._clock()})
         if after["status"] == "done":
             self.repo.update_ticket(order["ticket_id"], {
                 "status": "done", "closed_at": changes["closed_at"],
                 "updated_at": changes["updated_at"]})
+            self._drop_approvals(wo_id)
         return self._with_state(after), what
 
-    def _tick(self, actor: str, body: dict, step: object, confirmed: bool) -> None:
+    def _tick(self, actor: str, wo_id: int, body: dict, step: object,
+              confirmed: bool) -> dict | None:
+        """Tick or untick one step.  Returns the approval the tick uses up, if any."""
         if not isinstance(step, dict) or not isinstance(step.get("done"), bool):
             raise WorkError("bad_request")
         index = step.get("index")
         if type(index) is not int or not 0 <= index < len(body["steps"]):
             raise WorkError("bad_request")
         item = body["steps"][index]
-        if step["done"] and item["risk"] and not confirmed:
-            raise WorkError("approval_needed", 409)
+        spent = None
+        if step["done"] and item["risk"] and not item["done"]:
+            if self.repo.ready_more():
+                spent = self._approval_for(wo_id, index, item["key"], body["device_id"])
+                if spent is None:
+                    raise WorkError("approval_needed", 409)
+            elif not confirmed:                # before the update: the person confirms
+                raise WorkError("approval_needed", 409)
         item.update(done=step["done"], by=actor if step["done"] else "",
                     at=self._clock().isoformat() if step["done"] else "")
+        if spent is not None:
+            item["approved_by"] = spent["decided_by"]
+        elif not step["done"]:
+            item.pop("approved_by", None)
+        return spent
 
     def _finishing(self, body: dict, confirmed: bool) -> list[str]:
         """What is not as it should be.  Finishing anyway needs a confirmation and a report."""
@@ -279,3 +311,170 @@ class WorkService:
             if not body["report"]:
                 raise WorkError("report_needed", 409)
         return problems
+
+    # ── approvals ───────────────────────────────────────────────────────────
+
+    def _need_more(self) -> None:
+        self._need_tables()
+        if not self.repo.ready_more():
+            raise WorkError("db_update_needed", 503)
+
+    def _lapsed(self, row: dict) -> bool:
+        return row["status"] in ("pending", "approved") and self._clock() > row["expires_at"]
+
+    def _shown_approval(self, row: dict) -> dict:
+        return {**row, "state": "expired" if self._lapsed(row) else row["status"]}
+
+    def _approval_for(self, wo_id: int, index: int, key: str, device_id: str) -> dict | None:
+        """A live approval for exactly this step of this order on this device."""
+        return next((a for a in self.repo.list_approvals(LIST_MAX, wo_id)
+                     if a["status"] == "approved" and not self._lapsed(a)
+                     and a["step_index"] == index and a["step_key"] == key
+                     and a["device_id"] == device_id), None)
+
+    def _drop_approvals(self, wo_id: int) -> None:
+        if not self.repo.ready_more():
+            return
+        for row in self.repo.list_approvals(LIST_MAX, wo_id):
+            if row["status"] in ("pending", "approved"):
+                self.repo.update_approval(row["approval_id"], row["status"], {"status": "cancelled"})
+
+    def request_approval(self, actor: str, wo_id: int, index: object, reason: object) -> dict:
+        self._need_more()
+        order = self.repo.get_order(wo_id)
+        if order is None:
+            raise WorkError("not_found", 404)
+        if order["status"] in rules.ORDER_ENDED:
+            raise WorkError("order_ended", 409)
+        steps = order["body"]["steps"]
+        if type(index) is not int or not 0 <= index < len(steps) or not steps[index]["risk"]:
+            raise WorkError("bad_request")
+        if steps[index]["done"]:
+            raise WorkError("step_done", 409)
+        why = rules.text_of(reason, rules.REASON_MAX)
+        for row in self.repo.list_approvals(LIST_MAX, wo_id):
+            if row["step_index"] == index and self._lapsed(row):
+                self.repo.update_approval(row["approval_id"], row["status"], {"status": "expired"})
+        now = self._clock()
+        try:
+            return self._shown_approval(self.repo.add_approval({
+                "wo_id": wo_id, "step_index": index, "step_key": steps[index]["key"],
+                "device_id": order["body"]["device_id"],
+                "impact": ", ".join(order["body"]["impact"]), "reason": why, "status": "pending",
+                "requested_by": actor, "created_at": now,
+                "expires_at": now + timedelta(hours=rules.REQUEST_HOURS)}))
+        except Duplicate:
+            raise WorkError("already_requested", 409) from None
+
+    def _other_approvers(self, requester: str) -> bool:
+        return bool((self._approvers() if self._approvers else set()) - {requester})
+
+    def _may_decide(self, row: dict, actor: str, role: str, fresh: bool) -> str:
+        """"" when *actor* may approve or reject, otherwise why not."""
+        if role not in rules.APPROVER_ROLES:
+            return "not_an_approver"
+        if row["requested_by"] != actor:
+            return ""
+        if self._other_approvers(actor):
+            return "self_not_allowed"
+        return "" if fresh else "sign_in_again"
+
+    def approvals(self, actor: str, role: str, fresh: bool) -> list[dict]:
+        self._need_more()
+        titles = {o["wo_id"]: o["body"]["title"] for o in self.repo.list_orders(LIST_MAX)}
+        shown = []
+        for row in self.repo.list_approvals(LIST_MAX):
+            item = {**self._shown_approval(row), "title": titles.get(row["wo_id"], "")}
+            if item["state"] == "pending":
+                item["blocked"] = self._may_decide(row, actor, role, fresh)
+                item["mine"] = row["requested_by"] == actor
+            shown.append(item)
+        shown.sort(key=lambda a: a["state"] != "pending")      # what waits comes first
+        return shown
+
+    def decide(self, actor: str, role: str, fresh: bool, approval_id: int, decision: object,
+               note: object) -> dict:
+        self._need_more()
+        row = self.repo.get_approval(approval_id)
+        if row is None:
+            raise WorkError("not_found", 404)
+        if decision not in ("approve", "reject", "cancel"):
+            raise WorkError("bad_request")
+        text = rules.text_of(note, rules.REASON_MAX)
+        withdrawing = decision == "cancel" and row["requested_by"] == actor
+        if decision == "cancel" and not withdrawing:
+            raise WorkError("forbidden", 403)
+        if not withdrawing:
+            why = self._may_decide(row, actor, role, fresh)
+            if why:
+                raise WorkError(why, 403)
+        if row["status"] != "pending" and not (withdrawing and row["status"] == "approved"):
+            raise WorkError("already_decided", 409)
+        if self._lapsed(row):
+            self.repo.update_approval(approval_id, row["status"], {"status": "expired"})
+            raise WorkError("expired", 409)
+        now = self._clock()
+        changes: dict = {"status": "cancelled", "decision_note": text}
+        if not withdrawing:
+            changes.update(status="approved" if decision == "approve" else "rejected",
+                           decided_by=actor, decided_at=now,
+                           self_approved=decision == "approve" and row["requested_by"] == actor)
+            if decision == "approve":
+                changes["expires_at"] = now + timedelta(hours=rules.APPROVAL_HOURS)
+        after = self.repo.update_approval(approval_id, row["status"], changes)
+        if after is None:
+            raise WorkError("already_decided", 409)
+        return self._shown_approval(after)
+
+    # ── staff reporting their own problems ──────────────────────────────────
+
+    @staticmethod
+    def _member_view(ticket: dict) -> dict:
+        """Only what the person who reported it needs: no internal notes or devices."""
+        return {"ticket_id": ticket["ticket_id"], "title": ticket["title"],
+                "status": ticket["status"], "priority": ticket["priority"],
+                "taken": bool(ticket["assignee"]), "created_at": ticket["created_at"],
+                "closed_at": ticket["closed_at"]}
+
+    def my_tickets(self, actor: str) -> list[dict]:
+        self._need_tables()
+        return [self._member_view(t) for t in self.repo.tickets_by(actor, 50)]
+
+    def report(self, actor: str, name: str, data: dict) -> dict:
+        self._need_tables()
+        mine = self.repo.tickets_by(actor, LIST_MAX)
+        now = self._clock()
+        if (sum(t["status"] not in rules.TICKET_ENDED for t in mine) >= rules.MEMBER_OPEN_MAX
+                or sum(now - t["created_at"] < timedelta(hours=1) for t in mine) >= rules.MEMBER_PER_HOUR):
+            raise WorkError("too_many", 429)
+        title = rules.text_of(data.get("title"), rules.TITLE_MAX, required=True)
+        place = rules.text_of(data.get("place"), rules.PLACE_MAX)
+        detail = rules.text_of(data.get("detail"), rules.MEMBER_DETAIL_MAX)
+        priority = "P2" if data.get("urgent") is True else "P3"      # IT may change it
+        ticket = self.repo.add_ticket({
+            "title": title, "detail": "\n".join(p for p in (place, detail) if p),
+            "reporter": rules.text_of(name, 100) or actor, "priority": priority, "status": "open",
+            "assignee": "", "device_id": "", "incident_id": "", "created_at": now,
+            "created_by": actor, "updated_at": now, "due_at": rules.due_at(priority, now),
+            "closed_at": None})
+        return self._member_view(ticket)
+
+    # ── SLA warnings ────────────────────────────────────────────────────────
+
+    def sla_due(self) -> list[tuple[str, dict]]:
+        """Warnings not sent yet, each marked as sent by this call."""
+        if not (self.repo.ready() and self.repo.ready_more()):
+            return []
+        now = self._clock()
+        found = []
+        for ticket in self.repo.list_tickets(False, LIST_MAX):
+            state = rules.sla_state(ticket, now)
+            sent = ticket.get("sla_notified", "")
+            if rules.SLA_RANK.get(state, 0) <= rules.SLA_RANK.get(sent, 0):
+                continue
+            if self.repo.mark_sla(ticket["ticket_id"], sent, state):
+                found.append((f"sla_{state}", {
+                    "ticket": ticket["ticket_id"], "title": ticket["title"],
+                    "priority": ticket["priority"], "assignee": ticket["assignee"],
+                    "due": ticket["due_at"].isoformat()}))
+        return found

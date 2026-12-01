@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any, Callable
 from uuid import UUID
 
+from floormon.work import notices
+
 log = logging.getLogger(__name__)
 
 OUTBOX_KIND = "email"
@@ -53,6 +55,7 @@ _TEXT = {
         "time": "เวลา", "detail": "รายละเอียด", "recovered": "อุปกรณ์กลับมาแล้ว",
         "one_down": "ล่ม: {root} (กระทบ {count} อุปกรณ์)", "one_closed": "ปิดแล้ว: {root}",
         "many": "แจ้งเตือน {total} รายการ (ล่มใหม่ {opened}, ปิด {closed})",
+        "mixed": "แจ้งเตือน {total} รายการ",
         "more": "ยังมีอีก {count} รายการรอส่ง", "footer": "อีเมลนี้ส่งอัตโนมัติจาก VISSANIC",
         "test_subject": "ทดสอบการส่งอีเมล", "test_body": "ถ้าคุณได้รับข้อความนี้ การแจ้งเตือนทางอีเมลใช้งานได้",
     },
@@ -61,6 +64,7 @@ _TEXT = {
         "time": "Time", "detail": "Details", "recovered": "Devices are back",
         "one_down": "DOWN: {root} ({count} device(s) affected)", "one_closed": "Closed: {root}",
         "many": "{total} alerts ({opened} new, {closed} closed)",
+        "mixed": "{total} alerts",
         "more": "{count} more alert(s) are waiting", "footer": "Sent automatically by VISSANIC",
         "test_subject": "E-mail test", "test_body": "If you can read this, e-mail alerts work.",
     },
@@ -228,6 +232,11 @@ def compose(config: MailConfig, items: list[dict], waiting: int = 0) -> EmailMes
     opened = [i for i in items if i.get("kind") == "incident_opened"]
     blocks = []
     for item in items:
+        if item.get("kind") == "work_notice":
+            subject_line, body = notices.render(item.get("notice", ""), item.get("params") or {},
+                                                config.language)
+            blocks.append(f"{subject_line}\n{body}".rstrip())
+            continue
         is_open = item.get("kind") == "incident_opened"
         affected = [_clean(d, 60) for d in item.get("affected") or []]
         root = _clean(item.get("root"), 60) or (affected[0] if affected else "?")
@@ -243,7 +252,13 @@ def compose(config: MailConfig, items: list[dict], waiting: int = 0) -> EmailMes
         if detail:
             lines.append(f"{text['detail']}: {detail}")
         blocks.append("\n".join(lines))
-    if len(items) == 1:
+    work = [i for i in items if i.get("kind") == "work_notice"]
+    if work and len(items) == 1:
+        subject = notices.render(work[0].get("notice", ""), work[0].get("params") or {},
+                                 config.language)[0]
+    elif work:
+        subject = text["mixed"].format(total=len(items))
+    elif len(items) == 1:
         item = items[0]
         affected = item.get("affected") or []
         root = _clean(item.get("root"), 60) or (_clean(affected[0], 60) if affected else "?")
@@ -347,6 +362,16 @@ class EmailNotifier:
             if not devices & self._own_devices():
                 return False
         self._store.outbox_add(OUTBOX_KIND, item)
+        self.pending += 1
+        return True
+
+    def notice(self, kind: str, params: dict) -> bool:
+        """Queue a ticket or approval notice (blocking).  False when mail is not set up."""
+        if self._config() is None:
+            return False
+        self._store.outbox_add(OUTBOX_KIND, {
+            "kind": "work_notice", "notice": kind, "params": params,
+            "ts": datetime.now(timezone.utc).isoformat()})
         self.pending += 1
         return True
 

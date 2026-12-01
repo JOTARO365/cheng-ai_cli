@@ -108,8 +108,10 @@
       label("whoLogin", "acc.login_password");
       const change = byId("pwOpen");
       if (change) change.hidden = false;
+      // Department staff get the page where they report problems; guests only chat.
       const none = byId("noAccess");
-      if (none) none.hidden = IT_ROLES.includes(me.role);
+      if (none) none.hidden = me.role !== "guest";
+      if (me.role === "dept_member" && window.showView) window.showView("v-my");
       if (window.accountViews) {
         const shown = document.querySelector(".view:not([hidden])");
         if (shown && shown.id === "v-users") window.accountViews.users();

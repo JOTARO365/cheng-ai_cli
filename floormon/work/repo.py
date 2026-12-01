@@ -11,7 +11,13 @@ from typing import Any
 
 TICKET_FIELDS = ("title", "detail", "reporter", "priority", "status", "assignee", "device_id",
                  "incident_id", "created_at", "created_by", "updated_at", "due_at", "closed_at")
-TICKET_CHANGES = frozenset({"priority", "status", "assignee", "updated_at", "due_at", "closed_at"})
+TICKET_CHANGES = frozenset({"priority", "status", "assignee", "updated_at", "due_at", "closed_at",
+                           "sla_notified"})
+APPROVAL_FIELDS = ("wo_id", "step_index", "step_key", "device_id", "impact", "reason", "status",
+                   "requested_by", "created_at", "expires_at")
+APPROVAL_CHANGES = frozenset({"status", "expires_at", "decided_by", "decided_at", "decision_note",
+                              "self_approved", "used_at"})
+_OPEN_APPROVAL = ("pending", "approved")
 ORDER_FIELDS = ("ticket_id", "status", "body", "created_at", "created_by", "updated_at",
                 "closed_at")
 ORDER_CHANGES = frozenset({"status", "body", "updated_at", "closed_at"})
@@ -27,9 +33,62 @@ class MemoryRepo:
         self._lock = threading.Lock()
         self._tickets: dict[int, dict] = {}
         self._orders: dict[int, dict] = {}
+        self._approvals: dict[int, dict] = {}
 
     def ready(self) -> bool:
         return True
+
+    def ready_more(self) -> bool:
+        return True
+
+    def tickets_by(self, creator: str, limit: int) -> list[dict]:
+        with self._lock:
+            rows = [dict(t) for t in self._tickets.values() if t["created_by"] == creator]
+        rows.sort(key=lambda t: -t["ticket_id"])
+        return rows[:limit]
+
+    def mark_sla(self, ticket_id: int, old: str, new: str) -> bool:
+        """True if this call moved the mark; two watchers cannot both send."""
+        with self._lock:
+            row = self._tickets.get(ticket_id)
+            if row is None or row.get("sla_notified", "") != old:
+                return False
+            row["sla_notified"] = new
+            return True
+
+    def add_approval(self, fields: dict) -> dict:
+        with self._lock:
+            if any(a["wo_id"] == fields["wo_id"] and a["step_index"] == fields["step_index"]
+                   and a["status"] in _OPEN_APPROVAL for a in self._approvals.values()):
+                raise Duplicate()
+            number = len(self._approvals) + 1
+            self._approvals[number] = {
+                "approval_id": number, "decided_by": "", "decided_at": None, "decision_note": "",
+                "self_approved": False, "used_at": None,
+                **{k: fields[k] for k in APPROVAL_FIELDS}}
+            return dict(self._approvals[number])
+
+    def get_approval(self, approval_id: int) -> dict | None:
+        with self._lock:
+            row = self._approvals.get(approval_id)
+            return dict(row) if row else None
+
+    def list_approvals(self, limit: int, wo_id: int | None = None) -> list[dict]:
+        """Newest first, those still in play before the rest."""
+        with self._lock:
+            rows = [dict(a) for a in self._approvals.values() if wo_id is None or a["wo_id"] == wo_id]
+        rows.sort(key=lambda a: (a["status"] not in _OPEN_APPROVAL, -a["approval_id"]))
+        return rows[:limit]
+
+    def update_approval(self, approval_id: int, was: str, changes: dict) -> dict | None:
+        """None unless the approval still has the status *was*."""
+        assert set(changes) <= APPROVAL_CHANGES
+        with self._lock:
+            row = self._approvals.get(approval_id)
+            if row is None or row["status"] != was:
+                return None
+            row.update(changes)
+            return dict(row)
 
     def _clash(self, row: dict, own: int = 0) -> bool:
         return bool(row["incident_id"]) and row["status"] != "cancelled" and any(
@@ -109,6 +168,7 @@ class PgRepo:
     def __init__(self, pool: Any) -> None:
         self._pool = pool
         self._ready = False
+        self._ready_more = False
 
     def _rows(self, sql: str, params: tuple = ()) -> list[dict]:
         with self._pool.connection() as conn:
@@ -121,6 +181,46 @@ class PgRepo:
                                " to_regclass('fm_work_order') AS w")[0]
             self._ready = bool(found["t"] and found["w"])
         return self._ready
+
+    def ready_more(self) -> bool:
+        """Whether migration 202612010005 is applied.  Asked again until it is."""
+        if not self._ready_more:
+            found = self._rows(
+                "SELECT to_regclass('fm_work_approval') AS a, EXISTS (SELECT 1 FROM"
+                " information_schema.columns WHERE table_name = 'fm_ticket'"
+                " AND column_name = 'sla_notified') AS c")[0]
+            self._ready_more = bool(found["a"] and found["c"])
+        return self._ready_more
+
+    def tickets_by(self, creator: str, limit: int) -> list[dict]:
+        return self._rows("SELECT * FROM fm_ticket WHERE created_by = %s"
+                          " ORDER BY ticket_id DESC LIMIT %s", (creator, limit))
+
+    def mark_sla(self, ticket_id: int, old: str, new: str) -> bool:
+        return bool(self._rows(
+            "UPDATE fm_ticket SET sla_notified = %s WHERE ticket_id = %s AND sla_notified = %s"
+            " RETURNING ticket_id", (new, ticket_id, old)))
+
+    def add_approval(self, fields: dict) -> dict:
+        return self._insert("fm_work_approval", APPROVAL_FIELDS, fields)
+
+    def get_approval(self, approval_id: int) -> dict | None:
+        rows = self._rows("SELECT * FROM fm_work_approval WHERE approval_id = %s", (approval_id,))
+        return rows[0] if rows else None
+
+    def list_approvals(self, limit: int, wo_id: int | None = None) -> list[dict]:
+        return self._rows(
+            "SELECT * FROM fm_work_approval WHERE %s::bigint IS NULL OR wo_id = %s"
+            " ORDER BY status NOT IN ('pending', 'approved'), approval_id DESC LIMIT %s",
+            (wo_id, wo_id, limit))
+
+    def update_approval(self, approval_id: int, was: str, changes: dict) -> dict | None:
+        assert changes and set(changes) <= APPROVAL_CHANGES
+        sets = ", ".join(f"{name} = %s" for name in changes)
+        rows = self._rows(
+            f"UPDATE fm_work_approval SET {sets} WHERE approval_id = %s AND status = %s"
+            " RETURNING *", (*changes.values(), approval_id, was))
+        return rows[0] if rows else None
 
     def _insert(self, table: str, fields: tuple[str, ...], values: dict) -> dict:
         from psycopg.errors import UniqueViolation

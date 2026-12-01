@@ -1,3 +1,5 @@
 # Run inside WSL/Linux: must keep LF line endings (core.autocrlf is on here).
 *.sh text eol=lf
 deploy/ops/* text eol=lf
+# The migration runner records a checksum of each file's bytes.
+floormon/store/migrations/*.sql text eol=lf

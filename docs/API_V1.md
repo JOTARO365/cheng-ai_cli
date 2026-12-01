@@ -427,6 +427,12 @@ IT roles, this machine; writes need an allowed `Origin`. Replace the mock routes
 - `GET /api/v1/workorders`, `GET /api/v1/workorders/{id}`, `POST /api/v1/workorders` `{ticket_id}`.
 - `POST /api/v1/workorders/{id}` `{version, one of: step:{index,done} | add_step | report | status, confirm?}`; 409 `changed`, `approval_needed`, `steps_left`, `device_not_ok`, `report_needed`.
 
+## Approvals and staff reports (added 2026-12-01; docs/TICKETS.md)
+- `POST /api/v1/workorders/{id}/approval` `{step_index, reason?}` -> 201 `{approval}`; 409 `already_requested`, `step_done`.
+- `GET /api/v1/approvals` -> `{ready, approvals}`; pending rows carry `blocked` ("" | `not_an_approver` | `self_not_allowed` | `sign_in_again`) and `mine`.
+- `POST /api/v1/approvals/{id}/decision` `{decision: approve|reject|cancel, note?}`; `cancel` is for the person who asked.
+- `GET /api/v1/my/tickets`, `POST /api/v1/my/tickets` `{title, place?, detail?, urgent?}`: any signed-in non-guest user, own tickets only; 429 `too_many`.
+
 ## AI assistant (added 2026-12-01)
 IT roles, this machine; POST needs an allowed `Origin`.
 - `GET /api/v1/assistant` → `{available, reason}` or `{available, provider, model, external}`.

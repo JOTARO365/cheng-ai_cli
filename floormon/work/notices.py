@@ -1,0 +1,125 @@
+"""Telling IT about tickets and approvals: e-mail and the team chat.
+
+Both are optional.  A notice holds numbers, names and a ticket's subject, never
+its details or a report.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import datetime
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+WATCH_SEC = 60.0
+_TASKS: set = set()              # asyncio keeps tasks only weakly
+
+_TEXT = {
+    "th": {
+        "sla_due_soon": ("ตั๋ว {ticket} ใกล้ครบกำหนด ({priority})", "{title} · ครบ {due} · ผู้รับผิดชอบ: {assignee}"),
+        "sla_overdue": ("ตั๋ว {ticket} เกินกำหนด ({priority})", "{title} · ครบกำหนด {due} · ผู้รับผิดชอบ: {assignee}"),
+        "approval_requested": ("ขออนุมัติ ใบงาน {wo}", "{by} ขอทำขั้น {step} กับ {device} · ดูที่หน้ารออนุมัติ"),
+        "approval_self": ("อนุมัติคำขอของตัวเอง ใบงาน {wo}", "{by} อนุมัติขั้น {step} กับ {device} ด้วยตัวเอง (ไม่มีผู้อนุมัติคนอื่น)"),
+        "ticket_reported": ("พนักงานแจ้งปัญหา ตั๋ว {ticket} ({priority})", "{title} · แจ้งโดย {by}"),
+        "nobody": "ยังไม่มี",
+        "steps": {"restart": "รีสตาร์ตอุปกรณ์"},
+    },
+    "en": {
+        "sla_due_soon": ("Ticket {ticket} is due soon ({priority})", "{title} · due {due} · assignee: {assignee}"),
+        "sla_overdue": ("Ticket {ticket} is overdue ({priority})", "{title} · was due {due} · assignee: {assignee}"),
+        "approval_requested": ("Approval wanted, work order {wo}", "{by} asks to {step} on {device} · see the Approvals page"),
+        "approval_self": ("Own request approved, work order {wo}", "{by} approved their own {step} on {device} (no other approver)"),
+        "ticket_reported": ("Problem reported, ticket {ticket} ({priority})", "{title} · reported by {by}"),
+        "nobody": "nobody yet",
+        "steps": {"restart": "restart the device"},
+    },
+}
+
+
+def _clean(value: Any, limit: int = 200) -> str:
+    return "".join(c if c.isprintable() else " " for c in str(value or "")).strip()[:limit]
+
+
+def render(kind: str, params: dict, language: str = "th") -> tuple[str, str]:
+    """(subject, one line of detail) of a notice."""
+    text = _TEXT.get(language, _TEXT["th"])
+    if kind not in text or kind in ("nobody", "steps"):
+        return _clean(kind) or "?", ""
+    values = {key: _clean(value) for key, value in params.items()}
+    if "ticket" in params:
+        values["ticket"] = f"TKT-{int(params['ticket']):04d}"
+    if "wo" in params:
+        values["wo"] = f"WO-{int(params['wo']):04d}"
+    if "step" in values:
+        values["step"] = text["steps"].get(values["step"], values["step"])
+    if "assignee" in values:
+        values["assignee"] = values["assignee"] or text["nobody"]
+    if values.get("due"):
+        try:
+            values["due"] = datetime.fromisoformat(values["due"]).astimezone().strftime("%d/%m %H:%M")
+        except ValueError:
+            pass
+    if not values.get("device"):
+        values["device"] = "-"
+    subject, body = text[kind]
+    try:
+        return subject.format(**values), body.format(**values)
+    except KeyError:
+        return _clean(kind), ""
+
+
+async def deliver(state: Any, kind: str, params: dict) -> int:
+    """Hand a notice to every channel that is set up.  Returns how many took it."""
+    taken = 0
+    mailer = getattr(state, "mailer", None)
+    if mailer is not None:
+        try:
+            taken += bool(await asyncio.to_thread(mailer.notice, kind, params))
+        except Exception:  # noqa: BLE001 - e.g. the database is unreachable
+            log.exception("notice: e-mail could not be queued")
+    bot = getattr(state, "irc_bot", None)
+    if bot is not None:
+        subject, body = render(kind, params, getattr(mailer, "language", "th") or "th")
+        try:
+            await bot.post_notice(f"[{subject}] {body}")
+            taken += 1
+        except Exception:  # noqa: BLE001 - chat trouble must not fail a request
+            log.exception("notice: chat message failed")
+    return taken
+
+
+def send(state: Any, kind: str, params: dict) -> None:
+    """Deliver in the background, so a slow channel never delays the person."""
+    task = asyncio.get_running_loop().create_task(deliver(state, kind, params))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def _has_channel(state: Any) -> bool:
+    mailer = getattr(state, "mailer", None)
+    return getattr(state, "irc_bot", None) is not None or bool(
+        mailer is not None and mailer.status()["configured"])
+
+
+async def check_once(service: Any, state: Any) -> int:
+    """Send the SLA warnings that are due.  Nothing is marked while nobody can be told."""
+    if not await asyncio.to_thread(_has_channel, state):
+        return 0
+    due = await asyncio.to_thread(service.sla_due)
+    for kind, params in due:
+        await deliver(state, kind, params)
+    return len(due)
+
+
+async def watch_sla(service: Any, state: Any) -> None:
+    failing = False
+    while True:
+        await asyncio.sleep(WATCH_SEC)
+        try:
+            await check_once(service, state)
+            failing = False
+        except Exception:  # noqa: BLE001 - keep watching
+            if not failing:
+                log.exception("notice: SLA check failed; will keep trying")
+            failing = True

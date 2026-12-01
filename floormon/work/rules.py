@@ -20,6 +20,20 @@ TITLE_MAX, DETAIL_MAX, REPORTER_MAX = 200, 2000, 100
 REPORT_MAX, STEP_TEXT_MAX, STEPS_MAX = 4000, 200, 40
 IMPACT_MAX = 100
 
+# Approval of a step that interrupts service (AF 5.25: R2).
+APPROVER_ROLES = ("admin", "owner", "it_admin")
+REQUEST_HOURS = 24            # a request nobody answers lapses
+APPROVAL_HOURS = 4            # an approval must be used soon after it is given
+FRESH_SIGN_IN_MIN = 15        # approving one's own request needs a sign-in this recent
+REASON_MAX = 500
+
+# Tickets a staff member reports alone.
+PLACE_MAX = 100
+MEMBER_DETAIL_MAX = 1500
+MEMBER_OPEN_MAX = 10
+MEMBER_PER_HOUR = 5
+SLA_RANK = {"": 0, "due_soon": 1, "overdue": 2}
+
 # kind → (steps, tools).  A step ending in "!" can interrupt service.
 _CHECKLISTS = {
     "switch": ("confirm power_lights uplink_cable upstream port_lights restart! verify",

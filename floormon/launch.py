@@ -93,6 +93,9 @@ def check_database(env: dict) -> list[str]:
     if "fm_ticket" not in tables:
         notes.append("tickets and work orders need a database update: apply "
                      "202612010004_tickets.sql (docs/TICKETS.md)")
+    if "fm_work_approval" not in tables:
+        notes.append("approvals and SLA warnings need a database update: apply "
+                     "202612010005_work_approvals.sql (docs/TICKETS.md)")
     return notes
 
 

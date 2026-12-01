@@ -589,9 +589,9 @@ def create_app(
             verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.work_api import build_service as _work_service
         from floormon.server.work_api import create_router as _create_work_router
+        app.state.work = _work_service(store, _floor, user_floors, accounts)
         app.include_router(_create_work_router(
-            service=_work_service(store, _floor, user_floors, accounts),
-            verifier=_verifier, allowed_origins=_allowed_origins))
+            service=app.state.work, verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_monitor_router(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,

@@ -1,5 +1,6 @@
 /**
- * app-work.js — tickets (with SLA) and on-site work orders.
+ * app-work.js — tickets (with SLA), on-site work orders, the approvals they
+ * ask for, and the page where staff report their own problems.
  *
  * Security (D19): textContent / DOM APIs only; names and notes typed by people
  * are never markup.  Every change is checked again by the server.
@@ -23,6 +24,10 @@
   let orderNote = null;
   let pending = null;               // a change that needs a second click: {key, send()}
   let drafts = {};                  // unsaved report / step text per work order
+  const reasons = {};               // unsent approval reasons, by order and step
+  const notes = {};                 // unsent decision notes, by approval
+  let approvalNote = null;
+  let myNote = null;
   let busy = false;
 
   function el(tag, props, ...kids) {
@@ -236,15 +241,64 @@
     return el("div", { className: "wk-part" }, el("b", { textContent: title }), ...kids);
   }
 
-  function stepRow(step, index, ended) {
-    const box = el("input", { type: "checkbox", checked: step.done, disabled: ended });
+  /** The approval line under a step that interrupts service. */
+  function approvalLine(order, step, index) {
+    const known = (order.approvals || {})[index];
+    const state = known ? known.state : "";
+    const line = el("div", { className: "wk-approval" });
+    if (state === "pending") {
+      line.append(pill(t("work.a_pending"), "warn"),
+        el("span", { className: "sub", textContent: t("work.asked_by") + " " + known.requested_by }),
+        button(t("work.open_approvals"), () => go("v-appr")),
+        button(t("work.withdraw"), () => decide(known.approval_id, "cancel", "", orders)));
+      return line;
+    }
+    if (state === "approved") {
+      line.append(pill(t("work.a_approved"), "ok"), el("span", { className: "sub",
+        textContent: t("work.approved_by") + " " + known.decided_by + " · " + t("work.until") + " "
+          + when(known.expires_at) }));
+      return line;
+    }
+    if (state === "rejected") {
+      line.append(el("span", { className: "mon-warn", textContent: t("work.rejected_by") + " "
+        + known.decided_by + (known.decision_note ? " · " + known.decision_note : "") }));
+    }
+    const key = order.wo_id + ":" + index;
+    const why = el("input", { maxLength: 500, value: reasons[key] || "", placeholder: t("work.reason_hint") });
+    why.setAttribute("aria-label", t("work.reason_hint"));
+    why.oninput = () => { reasons[key] = why.value; };
+    line.append(why, button(t("work.ask_approval"), () => askApproval(order.wo_id, index, why.value)));
+    return line;
+  }
+
+  async function askApproval(woId, index, reason) {
+    try {
+      await global.apiPost("/api/v1/workorders/" + woId + "/approval", { step_index: index, reason });
+      delete reasons[woId + ":" + index];
+      orderNote = null;
+    } catch (err) {
+      orderNote = { text: () => problem(err), bad: true };
+    }
+    await orders();
+    badge();
+  }
+
+  function stepRow(order, step, index, ended) {
+    const gated = step.risk && order.approvals_on && !step.done && !ended;
+    const approved = gated && ((order.approvals || {})[index] || {}).state === "approved";
+    const box = el("input", { type: "checkbox", checked: step.done,
+      disabled: ended || (gated && !approved) });
     const label = step.key ? t("work.step_" + step.key) : step.text;
     const row = el("div", { className: "wk-step" + (step.done ? " done" : "") },
       el("label", {}, box, el("span", { textContent: label })));
     if (step.risk) row.append(pill(t("work.risk"), "warn"));
-    if (step.done) row.append(el("span", { className: "sub", textContent: step.by + " · " + when(step.at) }));
+    if (step.done) {
+      row.append(el("span", { className: "sub", textContent: step.by + " · " + when(step.at)
+        + (step.approved_by ? " · " + t("work.approved_by") + " " + step.approved_by : "") }));
+    }
+    if (gated) row.append(approvalLine(order, step, index));
     box.onchange = () => {
-      if (box.checked && step.risk) {                    // ask before, not after
+      if (box.checked && step.risk && !order.approvals_on) {   // ask before, not after
         box.checked = false;
         pending = { key: "work.approved", index, send: () => change({ step: { index, done: true }, confirm: true }) };
         orderNote = { text: () => t("work.err_approval_needed"), bad: true };
@@ -296,7 +350,7 @@
 
     const steps = section(t("work.steps"));
     if (!body.reviewed) steps.append(el("div", { className: "mon-warn", textContent: t("work.unreviewed") }));
-    steps.append(...body.steps.map((step, index) => stepRow(step, index, ended)));
+    steps.append(...body.steps.map((step, index) => stepRow(order, step, index, ended)));
     if (!ended) {
       const extra = el("input", { maxLength: 200, value: draft(order.wo_id).step || "", placeholder: t("work.add_step_hint") });
       extra.setAttribute("aria-label", t("work.add_step_hint"));
@@ -375,8 +429,150 @@
     draw();
   }
 
+  // ── approvals ─────────────────────────────────────────────────────────────
+
+  async function decide(approvalId, decision, text, then) {
+    try {
+      await global.apiPost("/api/v1/approvals/" + approvalId + "/decision", { decision, note: text });
+      delete notes[approvalId];
+      approvalNote = null;
+      orderNote = null;
+    } catch (err) {
+      const said = { text: () => problem(err), bad: true };
+      approvalNote = said;
+      orderNote = said;
+    }
+    await then();
+    badge();
+  }
+
+  const stepName = (row) => (row.step_key ? t("work.step_" + row.step_key) : "-");
+
+  function approvalCard(row) {
+    const card = el("div", { className: "card wk-card" });
+    const state = pill(t("work.a_" + row.state), row.state === "approved" || row.state === "used" ? "ok"
+      : row.state === "pending" ? "warn" : "off");
+    card.append(el("div", { className: "mon-actions" }, state,
+      el("b", { textContent: number("WO", row.wo_id) + " · " + row.title }),
+      button(t("work.view_order"), () => showOrder(row.wo_id))));
+    const facts = [
+      [t("work.appr_step"), stepName(row)], [t("table.device"), row.device_id || "-"],
+      [t("work.appr_impact"), row.impact || t("work.no_impact")], [t("work.appr_reason"), row.reason || "-"],
+      [t("work.asked_by"), row.requested_by + " · " + when(row.created_at)]];
+    if (row.decided_by) {
+      facts.push([row.state === "rejected" ? t("work.rejected_by") : t("work.approved_by"),
+        row.decided_by + " · " + when(row.decided_at) + (row.self_approved ? " · " + t("work.self_mark") : "")
+        + (row.decision_note ? " · " + row.decision_note : "")]);
+    }
+    card.append(...facts.map(([label, value]) => el("div", { className: "sub", textContent: label + ": " + value })));
+    if (row.state !== "pending") return card;
+    const actions = el("div", { className: "mon-actions" });
+    if (!row.blocked) {
+      const text = el("input", { maxLength: 500, value: notes[row.approval_id] || "", placeholder: t("work.note_hint") });
+      text.setAttribute("aria-label", t("work.note_hint"));
+      text.oninput = () => { notes[row.approval_id] = text.value; };
+      actions.append(text,
+        button(t("work.approve"), () => decide(row.approval_id, "approve", text.value, approvals), "primary"),
+        button(t("work.reject"), () => decide(row.approval_id, "reject", text.value, approvals), "danger"));
+    } else {
+      actions.append(el("span", { className: "mon-warn", textContent: t("work.err_" + row.blocked) }));
+    }
+    if (row.mine) actions.append(button(t("work.withdraw"), () => decide(row.approval_id, "cancel", "", approvals)));
+    card.append(actions);
+    return card;
+  }
+
+  async function approvals() {
+    const list = $("apprList");
+    if (!list) return;
+    hideMock();
+    let data;
+    try {
+      ({ data } = await global.apiFetch("/api/v1/approvals"));
+    } catch (err) {
+      showNote("apprMsg", { text: () => problem(err), bad: true });
+      list.replaceChildren();
+      return;
+    }
+    showNote("apprMsg", data.ready ? approvalNote : { text: () => t("work.err_db_update_needed"), bad: true });
+    approvalNote = null;
+    const rows = data.approvals || [];
+    const waiting = rows.filter((r) => r.state === "pending");
+    const cards = waiting.map(approvalCard);
+    if (!waiting.length) cards.push(el("div", { className: "empty-msg", textContent: t("work.no_approvals") }));
+    const past = rows.filter((r) => r.state !== "pending").slice(0, 30);
+    if (past.length) cards.push(el("b", { textContent: t("work.appr_history") }), ...past.map(approvalCard));
+    list.replaceChildren(...cards);
+    countOnTab(waiting.length);
+  }
+
+  function countOnTab(count) {
+    const mark = $("apprBadge");
+    if (!mark) return;
+    mark.textContent = String(count);
+    mark.hidden = !count;
+  }
+
+  /** How many requests wait, shown on the tab. */
+  async function badge() {
+    try {
+      const { data } = await global.apiFetch("/api/v1/approvals");
+      countOnTab((data.approvals || []).filter((r) => r.state === "pending").length);
+    } catch (err) {
+      /* keep the last number */
+    }
+  }
+
+  // ── staff reporting their own problems ────────────────────────────────────
+
+  async function mine() {
+    const list = $("myList");
+    if (!list) return;
+    hideMock();
+    let data;
+    try {
+      ({ data } = await global.apiFetch("/api/v1/my/tickets"));
+    } catch (err) {
+      showNote("myMsg", { text: () => problem(err), bad: true });
+      return;
+    }
+    showNote("myMsg", data.ready ? myNote : { text: () => t("work.err_db_update_needed"), bad: true });
+    const rows = data.tickets || [];
+    if (!rows.length) {
+      list.replaceChildren(el("div", { className: "empty-msg", textContent: t("work.my_none") }));
+      return;
+    }
+    list.replaceChildren(...rows.map((row) => {
+      const ended = row.status === "done" || row.status === "cancelled";
+      return el("div", { className: "row" },
+        pill(t("work.t_" + row.status), row.status === "done" ? "ok" : ended ? "off" : "info"),
+        el("div", { className: "grow" },
+          el("div", { textContent: number("TKT", row.ticket_id) + " " + row.title }),
+          el("div", { className: "m", textContent: [when(row.created_at),
+            ended ? "" : t(row.taken ? "work.my_taken" : "work.my_waiting")].filter(Boolean).join(" · ") })));
+    }));
+  }
+
+  async function submitMine(event) {
+    event.preventDefault();
+    const form = $("myForm");
+    const values = { urgent: form.elements.urgent.checked };
+    for (const name of ["title", "place", "detail"]) values[name] = form.elements[name].value.trim();
+    try {
+      const { data } = await global.apiPost("/api/v1/my/tickets", values);
+      form.reset();
+      const label = number("TKT", data.ticket.ticket_id);
+      myNote = { text: () => t("work.my_sent") + " " + label, bad: false };
+    } catch (err) {
+      showNote("myMsg", { text: () => problem(err), bad: true });   // keep what was typed
+      return;
+    }
+    mine();
+  }
+
   function wire() {
     if (!$("tkForm")) return;
+    if ($("myForm")) $("myForm").addEventListener("submit", submitMine);
     $("tkForm").addEventListener("submit", submitTicket);
     $("tkNew").addEventListener("click", () => {
       $("tkForm").hidden = false;
@@ -388,5 +584,5 @@
   }
   wire();
 
-  global.workViews = { tickets, orders, fromIncident };
+  global.workViews = { tickets, orders, fromIncident, approvals, mine, badge };
 })(window);

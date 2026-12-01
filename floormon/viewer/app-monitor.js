@@ -55,6 +55,16 @@
     if (badge) badge.textContent = String(count);
   }
 
+  /** The number of incidents still open, for the tab. */
+  async function badge() {
+    try {
+      const { data } = await global.apiFetch("/api/v1/incidents/history?state=active&limit=200");
+      setBadge((data.incidents || []).length);
+    } catch (err) {
+      /* keep the last number; the page itself reports trouble */
+    }
+  }
+
   // ── incidents ─────────────────────────────────────────────────────────────
 
   async function act(id, action) {
@@ -304,5 +314,5 @@
   });
   setInterval(refreshShown, REFRESH_MS);
 
-  global.monitorViews = { incidents, devices, notifications, auditlog };
+  global.monitorViews = { incidents, devices, notifications, auditlog, badge };
 })(window);

@@ -228,6 +228,7 @@ class IRCBot:
         self._send_lock = asyncio.Lock()
         self._post_lock = asyncio.Lock()
         self._pending: deque[tuple[str, str]] = deque()   # (incident_id, text)
+        self._notices: deque[str] = deque(maxlen=PENDING_MAX)   # for #it-ops
         self._stop_requested = asyncio.Event()
         self._bus_registered = False
         self.idle_timeout: float = IDLE_TIMEOUT_SEC
@@ -285,6 +286,7 @@ class IRCBot:
         await self._send(f"MODE #alerts +m")
         self._ready = True
         await self._flush_pending()
+        await self._flush_notices()
 
     # --- Main loop ------------------------------------------------------------
 
@@ -515,6 +517,25 @@ class IRCBot:
             lost_id, _ = self._pending.popleft()
             logger.error("IRCBot: too many unsent alerts; dropped %s", lost_id)
         await self._flush_pending()
+
+    async def post_notice(self, text: str) -> None:
+        """A ticket or approval notice for #it-ops, kept while the link is down."""
+        line = "".join(c if c.isprintable() else " " for c in text).strip()
+        if line:
+            self._notices.append(line[:800])
+            await self._flush_notices()
+
+    async def _flush_notices(self) -> None:
+        async with self._post_lock:
+            while self._notices:
+                line = self._notices[0]
+                try:
+                    await self._privmsg("#it-ops", line)
+                except _LINK_ERRORS as exc:
+                    logger.warning("IRCBot: notice kept for retry (%s)", exc)
+                    return
+                if self._notices and self._notices[0] is line:
+                    self._notices.popleft()
 
     async def _flush_pending(self) -> None:
         """Send unsent alerts oldest first; keep the rest if the link fails."""
