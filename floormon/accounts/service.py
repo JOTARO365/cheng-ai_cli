@@ -148,6 +148,11 @@ class AccountService:
         finally:
             self._end(key)
 
+    def confirm_password(self, username: object, password: object) -> None:
+        """Ask a signed-in person for their password again (a step-up).  Counts failures like a
+        sign-in does; starts no session.  AccountError when it is wrong."""
+        self._check_password(str(username or "").strip().lower(), password)
+
     # ── sessions ────────────────────────────────────────────────────────────
 
     def _new_session(self, username: str) -> str:

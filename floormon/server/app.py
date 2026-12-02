@@ -721,6 +721,21 @@ def create_app(
             departments=_departments, remote=lambda: app.state.remote)
         app.include_router(_create_insight_router(
             insight=app.state.insight, verifier=_verifier, allowed_origins=_allowed_origins))
+        if accounts is not None:
+            from datetime import datetime as _datetime, timezone as _timezone
+            from floormon.approvals import repo as _approval_repo
+            from floormon.approvals.service import Approvals as _Approvals
+            from floormon.authz.core import AccountsDirectory as _Directory, Authz as _Authz, approval_hooks as _hooks
+            from floormon.server.approval_api import create_router as _create_approval_router
+            _before, _again = _hooks(_Authz(_Directory(accounts, app.state.work)))
+            _apool = getattr(store, "pool", None)
+            app.state.approvals = _Approvals(
+                _approval_repo.PgRepo(_apool) if _apool is not None else _approval_repo.MemoryRepo(),
+                clock=lambda: _datetime.now(_timezone.utc), authorize=_before, reauthorize=_again,
+                audit=lambda event, **fields: log.info("approvals: %s %s", event, sorted(fields)))
+            app.include_router(_create_approval_router(
+                approvals=app.state.approvals, accounts=accounts, verifier=_verifier,
+                allowed_origins=_allowed_origins))
         from floormon.server.setup_api import create_router as _create_setup_router
         if accounts is not None:
             app.include_router(_create_setup_router(

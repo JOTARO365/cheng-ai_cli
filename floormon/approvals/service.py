@@ -179,6 +179,38 @@ class Approvals:
                 "needs": [r for r in APPROVERS[row["risk"]]], "missing": "" if good else why,
                 "ai_note": {"text": str(ai_note)[:1000], "verified": False, "binding": False}}
 
+    def ready(self) -> bool:
+        """Whether the tables are there (the migration has been run)."""
+        return bool(self._repo.ready())
+
+    def board(self, limit: int = 60) -> list[dict]:
+        """The newest requests, each as its page plus where it stands: open, used, rejected or
+        expired.  Nothing here does anything; it only reads."""
+        now = self._now()
+        out = []
+        for row in self._repo.recent(max(1, min(int(limit), 200))):
+            try:
+                card = self.page(row["approval_id"])
+            except ApprovalError:
+                continue                                            # an action that left the table
+            card.pop("ai_note", None)
+            if row["rejected_ts"] is not None:
+                status = "rejected"
+            elif row["used_ts"] is not None:
+                status = "used"
+            elif row["expires"] <= now:
+                status = "expired"
+            else:
+                status = "open"
+            card["status"] = status
+            card["seconds_left"] = max(0, int((row["expires"] - now).total_seconds())) if status == "open" else 0
+            card["result"] = self.state(row["approval_id"]) if status == "used" else ""
+            card["rejected_by"] = row["rejected_by"] if status == "rejected" else ""
+            card["approver_roles"] = {a["sub"]: a["role"] for a in row["approvers"]}
+            card["target_ref"] = row["target_ref"]
+            out.append(card)
+        return out
+
     # ── deciding ────────────────────────────────────────────────────────────
 
     def _get(self, approval_id: object) -> dict:

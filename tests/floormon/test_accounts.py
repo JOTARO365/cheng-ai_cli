@@ -416,7 +416,7 @@ PROTECTED = ["/api/v1/status", "/api/v1/incidents", "/api/v1/devices", "/api/v1/
              "/api/v1/notifications", "/api/v1/incidents/history", "/api/v1/users",
              "/api/v1/departments", "/api/v1/teamchat", "/floors/office1.floor.json",
              "/api/v1/floorplans", "/docs", "/openapi.json", "/no-such-path",
-             "/api/v1/approvals", "/api/v1/ai/providers"]
+             "/api/v1/approvals", "/api/v1/ai/providers", "/api/v1/approval-requests"]
 
 
 @pytest.mark.parametrize("path", PROTECTED)
@@ -786,3 +786,21 @@ def test_three_bad_passwords_give_up():
     with pytest.raises(SystemExit):
         _cli(accounts, ["create-owner"], ["chief", "Chief"], ["a", "b", "c"])
     assert accounts.list_users() == []
+
+
+def test_action_requests_through_the_whole_app():
+    """A request is asked by IT staff, approved by an administrator with a fresh sign-in, and a
+    department member sees nothing of it."""
+    app, accounts, _ = _app()
+    staff = _signed_in(app, "sam", STAFF_PW)
+    made = staff.post("/api/v1/approval-requests", json={"action": "accounts.unlock", "args": {"account": "mint"},
+                                                         "target": "account:mint"})
+    assert made.status_code == 201, made.text
+    admin = _signed_in(app, "ada", ADMIN_PW)
+    [card] = admin.get("/api/v1/approval-requests").json()["data"]["requests"]
+    assert card["risk"] == "R2" and card["asked_by"] == "sam" and card["blocked"] == ""
+    assert admin.post("/api/v1/approval-requests/step-up", json={"password": "wrong"}).status_code == 401
+    assert admin.post("/api/v1/approval-requests/step-up", json={"password": ADMIN_PW}).status_code == 200
+    done = admin.post(f"/api/v1/approval-requests/{card['approval_id']}/approve", json={"seen_hash": card["args_hash"]})
+    assert done.status_code == 200 and done.json()["data"]["enough"] is True
+    assert _signed_in(app, "mint", MEMBER_PW).get("/api/v1/approval-requests").status_code == 403

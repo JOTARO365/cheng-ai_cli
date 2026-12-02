@@ -82,6 +82,12 @@ class MemoryRepo:
         with self._lock:
             return [dict(r) for r in self._results if r["approval_id"] == approval_id]
 
+    def recent(self, limit: int) -> list[dict]:
+        """Newest first."""
+        with self._lock:
+            rows = sorted(self._rows.values(), key=lambda r: r["created"], reverse=True)[:limit]
+            return [{**r, "approvers": [dict(a) for a in r["approvers"]]} for r in rows]
+
 
 class PgRepo:
     """The same, on the tables of migration 202612020001.  Written against that file; it has not
@@ -145,3 +151,6 @@ class PgRepo:
 
     def results(self, approval_id: str) -> list[dict]:
         return self._rows("SELECT * FROM fm_approval_result WHERE approval_id = %s ORDER BY result_id", (approval_id,))
+
+    def recent(self, limit: int) -> list[dict]:
+        return self._rows("SELECT * FROM fm_approval ORDER BY created DESC LIMIT %s", (int(limit),))

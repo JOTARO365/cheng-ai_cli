@@ -505,7 +505,8 @@
     const rows = data.approvals || [];
     const waiting = rows.filter((r) => r.state === "pending");
     const cards = waiting.map(approvalCard);
-    const more = global.jobViews ? await global.jobViews.approvals() : 0;
+    const more = (global.jobViews ? await global.jobViews.approvals() : 0)
+      + (global.opRequests ? await global.opRequests.approvals() : 0);
     if (!waiting.length && !more) cards.push(el("div", { className: "empty-msg", textContent: t("work.no_approvals") }));
     const past = rows.filter((r) => r.state !== "pending").slice(0, 30);
     if (past.length) cards.push(el("b", { textContent: t("work.appr_history") }), ...past.map(approvalCard));
@@ -524,7 +525,8 @@
   async function badge() {
     try {
       const { data } = await global.apiFetch("/api/v1/approvals");
-      const more = global.jobViews ? await global.jobViews.waiting() : 0;
+      const more = (global.jobViews ? await global.jobViews.waiting() : 0)
+        + (global.opRequests ? await global.opRequests.waiting() : 0);
       countOnTab((data.approvals || []).filter((r) => r.state === "pending").length + more);
     } catch (err) {
       /* keep the last number */
