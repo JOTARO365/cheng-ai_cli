@@ -1765,5 +1765,13 @@
   "att.rescued_lost": "Parts left out",
   "att.rescued_resummed": "Parts with a checksum written again (check their content)",
   "att.err_nothing_found": "No part can be read, so nothing can be rescued. Restore from a backup or an earlier version.",
-  "att.err_nothing_wrong": "The structure of this file is fine, so there is nothing to rescue."
+  "att.err_nothing_wrong": "The structure of this file is fine, so there is nothing to rescue.",
+  "att.share": "Let the reporter download it",
+  "att.unshare": "Stop letting the reporter download it",
+  "att.shared": "The reporter can now download this file on their report page",
+  "att.unshared": "The reporter can no longer download it",
+  "att.shared_note": "The reporter of this ticket can download this file. Check the content before sharing.",
+  "att.err_not_shareable": "Only copies this system made (restored or rescued) can be given back, not what staff attached",
+  "sum.risk_on": "Open an incident when a pattern gets worse",
+  "sum.risk_note": "When a medium-level pattern appears (the same device failing more than before, or more tickets closed late), one risk_signal incident is opened with the counts and the tickets/incidents they came from. It is not opened again until it is closed and 7 days have passed. It counts only what already happened. Off by default."
 }

@@ -366,6 +366,43 @@ def test_rescue_refuses_what_it_should(tmp_path):
     assert [f for f in place.audit("file_rescue") if f.detail.get("result") == "failed"]
 
 
+@built
+def test_a_restored_copy_can_be_given_back_to_the_one_who_reported_it(tmp_path):
+    place = Place(tmp_path)
+    mint, joe = place.staff(), place.staff("joe")
+    made = place.send(mint, typed_over(), "a.xlsx").json()["data"]["file"]["id"]
+    sam = place.it()
+    fixed = sam.post(f"{place.files()}/{made}/restore", json={"cells": [{"part": SHEET1, "cell": "C4"}]}).json()["data"]["file"]
+    url = f"/api/tickets/{place.ticket}/files"
+    assert [f["from_it"] for f in mint.get(url).json()["data"]["files"]] == [False]    # not shared yet
+    assert mint.get(f"{url}/{fixed['id']}").status_code == 404
+    shared = sam.post(f"{place.files()}/{fixed['id']}/share", json={"shared": True})
+    assert shared.status_code == 200 and shared.json()["data"]["file"]["shared"] is True
+    listed = mint.get(url).json()["data"]["files"]
+    assert [f["from_it"] for f in listed] == [False, True]
+    got = mint.get(f"{url}/{fixed['id']}", headers={})
+    assert got.status_code == 200 and got.headers["content-type"] == "application/octet-stream"
+    assert got.headers["x-content-type-options"] == "nosniff" and "attachment" in got.headers["content-disposition"]
+    assert openpyxl.load_workbook(io.BytesIO(got.content)).active["C4"].value == "=A4*B4"
+    assert joe.get(f"{url}/{fixed['id']}").status_code in (403, 404)                  # someone else's report
+    assert mint.get(f"{url}/{made}").status_code == 404                                # what staff sent is not served back
+    assert place.audit("file_take")[0].detail.get("ext") == "xlsx"
+    assert sam.post(f"{place.files()}/{fixed['id']}/share", json={"shared": False}).status_code == 200
+    assert mint.get(f"{url}/{fixed['id']}").status_code == 404
+
+
+@built
+def test_only_copies_the_system_made_can_be_shared(tmp_path):
+    place = Place(tmp_path)
+    made = place.send(place.staff(), typed_over(), "a.xlsx").json()["data"]["file"]["id"]
+    sam = place.it()
+    url = f"{place.files()}/{made}/share"
+    assert code(sam.post(url, json={})) == "not_shareable"
+    assert sam.post(url, json={"shared": "yes"}).status_code == 400
+    assert sam.post(url, json={}, headers={"origin": "https://evil.example"}).status_code == 403
+    assert place.it("mint").post(url, json={}).status_code == 403
+
+
 def test_without_a_store_there_is_nothing_to_show(tmp_path):
     place = Place(tmp_path)
     place.work.attachments = None

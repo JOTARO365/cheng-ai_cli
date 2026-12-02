@@ -6,6 +6,7 @@
     GET    /api/v1/tickets/{id}/files/{file}/restore       formulas that look typed over, with the fix for each
     POST   /api/v1/tickets/{id}/files/{file}/restore       {cells: [{part, cell}]}: a new file with them put back
     POST   /api/v1/tickets/{id}/files/{file}/rescue        a new file from the parts of a damaged one that still read
+    POST   /api/v1/tickets/{id}/files/{file}/share         {shared: bool}: let the reporter download a restored/rescued copy
 
 Signed-in IT users on this machine; writes also need an allowed Origin.  A file comes
 out only as an opaque download.  The audit log gets who did what to which file
@@ -120,6 +121,23 @@ def create_router(*, service: Any, verifier: Any, allowed_origins: frozenset[str
         await audit.record(request, session, "file_restore", str(ticket_id), file=file_id,
                            result="ok", cells=len(pairs), made=found["id"])
         return _ok({"file": found}, status=201)
+
+    @router.post("/{ticket_id}/files/{file_id}/share")
+    async def share(ticket_id: int, file_id: str, request: Request) -> JSONResponse:
+        session, refused = _refuse(request, write=True)
+        if refused:
+            return refused
+        body, bad = await _read_object(request)
+        if bad:
+            return bad
+        on = body.get("shared", True)
+        if type(on) is not bool:
+            return _err("bad_request", "files: shared is true or false", 400)
+        found, bad = await _do(service.attachments.share, ticket_id, file_id, on)
+        if bad is not None:
+            return bad
+        await audit.record(request, session, "file_share", str(ticket_id), file=file_id, shared=on)
+        return _ok({"file": found})
 
     @router.post("/{ticket_id}/files/{file_id}/rescue")
     async def rescue(ticket_id: int, file_id: str, request: Request) -> JSONResponse:

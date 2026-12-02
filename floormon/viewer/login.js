@@ -58,7 +58,7 @@ function finish() {
   drawLine(false);
 }
 // When each step starts (ms): V drawn, ink, camera looks, name slides out (outline), name fills, underline, then settle.
-const AT = { "s-v":200, "s-fill":1250, "s-look":1700, "s-word":3900, "s-ink":4900, "s-line":5800 }, SETTLE = 6700;
+const AT = { "s-v":200, "s-fill":1250, "s-look":1700, "s-word":4800, "s-ink":5800, "s-line":6700 }, SETTLE = 7600;
 function play() {
   timers.forEach(clearTimeout); timers = [];
   document.body.classList.remove(...STEPS, "filled", "docked", "card-in"); card.classList.remove("linked");

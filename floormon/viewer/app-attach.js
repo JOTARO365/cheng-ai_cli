@@ -159,6 +159,16 @@
           if (changed) changed();
         })));
       }
+      if (file.origin === "fixed") {
+        const give = button(t(file.shared ? "att.unshare" : "att.share"), () => run(async () => {
+          await global.apiPost(base + "/" + file.id + "/share", { shared: !file.shared });
+          message = t(file.shared ? "att.unshared" : "att.shared");
+          await load();
+        }));
+        give.disabled = busy;
+        actions.append(give);
+        if (file.shared) about.push(el("div", { className: "sub", textContent: t("att.shared_note") }));
+      }
       actions.append(drop);
       return el("div", { className: "board-row" }, el("b", { textContent: title }), ...findings(file), ...about,
         offerBox(file), actions);

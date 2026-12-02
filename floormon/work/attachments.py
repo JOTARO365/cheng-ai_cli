@@ -187,7 +187,7 @@ class Attachments:
         return {"id": meta["id"], "name": meta["name"], "ext": meta["ext"], "size": meta["size"],
                 "by": meta["by"], "at": meta["at"], "origin": meta["origin"], "source": meta.get("source", ""),
                 "checked": isinstance(report, dict), "kind": report["kind"] if isinstance(report, dict) else "",
-                "findings": findings,
+                "findings": findings, "shared": bool(meta.get("shared")),
                 "restorable": meta["ext"] == "xlsx" and any(f["code"] in _FORMULA_CODES for f in findings),
                 "rescuable": meta["ext"] in _ARCHIVES and any(f["code"] in _ARCHIVE_CODES for f in findings)}
 
@@ -200,8 +200,37 @@ class Attachments:
         ticket = self._ticket(ticket_id)
         if ticket.get("created_by") != by:
             raise WorkError("not_found", 404)
-        return [{"id": m["id"], "name": m["name"], "size": m["size"], "at": m["at"]}
-                for m in self._metas(ticket_id) if m["origin"] == "staff"]
+        return [{"id": m["id"], "name": m["name"], "size": m["size"], "at": m["at"],
+                 "from_it": m["origin"] != "staff"}
+                for m in self._metas(ticket_id) if m["origin"] == "staff" or (m["origin"] == "fixed" and m.get("shared"))]
+
+    def read_shared(self, ticket_id: int, file_id: str, by: str) -> tuple[dict, bytes]:
+        """A file IT chose to give back, for the person who reported the ticket."""
+        ticket = self._ticket(ticket_id)
+        meta = self._meta(ticket_id, file_id)
+        if ticket.get("created_by") != by or meta["origin"] != "fixed" or not meta.get("shared"):
+            raise WorkError("not_found", 404)
+        return meta, self._bytes(ticket_id, file_id)
+
+    def share(self, ticket_id: int, file_id: str, on: bool = True) -> dict:
+        """Let the person who reported the ticket download this copy (or stop letting them).
+        Only the copies this system made (restored or rescued), never what staff sent."""
+        meta = self._meta(ticket_id, file_id)
+        if meta["origin"] != "fixed":
+            raise WorkError("not_shareable", 409)
+        with self._lock:
+            meta["shared"] = bool(on)
+            if self._root is None:
+                self._memory[(ticket_id, file_id)] = (meta, self._memory[(ticket_id, file_id)][1])
+            else:
+                target = self._folder(ticket_id) / f"{file_id}.json"
+                staging = target.with_name(target.name + ".tmp")
+                try:
+                    staging.write_bytes(json.dumps(meta, ensure_ascii=False).encode("utf-8"))
+                    os.replace(staging, target)
+                except OSError:
+                    raise WorkError("cannot_save", 500) from None
+        return self._public(meta)
 
     def read(self, ticket_id: int, file_id: str) -> tuple[dict, bytes]:
         meta = self._meta(ticket_id, file_id)

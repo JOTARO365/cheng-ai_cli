@@ -232,7 +232,8 @@ class Site:
 
 def test_off_until_turned_on():
     site = Site()
-    assert site.insight.settings() == {"digest_on": False, "hour": 17, "last_sent": ""}
+    assert site.insight.settings() == {"digest_on": False, "hour": 17, "last_sent": "", "risk_on": False,
+                                       "risk_last": {}}
     assert site.insight.due_digest() is None
 
 
@@ -270,6 +271,88 @@ def test_once_a_day_after_the_hour(tmp_path):
         for found, values in (("digest", params), ("digest_quiet", params)):
             subject, body = notices.render(found, values, language)
             assert "{" not in subject + body and body and "CANARY" not in subject + body
+
+
+class _Store:
+    """Incidents the way the real store keeps them: the ones given, and what is opened."""
+
+    def __init__(self, given):
+        self.rows = list(given)
+        self.opened = []
+
+    def list_incidents(self, status=None, limit=50):
+        return list(self.rows)
+
+    def open_incident(self, summary, affected, root_device_id=None, probable_cause=None, detail=None):
+        row = SimpleNamespace(incident_id=uuid4(), status="open", root_device_id=root_device_id, summary=summary,
+                              affected=affected, detail=detail, opened_at=NOW)
+        self.rows.append(row)
+        self.opened.append(row)
+        return row.incident_id
+
+
+def _watcher(tmp_path, given, **kwargs):
+    site = Site(tmp_path)
+    store = _Store(given)
+    watcher = Insight(site.path, site.work, store, departments=lambda: PEOPLE)
+    return site, store, watcher
+
+
+def test_patterns_are_not_raised_unless_switched_on(tmp_path):
+    _, store, watcher = _watcher(tmp_path, [incident(1), incident(2), incident(3)])
+    assert watcher.raise_risks() == [] and store.opened == []
+
+
+def test_a_worsening_pattern_opens_one_incident_with_its_sources(tmp_path):
+    site, store, watcher = _watcher(tmp_path, [incident(1), incident(2), incident(3), incident(10)])
+    watcher.change(False, 17, True)
+    made = watcher.raise_risks()
+    assert [(m["kind"], m["subject"]) for m in made] == [("device_incidents", "sw-1")]
+    row = store.opened[0]
+    assert row.root_device_id == "sw-1" and row.affected == ["sw-1"] and row.status == "open"
+    assert row.detail["kind"] == "risk_signal" and row.detail["count"] == 3 and row.detail["previous"] == 1
+    assert len(row.detail["incidents"]) == 3 and row.detail["rules_version"] == 1
+    for banned in ("predict", "forecast", "will "):
+        assert banned not in row.summary.lower()
+    assert watcher.raise_risks() == []                                    # open already: not twice
+    row.status = "closed"
+    assert watcher.raise_risks() == []                                    # a week has not passed
+    site.clock.now = NOW + timedelta(days=8)
+    later = [SimpleNamespace(incident_id=uuid4(), status="closed", root_device_id="sw-1", detail=None,
+                             opened_at=NOW + timedelta(days=8) - timedelta(days=d, hours=1)) for d in (1, 2, 3, 10)]
+    store.rows = later + [row]
+    assert len(watcher.raise_risks()) == 1                                # a week later, and still getting worse
+
+
+def test_a_pattern_that_is_not_getting_worse_opens_nothing(tmp_path):
+    more_before = [incident(1), incident(2), incident(3)] + [incident(9)] * 4
+    _, store, watcher = _watcher(tmp_path, more_before)
+    watcher.change(False, 17, True)
+    assert watcher.raise_risks() == [] and store.opened == []
+
+
+def test_late_closing_opens_one_incident_without_a_device(tmp_path):
+    site, store, watcher = _watcher(tmp_path, [])
+    watcher.change(False, 17, True)
+    late = [ticket(n, ago_days=2, took_hours=30, title=f"{n}") for n in (1, 2, 3)]
+    site.work.repo.list_tickets = lambda *a, **k: late
+    made = watcher.raise_risks()
+    assert [m["kind"] for m in made] == ["sla_misses"]
+    assert store.opened[0].root_device_id is None and store.opened[0].affected == []
+    assert store.opened[0].detail["tickets"] == [1, 2, 3]
+
+
+def test_the_risk_switch_is_remembered_and_validated(tmp_path):
+    site, _, watcher = _watcher(tmp_path, [])
+    watcher.change(False, 17, True)
+    assert Insight(site.path, site.work, _Store([])).settings()["risk_on"] is True
+    watcher.change(True, 9)                                                # None leaves it alone
+    assert watcher.settings()["risk_on"] is True
+    with pytest.raises(WorkError):
+        watcher.change(False, 17, "yes")
+    assert not site.path.with_suffix(".tmp").exists()
+    site.path.write_text('{"risk_on": "yes"}')
+    assert Insight(site.path, site.work, _Store([])).settings()["risk_on"] is False
 
 
 def test_nothing_is_sent_that_cannot_be_marked(tmp_path, monkeypatch):

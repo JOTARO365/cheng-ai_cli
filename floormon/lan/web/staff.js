@@ -35,7 +35,7 @@
       news: "ประกาศจากฝ่าย IT", level_problem: "เหตุขัดข้อง", level_info: "แจ้งให้ทราบ", until: "ถึง",
       guides: "วิธีแก้เบื้องต้น ลองก่อนแจ้ง",
       file: "แนบไฟล์ (ไม่บังคับ)", file_hint: "ไฟล์ที่เกี่ยวกับปัญหา เช่น Excel ที่เปิดไม่ได้ ไม่เกิน 10 MB แนบได้ 3 ไฟล์ต่อเรื่อง ห้ามแนบไฟล์ที่มีรหัสผ่านหรือข้อมูลส่วนตัวของคนอื่น",
-      attach: "แนบไฟล์", attached: "แนบแล้ว:", file_failed: "ส่งเรื่องแล้ว แต่แนบไฟล์ไม่สำเร็จ:",
+      attach: "แนบไฟล์", from_it: "ไฟล์ที่ IT ส่งกลับให้:", attached: "แนบแล้ว:", file_failed: "ส่งเรื่องแล้ว แต่แนบไฟล์ไม่สำเร็จ:",
       e_file_type: "แนบไฟล์ชนิดนี้ไม่ได้ (ใช้ได้: xlsx docx pptx pdf csv txt png jpg)", e_file_too_large: "ไฟล์ใหญ่เกิน 10 MB",
       e_too_large: "ไฟล์ใหญ่เกิน 10 MB", e_too_many_files: "แนบได้ไม่เกิน 3 ไฟล์ต่อเรื่อง", e_empty_file: "ไฟล์นี้ว่างเปล่า",
       e_busy: "ระบบกำลังตรวจไฟล์อื่นอยู่ ลองใหม่อีกสักครู่", e_not_found: "ไม่พบเรื่องนี้หรือเรื่องปิดแล้ว",
@@ -70,7 +70,7 @@
       news: "From IT", level_problem: "Fault", level_info: "Notice", until: "until",
       guides: "Things to try before reporting",
       file: "Attach a file (optional)", file_hint: "A file about the problem, such as an Excel file that will not open. Up to 10 MB, 3 files per report. Never a file with passwords or other people's personal data.",
-      attach: "Attach a file", attached: "Attached:", file_failed: "Your report was sent, but the file was not attached:",
+      attach: "Attach a file", from_it: "A file IT sent back to you:", attached: "Attached:", file_failed: "Your report was sent, but the file was not attached:",
       e_file_type: "That kind of file cannot be attached (allowed: xlsx docx pptx pdf csv txt png jpg)", e_file_too_large: "The file is larger than 10 MB",
       e_too_large: "The file is larger than 10 MB", e_too_many_files: "At most 3 files per report", e_empty_file: "The file is empty",
       e_busy: "Another file is being checked. Try again in a moment.", e_not_found: "That report is not found or is closed",
@@ -172,6 +172,23 @@
     return box;
   }
 
+  /** Files IT gave back for this report (a restored or rescued copy), as plain download links. */
+  function returnedFiles(row) {
+    const box = document.createElement("div");
+    box.className = "attach";
+    call("/api/tickets/" + row.ticket_id + "/files").then((data) => {
+      for (const file of data.files.filter((f) => f.from_it)) {
+        const link = document.createElement("a");
+        link.className = "btn small";
+        link.href = "/api/tickets/" + row.ticket_id + "/files/" + encodeURIComponent(file.id);
+        link.rel = "noopener";
+        link.textContent = word("from_it") + " " + file.name;
+        box.append(link);
+      }
+    }).catch(() => {});                                  // no files here: the report still shows
+    return box;
+  }
+
   function drawReports() {
     const list = $("list");
     $("who").textContent = myName;
@@ -199,6 +216,7 @@
       sub.textContent = [when, ended || (row.reply && !row.taken) ? "" : word(row.taken ? "taken" : "waiting")].filter(Boolean).join(" · ");
       text.append(title, sub);
       if (parts.files && !ended) text.append(attachButton(row));
+      if (parts.files) text.append(returnedFiles(row));
       if (row.reply) {
         const answer = document.createElement("div");
         answer.className = "reply";

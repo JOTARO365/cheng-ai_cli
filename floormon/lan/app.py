@@ -9,6 +9,7 @@ what IT chose to tell them.
     GET  /api/tickets                POST /api/tickets {title, place?, detail?, urgent?}
     GET  /api/tickets/{id}/files     POST the file itself (octet-stream, name in X-File-Name):
                                      one's own open ticket, when IT switched "files" on
+    GET  /api/tickets/{id}/files/{file}   a copy IT gave back (restored or rescued), as a download
     GET  /api/news                   what IT announces now
     POST /api/ask {text}             before reporting: is it known, urgent, or covered by a guide
     GET  /api/guides                 the advice of guides IT reviewed
@@ -28,10 +29,10 @@ import time
 import re
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from floormon.accounts.service import AccountError, AccountService
 from floormon.chat import router as chat_router
@@ -392,6 +393,25 @@ def create_lan_app(
             return _err("not_available", "files are not kept here", 404)
         found, bad = await do(work.attachments.mine, ticket_id, who["username"])
         return bad or _ok({"files": found})
+
+    @app.get("/api/tickets/{ticket_id}/files/{file_id}")
+    async def take_back(ticket_id: int, file_id: str, request: Request):
+        """A restored or rescued copy that IT gave back: a download, never shown in the page."""
+        who, refused = await member(request)
+        if refused:
+            return refused
+        if not shown_parts()["files"]:
+            return part_off()
+        if work.attachments is None:
+            return _err("not_available", "files are not kept here", 404)
+        found, bad = await do(work.attachments.read_shared, ticket_id, file_id, who["username"])
+        if bad is not None:
+            return bad
+        meta, data = found
+        await record(who["username"], "file_take", str(ticket_id), size=meta["size"], ext=meta["ext"])
+        return Response(data, media_type="application/octet-stream", headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(meta["name"], safe=""),
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
     @app.post("/api/tickets/{ticket_id}/files")
     async def attach(ticket_id: int, request: Request) -> JSONResponse:

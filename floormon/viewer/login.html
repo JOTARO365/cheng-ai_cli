@@ -36,11 +36,34 @@ body.s-v #logo .v { stroke-dashoffset:0; transition:stroke-dashoffset 1s cubic-b
 body.s-fill #logo .v { fill-opacity:1; transition:fill-opacity .5s, stroke-dashoffset 1s; }
 #logo .lens { fill:var(--ink); opacity:0; transform-box:fill-box; transform-origin:center; transform:scale(.6); }
 body.s-fill #logo .lens { opacity:1; transform:none; transition:opacity .4s .15s, transform .5s .15s cubic-bezier(.3,1.5,.5,1); }
-#logo .pupil { transform-box:view-box; }
-body.s-look #logo .pupil { animation:look 2.4s ease-in-out both; }
-body.s-look #logo .ring { animation:turn 2.4s ease-in-out both; transform-box:fill-box; transform-origin:center; }
-@keyframes look { 0%,100% { transform:translateX(0); } 22% { transform:translateX(-5px); } 55% { transform:translateX(5px); } 80% { transform:translateX(-3px); } }
-@keyframes turn { 0%,100% { transform:none; } 22% { transform:translateX(-3px) scaleX(.9); } 55% { transform:translateX(3px) scaleX(.9); } 80% { transform:translateX(-2px) scaleX(.95); } }
+/* Only the lens looks around; the ring stays put.  It moves the way a camera does and not like a wave:
+   a short wait, a quick turn that overshoots a little and settles, a hold while it "looks", a quick turn
+   back, a hold, a small glance, then it comes home slowly.  Each time it stops, the pupil refocuses
+   (a small swell and a settle).  The pupil narrows as it turns away, as a ball seen from the side. */
+#logo .eye, #logo .pupil { transform-box:fill-box; transform-origin:center; }
+body.s-look #logo .eye { animation:look 3s both; }
+body.s-look #logo .pupil { animation:focus 3s both; }
+@keyframes look {
+  0%, 9%  { transform:none; animation-timing-function:cubic-bezier(.15,.85,.25,1); }
+  17%     { transform:translateX(-7.2px) scaleX(.66); animation-timing-function:ease-in-out; }
+  21%     { transform:translateX(-6.2px) scaleX(.7); animation-timing-function:linear; }
+  41%     { transform:translateX(-6.2px) scaleX(.7); animation-timing-function:cubic-bezier(.2,.8,.2,1); }
+  53%     { transform:translateX(7.4px) scaleX(.64); animation-timing-function:ease-in-out; }
+  58%     { transform:translateX(6.2px) scaleX(.7); animation-timing-function:linear; }
+  72%     { transform:translateX(6.2px) scaleX(.7); animation-timing-function:cubic-bezier(.3,.7,.3,1); }
+  80%     { transform:translateX(-2.6px) scaleX(.92); animation-timing-function:linear; }
+  86%     { transform:translateX(-2.6px) scaleX(.92); animation-timing-function:cubic-bezier(.4,0,.2,1); }
+  100%    { transform:none; }
+}
+@keyframes focus {
+  0%, 17%  { transform:none; }
+  22%      { transform:scale(.82); }
+  28%      { transform:scale(1.08); }
+  34%, 53% { transform:none; }
+  59%      { transform:scale(.82); }
+  65%      { transform:scale(1.08); }
+  71%, 100% { transform:none; }
+}
 #logo .word { transform:translateX(-470px); }
 #logo .word path { fill:var(--ink); fill-opacity:0; stroke:var(--ink); stroke-width:1.8; stroke-linejoin:round; }
 body.s-word #logo .word { transform:none; transition:transform .9s cubic-bezier(.3,.8,.2,1); }
@@ -156,7 +179,7 @@ body.docked .bp-panel { clip-path:inset(0 0 0 0); }
   .bp-panel { width:100vw; bottom:auto; height:44vh; border-right:0; border-bottom:1.5px solid var(--ink); }
   #gears { opacity:.28; }   /* narrow screens: gears sit behind the logo, keep them as texture only */
 }
-@media (prefers-reduced-motion:reduce) { #logo .pupil, #logo .ring { animation:none !important; } #links .flow, #dots .pulse, .card.linked { animation:none; } #gears .rot { transition:none; } }
+@media (prefers-reduced-motion:reduce) { #logo .eye, #logo .pupil { animation:none !important; } #links .flow, #dots .pulse, .card.linked { animation:none; } #gears .rot { transition:none; } }
 </style>
 </head>
 <body>
@@ -167,7 +190,7 @@ body.docked .bp-panel { clip-path:inset(0 0 0 0); }
     <div class="name"><svg id="logo" role="img" aria-label="VISSANIC" viewBox="34 30 684 196">
         <defs><clipPath id="vclip"><rect x="232" y="0" width="1200" height="256"/></clipPath></defs>
         <path class="v" pathLength="1" d="M40 60H92L128 148L142.7 112H186.7L128 216Z"/>
-        <g class="lens"><path class="ring" fill-rule="evenodd" d="M188 40A30 30 0 1 1 188 100A30 30 0 1 1 188 40ZM188 56A14 14 0 1 0 188 84A14 14 0 1 0 188 56Z"/><circle class="pupil" cx="188" cy="70" r="6"/></g>
+        <g class="lens"><path class="ring" fill-rule="evenodd" d="M188 40A30 30 0 1 1 188 100A30 30 0 1 1 188 40ZM188 56A14 14 0 1 0 188 84A14 14 0 1 0 188 56Z"/><g class="eye"><circle class="pupil" cx="188" cy="70" r="6"/></g></g>
         <g clip-path="url(#vclip)"><g class="word"><path fill-rule="evenodd" d="M246.0 100.0L261.0 100.0L274.0 128.0L287.0 100.0L302.0 100.0L274.0 176.0Z"/><path fill-rule="evenodd" d="M311.0 100.0L325.0 100.0L325.0 176.0L311.0 176.0Z"/><path fill-rule="evenodd" d="M377.8 117.9L377.0 117.2L376.1 116.5L375.1 115.9L373.9 115.4L372.6 114.9L371.3 114.5L369.9 114.2L368.4 114.1L366.9 114.0L365.5 114.1L364.0 114.2L362.6 114.5L361.3 114.9L360.0 115.4L358.9 116.0L357.8 116.6L356.9 117.3L356.1 118.0L355.5 118.7L354.9 119.4L354.6 120.1L354.3 120.8L354.1 121.5L354.0 122.2L354.0 122.8L354.1 123.5L354.3 124.2L354.6 124.9L355.0 125.6L355.5 126.3L356.1 127.0L356.9 127.8L357.9 128.4L358.9 129.1L360.1 129.6L361.3 130.1L362.7 130.5L364.1 130.8L365.5 130.9L367.0 131.0L369.6 131.1L372.1 131.4L374.6 131.9L377.1 132.6L379.5 133.5L381.7 134.6L383.9 135.9L385.9 137.4L387.8 139.0L389.4 140.9L390.9 142.9L392.1 145.1L393.0 147.4L393.6 149.8L394.0 152.2L394.0 154.7L393.6 157.2L393.0 159.6L392.1 161.9L390.9 164.0L389.5 166.0L387.8 167.9L386.0 169.6L384.0 171.1L381.8 172.3L379.5 173.5L377.2 174.4L374.7 175.1L372.2 175.6L369.7 175.9L367.1 176.0L364.5 175.9L362.0 175.6L359.5 175.1L357.0 174.4L354.6 173.5L352.3 172.4L350.2 171.1L348.2 169.7L346.3 168.0L356.2 158.1L357.0 158.8L357.9 159.5L358.9 160.1L360.1 160.6L361.4 161.1L362.7 161.5L364.1 161.8L365.6 161.9L367.1 162.0L368.5 161.9L370.0 161.8L371.4 161.5L372.7 161.1L374.0 160.6L375.1 160.0L376.2 159.4L377.1 158.7L377.9 158.0L378.5 157.3L379.1 156.6L379.4 155.9L379.7 155.2L379.9 154.5L380.0 153.8L380.0 153.2L379.9 152.5L379.7 151.8L379.4 151.1L379.0 150.4L378.5 149.7L377.9 149.0L377.1 148.2L376.1 147.6L375.1 146.9L373.9 146.4L372.7 145.9L371.3 145.5L369.9 145.2L368.5 145.1L367.0 145.0L364.4 144.9L361.9 144.6L359.4 144.1L356.9 143.4L354.5 142.5L352.3 141.4L350.1 140.1L348.1 138.6L346.2 137.0L344.6 135.1L343.1 133.1L341.9 130.9L341.0 128.6L340.4 126.2L340.0 123.8L340.0 121.3L340.4 118.8L341.0 116.4L341.9 114.1L343.1 112.0L344.5 110.0L346.2 108.1L348.0 106.4L350.0 104.9L352.2 103.7L354.5 102.5L356.8 101.6L359.3 100.9L361.8 100.4L364.3 100.1L366.9 100.0L369.5 100.1L372.0 100.4L374.5 100.9L377.0 101.6L379.4 102.5L381.7 103.6L383.8 104.9L385.8 106.3L387.7 108.0Z"/><path fill-rule="evenodd" d="M443.8 117.9L443.0 117.2L442.1 116.5L441.1 115.9L439.9 115.4L438.6 114.9L437.3 114.5L435.9 114.2L434.4 114.1L432.9 114.0L431.5 114.1L430.0 114.2L428.6 114.5L427.3 114.9L426.0 115.4L424.9 116.0L423.8 116.6L422.9 117.3L422.1 118.0L421.5 118.7L420.9 119.4L420.6 120.1L420.3 120.8L420.1 121.5L420.0 122.2L420.0 122.8L420.1 123.5L420.3 124.2L420.6 124.9L421.0 125.6L421.5 126.3L422.1 127.0L422.9 127.8L423.9 128.4L424.9 129.1L426.1 129.6L427.3 130.1L428.7 130.5L430.1 130.8L431.5 130.9L433.0 131.0L435.6 131.1L438.1 131.4L440.6 131.9L443.1 132.6L445.5 133.5L447.7 134.6L449.9 135.9L451.9 137.4L453.8 139.0L455.4 140.9L456.9 142.9L458.1 145.1L459.0 147.4L459.6 149.8L460.0 152.2L460.0 154.7L459.6 157.2L459.0 159.6L458.1 161.9L456.9 164.0L455.5 166.0L453.8 167.9L452.0 169.6L450.0 171.1L447.8 172.3L445.5 173.5L443.2 174.4L440.7 175.1L438.2 175.6L435.7 175.9L433.1 176.0L430.5 175.9L428.0 175.6L425.5 175.1L423.0 174.4L420.6 173.5L418.3 172.4L416.2 171.1L414.2 169.7L412.3 168.0L422.2 158.1L423.0 158.8L423.9 159.5L424.9 160.1L426.1 160.6L427.4 161.1L428.7 161.5L430.1 161.8L431.6 161.9L433.1 162.0L434.5 161.9L436.0 161.8L437.4 161.5L438.7 161.1L440.0 160.6L441.1 160.0L442.2 159.4L443.1 158.7L443.9 158.0L444.5 157.3L445.1 156.6L445.4 155.9L445.7 155.2L445.9 154.5L446.0 153.8L446.0 153.2L445.9 152.5L445.7 151.8L445.4 151.1L445.0 150.4L444.5 149.7L443.9 149.0L443.1 148.2L442.1 147.6L441.1 146.9L439.9 146.4L438.7 145.9L437.3 145.5L435.9 145.2L434.5 145.1L433.0 145.0L430.4 144.9L427.9 144.6L425.4 144.1L422.9 143.4L420.5 142.5L418.3 141.4L416.1 140.1L414.1 138.6L412.2 137.0L410.6 135.1L409.1 133.1L407.9 130.9L407.0 128.6L406.4 126.2L406.0 123.8L406.0 121.3L406.4 118.8L407.0 116.4L407.9 114.1L409.1 112.0L410.5 110.0L412.2 108.1L414.0 106.4L416.0 104.9L418.2 103.7L420.5 102.5L422.8 101.6L425.3 100.9L427.8 100.4L430.3 100.1L432.9 100.0L435.5 100.1L438.0 100.4L440.5 100.9L443.0 101.6L445.4 102.5L447.7 103.6L449.8 104.9L451.8 106.3L453.7 108.0Z"/><path fill-rule="evenodd" d="M472.0 176.0L500.0 100.0L528.0 176.0L513.0 176.0L508.9 161.0L491.1 161.0L487.0 176.0ZM500.0 128.0L506.5 152.0L493.5 152.0Z"/><path fill-rule="evenodd" d="M538.0 100.0L556.0 100.0L580.0 148.0L580.0 100.0L594.0 100.0L594.0 176.0L576.0 176.0L552.0 128.0L552.0 176.0L538.0 176.0Z"/><path fill-rule="evenodd" d="M609.0 100.0L623.0 100.0L623.0 176.0L609.0 176.0Z"/><path fill-rule="evenodd" d="M686.6 121.6L685.4 120.2L684.2 119.0L682.9 117.9L681.5 116.9L680.1 116.1L678.7 115.4L677.2 114.8L675.7 114.4L674.2 114.1L672.7 114.0L671.1 114.0L669.6 114.2L668.1 114.5L666.6 114.9L665.1 115.5L663.7 116.2L662.3 117.0L661.0 118.0L659.7 119.1L658.4 120.4L657.3 121.8L656.2 123.3L655.3 124.8L654.4 126.5L653.7 128.3L653.1 130.2L652.6 132.1L652.3 134.0L652.1 136.0L652.0 138.0L652.1 140.0L652.3 142.0L652.6 143.9L653.1 145.8L653.7 147.7L654.4 149.5L655.3 151.2L656.2 152.7L657.3 154.2L658.4 155.6L659.7 156.9L661.0 158.0L662.3 159.0L663.7 159.8L665.1 160.5L666.6 161.1L668.1 161.5L669.6 161.8L671.1 162.0L672.7 162.0L674.2 161.9L675.7 161.6L677.2 161.2L678.7 160.6L680.1 159.9L681.5 159.1L682.9 158.1L684.2 157.0L685.4 155.8L686.6 154.4L697.6 163.1L695.7 165.3L693.7 167.3L691.5 169.2L689.2 170.8L686.7 172.3L684.2 173.5L681.5 174.5L678.8 175.2L676.0 175.7L673.2 176.0L670.4 176.0L667.6 175.7L664.8 175.2L662.1 174.4L659.5 173.3L657.0 172.1L654.5 170.6L652.2 168.9L650.1 167.0L648.0 165.0L646.2 162.8L644.5 160.4L643.0 157.9L641.7 155.3L640.6 152.5L639.7 149.7L638.9 146.9L638.4 143.9L638.1 141.0L638.0 138.0L638.1 135.0L638.4 132.1L638.9 129.1L639.7 126.3L640.6 123.5L641.7 120.7L643.0 118.1L644.5 115.6L646.2 113.2L648.0 111.0L650.1 109.0L652.2 107.1L654.5 105.4L657.0 103.9L659.5 102.7L662.1 101.6L664.8 100.8L667.6 100.3L670.4 100.0L673.2 100.0L676.0 100.3L678.8 100.8L681.5 101.5L684.2 102.5L686.7 103.7L689.2 105.2L691.5 106.8L693.7 108.7L695.7 110.7L697.6 112.9Z"/></g></g>
         <path class="under" pathLength="1" d="M240 197L714 194.5"/>
         <path class="under2" pathLength="1" d="M262 203L672 201.6"/>

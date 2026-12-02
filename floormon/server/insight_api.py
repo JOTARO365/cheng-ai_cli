@@ -1,7 +1,7 @@
 """The summary and trends page.
 
     GET  /api/v1/insight?days=7|30|90
-    POST /api/v1/insight/settings     {digest_on, hour}        (owner or IT administrator)
+    POST /api/v1/insight/settings     {digest_on, hour, risk_on?}  (owner or IT administrator)
     GET  /api/v1/insight/figures?days=                          what the AI would be given
     POST /api/v1/insight/explain      {days}                    send those figures to the AI
 
@@ -75,11 +75,11 @@ def create_router(*, insight: Insight, verifier: Any, allowed_origins: frozenset
         body, bad = await _read_object(request)
         if bad:
             return bad
-        done, bad = await _do(insight.change, body.get("digest_on"), body.get("hour"))
+        done, bad = await _do(insight.change, body.get("digest_on"), body.get("hour"), body.get("risk_on"))
         if bad is not None:
             return bad
         await audit.record(request, session, "digest_settings", "daily",
-                           on=done["digest_on"], hour=done["hour"])
+                           on=done["digest_on"], hour=done["hour"], risk=done["risk_on"])
         return _ok({"settings": done})
 
     @router.get("/figures")

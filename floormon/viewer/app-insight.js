@@ -179,17 +179,22 @@
       ...Array.from({ length: 24 }, (_, n) => el("option", { value: String(n), textContent: String(n).padStart(2, "0") + ":00" })));
     hour.value = String(settings.hour);
     hour.setAttribute("aria-label", t("sum.hour"));
+    const risk = el("input", { type: "checkbox", checked: !!settings.risk_on, disabled: !data.can_change || busy });
     const save = () => run(async () => {
-      const reply = await global.apiPost("/api/v1/insight/settings", { digest_on: on.checked, hour: Number(hour.value) });
+      const reply = await global.apiPost("/api/v1/insight/settings",
+        { digest_on: on.checked, hour: Number(hour.value), risk_on: risk.checked });
       data.settings = reply.data.settings;
       note = { text: () => t("auto.saved"), bad: false };
     });
     on.onchange = save;
     hour.onchange = save;
+    risk.onchange = save;
     return el("div", { className: "card job-card sum-daily" }, el("b", { textContent: t("sum.daily") }),
       el("label", { className: "auto-level" }, on, el("span", { textContent: t("sum.daily_on") })),
       el("div", { className: "mon-actions" }, el("span", { textContent: t("sum.hour") }), hour),
-      sub(t("sum.daily_note")));
+      sub(t("sum.daily_note")),
+      el("label", { className: "auto-level" }, risk, el("span", { textContent: t("sum.risk_on") })),
+      sub(t("sum.risk_note")));
   }
 
   function draw() {

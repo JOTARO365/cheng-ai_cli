@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -28,6 +29,9 @@ INCIDENTS_READ = 5000
 PERIODS = (7, 30, 90)
 ANSWER_MAX = 4000
 WATCH_SEC = 300.0
+RISK_COOLDOWN_DAYS = 7          # a pattern that was raised is not raised again for this long
+RISK_KEEP_DAYS = 60             # how long the list of raised patterns is remembered
+RISK_KEYS_MAX = 200
 
 SYSTEM = (
     "You summarise the IT work of a small factory in Thailand for its IT staff. The JSON "
@@ -52,6 +56,13 @@ def unchecked_numbers(answer: str, figures: str) -> list[str]:
     return sorted({n for n in said if plain(n) not in known})[:20]
 
 
+def _days_ago(day: str, today) -> int:
+    try:
+        return (today - datetime.fromisoformat(day).date()).days
+    except ValueError:
+        return 10 ** 6
+
+
 class Insight:
     def __init__(self, path: Path | None, work: Any, store: Any, *,
                  departments: Callable[[], dict[str, str]] = dict,
@@ -62,7 +73,7 @@ class Insight:
         self._departments = departments
         self._remote = remote
         self._lock = threading.RLock()
-        self._settings = {"digest_on": False, "hour": 17, "last_sent": ""}
+        self._settings = {"digest_on": False, "hour": 17, "last_sent": "", "risk_on": False, "risk_last": {}}
         self._load()
 
     # ── settings ────────────────────────────────────────────────────────────
@@ -74,7 +85,10 @@ class Insight:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             found = {**self._settings, **data}
             if (type(found["digest_on"]) is not bool or type(found["hour"]) is not int
-                    or not 0 <= found["hour"] <= 23 or not isinstance(found["last_sent"], str)):
+                    or not 0 <= found["hour"] <= 23 or not isinstance(found["last_sent"], str)
+                    or type(found["risk_on"]) is not bool or not isinstance(found["risk_last"], dict)
+                    or len(found["risk_last"]) > RISK_KEYS_MAX
+                    or not all(isinstance(k, str) and isinstance(v, str) for k, v in found["risk_last"].items())):
                 raise ValueError("shape")
             self._settings = {k: found[k] for k in self._settings}
         except (OSError, ValueError, TypeError):
@@ -95,12 +109,62 @@ class Insight:
         with self._lock:
             return dict(self._settings)
 
-    def change(self, digest_on: object, hour: object) -> dict:
-        if type(digest_on) is not bool or type(hour) is not int or not 0 <= hour <= 23:
+    def change(self, digest_on: object, hour: object, risk_on: object = None) -> dict:
+        """*risk_on* None leaves it as it is."""
+        if (type(digest_on) is not bool or type(hour) is not int or not 0 <= hour <= 23
+                or (risk_on is not None and type(risk_on) is not bool)):
             raise WorkError("bad_request")
         with self._lock:
-            self._save({**self._settings, "digest_on": digest_on, "hour": hour})
+            changed = {**self._settings, "digest_on": digest_on, "hour": hour}
+            if risk_on is not None:
+                changed["risk_on"] = risk_on
+            self._save(changed)
             return dict(self._settings)
+
+    # ── repeated patterns as incidents ──────────────────────────────────────
+
+    def raise_risks(self) -> list[dict]:
+        """Open an incident (detail kind "risk_signal") for each pattern that is getting worse,
+        once: not again while that incident is open or for a week after it was raised.  Off until
+        an administrator turns it on.  It states what was counted and which tickets/incidents it
+        came from; it never says what will happen."""
+        with self._lock:
+            if not self._settings["risk_on"]:
+                return []
+            last = dict(self._settings["risk_last"])
+        tickets, incidents, _ = self._data()
+        now = self._work.now()
+        today = now.astimezone().date()
+        last = {k: v for k, v in last.items() if _days_ago(v, today) <= RISK_KEEP_DAYS}
+        watching = set()
+        for open_one in incidents:
+            detail = getattr(open_one, "detail", None)
+            if open_one.status != "closed" and isinstance(detail, dict) and detail.get("kind") == "risk_signal":
+                watching.add(detail.get("key"))
+        made: list[dict] = []
+        for found in facts.signals(tickets, incidents, self._departments(), now):
+            if found["level"] != "medium":
+                continue
+            key = f"{found['kind']}|{found['subject']}"
+            if key in watching or (key in last and _days_ago(last[key], today) < RISK_COOLDOWN_DAYS):
+                continue
+            device = found["subject"] if found["kind"] == "device_incidents" else None
+            before = f"({found['previous']} in the {found['days']} days before)"
+            if device:
+                summary = f"Repeated pattern: {found['count']} incident(s) on {found['subject']} in {found['days']} days {before}"
+            else:
+                summary = f"Repeated pattern: {found['count']} ticket(s) closed late in {found['days']} days {before}"
+            detail = {"kind": "risk_signal", "key": key, "signal": found["kind"], "subject": found["subject"],
+                      "count": found["count"], "previous": found["previous"], "days": found["days"],
+                      "tickets": found["tickets"], "incidents": found["incidents"],
+                      "rules_version": facts.RULES["version"]}
+            incident_id = self._store.open_incident(summary, [device] if device else [], device, None, detail)
+            last[key] = today.isoformat()
+            made.append({"kind": found["kind"], "subject": found["subject"], "incident": str(incident_id)})
+        if made:
+            with self._lock:
+                self._save({**self._settings, "risk_last": dict(list(last.items())[-RISK_KEYS_MAX:])})
+        return made
 
     # ── the figures ─────────────────────────────────────────────────────────
 
@@ -165,6 +229,18 @@ class Insight:
             return "digest_quiet", params
         return "digest", {**params, "opened": summary["opened"], "closed": summary["closed"],
                           "incidents": summary["incidents_opened"]}
+
+
+async def watch_risks(insight: Insight, every: float = WATCH_SEC * 3) -> None:
+    """Look for patterns that are getting worse while the server runs (when switched on)."""
+    while True:
+        await asyncio.sleep(every)
+        try:
+            await asyncio.to_thread(insight.raise_risks)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the next round tries again
+            log.warning("insight: looking for patterns failed: %s", type(exc).__name__)
 
 
 async def watch_digest(insight: Insight, can_tell: Callable[[], bool],

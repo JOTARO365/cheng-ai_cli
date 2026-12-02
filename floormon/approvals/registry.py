@@ -1,0 +1,67 @@
+"""The table of actions that may need an approval, and how risky each one is.
+
+The risk level comes from here, written in code, and never from a language model or from the
+request.  An action that is not in the table is refused (it fails closed).  A level is the higher
+of what a runbook level (L0/L1/L2) and a card tier (A to D) would give (docs/APPROVALS.md).
+
+Nothing here does anything to a system.  The doers (executors) are a later task; this is only
+the contract they will check against.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+R1, R2, R3 = "R1", "R2", "R3"
+RISKS = (R1, R2, R3)
+
+# Who may ask for an action of this kind.  The owner does no daily IT work, so the owner is in
+# none of these lists; the owner only approves R3.
+IT_ROLES = ("it_staff", "it_admin")
+
+
+@dataclass(frozen=True)
+class Action:
+    action_type: str
+    risk: str
+    idempotent: bool
+    target_kind: str              # what the target is, as the page tells the approver
+    shown: tuple[str, ...]        # the arguments the approval page shows, in this order
+    sentence: str                 # the page's own wording; {name} is filled from the arguments
+    requesters: tuple[str, ...] = IT_ROLES
+
+
+# Level by ticket-side runbook level or card tier: L0/A -> R1, L1/B -> R2, L2/C/D and anything done
+# to accounts, policy or data leaving the company -> R3.
+ACTIONS: dict[str, Action] = {a.action_type: a for a in (
+    Action("probe.read_status", R1, True, "device", ("device",), "Read the status of {device}"),
+    Action("ticket.reassign", R1, True, "ticket", ("ticket", "to"), "Give ticket {ticket} to {to}",
+           IT_ROLES + ("dept_member",)),
+    Action("accounts.unlock", R2, True, "account", ("account",), "Unlock the account {account}"),
+    Action("accounts.reset_password", R2, False, "account", ("account",),
+           "Reset the password of {account} (they must change it at the next sign-in)"),
+    Action("workspace.restart_service", R2, True, "service", ("service", "host"),
+           "Restart the service {service} on {host}"),
+    Action("accounts.create", R3, False, "account", ("account", "role", "dept"),
+           "Create the account {account} with the role {role} in {dept}"),
+    Action("accounts.suspend", R3, True, "account", ("account",), "Suspend the account {account}"),
+    Action("accounts.delete", R3, False, "account", ("account",), "Delete the account {account}"),
+    Action("accounts.change_role", R3, True, "account", ("account", "role"),
+           "Change the role of {account} to {role}"),
+    Action("policy.change", R3, True, "policy", ("policy", "change"), "Change the policy {policy}: {change}"),
+    Action("workspace.share_outside", R3, False, "file", ("file", "with"),
+           "Share {file} with {with} outside the company"),
+    Action("offboarding.run", R3, False, "account", ("account",), "Offboard {account}"),
+)}
+
+# Things the system does by itself and that never need a person each time: reading, opening a
+# ticket or a note.  They are not "actions" in the sense of this table (docs/APPROVALS.md).
+AUTOMATIC = frozenset({"ticket.open", "incident.note", "runbook.l0", "runbook.l1"})
+
+
+def lookup(action_type: object) -> Action | None:
+    return ACTIONS.get(action_type) if isinstance(action_type, str) else None
+
+
+def coverage_gaps(known: set[str]) -> list[str]:
+    """Actions somebody listed as existing that have no rule here.  The tests keep this empty."""
+    return sorted(a for a in known if a not in ACTIONS and a not in AUTOMATIC)

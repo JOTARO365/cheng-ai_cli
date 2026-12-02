@@ -535,11 +535,12 @@ def main() -> None:
         # The daily summary, when an administrator turned it on.
         insight = getattr(app.state, "insight", None) if hasattr(app, "state") else None
         if insight is not None:
-            from floormon.insight.service import watch_digest
+            from floormon.insight.service import watch_digest, watch_risks
             from floormon.work.notices import deliver as deliver_notice, has_channel
             irc_tasks.append(asyncio.create_task(watch_digest(
                 insight, lambda: has_channel(app.state),
                 lambda kind, params: deliver_notice(app.state, kind, params)), name="daily-digest"))
+            irc_tasks.append(asyncio.create_task(watch_risks(insight), name="risk-signals"))
         # New staff tickets to the AI, when the owner turned that on.
         approval = getattr(app.state, "auto", None) if hasattr(app, "state") else None
         if approval is not None:
