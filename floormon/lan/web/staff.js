@@ -34,6 +34,12 @@
       h_advice: "ลองวิธีนี้ก่อน ถ้าไม่หาย ส่งเรื่องได้ตามปกติ",
       news: "ประกาศจากฝ่าย IT", level_problem: "เหตุขัดข้อง", level_info: "แจ้งให้ทราบ", until: "ถึง",
       guides: "วิธีแก้เบื้องต้น ลองก่อนแจ้ง",
+      file: "แนบไฟล์ (ไม่บังคับ)", file_hint: "ไฟล์ที่เกี่ยวกับปัญหา เช่น Excel ที่เปิดไม่ได้ ไม่เกิน 10 MB แนบได้ 3 ไฟล์ต่อเรื่อง ห้ามแนบไฟล์ที่มีรหัสผ่านหรือข้อมูลส่วนตัวของคนอื่น",
+      attach: "แนบไฟล์", attached: "แนบแล้ว:", file_failed: "ส่งเรื่องแล้ว แต่แนบไฟล์ไม่สำเร็จ:",
+      e_file_type: "แนบไฟล์ชนิดนี้ไม่ได้ (ใช้ได้: xlsx docx pptx pdf csv txt png jpg)", e_file_too_large: "ไฟล์ใหญ่เกิน 10 MB",
+      e_too_large: "ไฟล์ใหญ่เกิน 10 MB", e_too_many_files: "แนบได้ไม่เกิน 3 ไฟล์ต่อเรื่อง", e_empty_file: "ไฟล์นี้ว่างเปล่า",
+      e_busy: "ระบบกำลังตรวจไฟล์อื่นอยู่ ลองใหม่อีกสักครู่", e_not_found: "ไม่พบเรื่องนี้หรือเรื่องปิดแล้ว",
+      e_length_required: "ส่งไฟล์ไม่ได้ ลองใหม่",
       e_part_off: "ฝ่าย IT ปิดส่วนนี้ไว้", nothing: "ตอนนี้ฝ่าย IT ปิดการแจ้งปัญหาผ่านหน้านี้ ติดต่อฝ่าย IT โดยตรง",
     },
     en: {
@@ -63,6 +69,12 @@
       h_advice: "Try this first. If it does not help, send your report as usual.",
       news: "From IT", level_problem: "Fault", level_info: "Notice", until: "until",
       guides: "Things to try before reporting",
+      file: "Attach a file (optional)", file_hint: "A file about the problem, such as an Excel file that will not open. Up to 10 MB, 3 files per report. Never a file with passwords or other people's personal data.",
+      attach: "Attach a file", attached: "Attached:", file_failed: "Your report was sent, but the file was not attached:",
+      e_file_type: "That kind of file cannot be attached (allowed: xlsx docx pptx pdf csv txt png jpg)", e_file_too_large: "The file is larger than 10 MB",
+      e_too_large: "The file is larger than 10 MB", e_too_many_files: "At most 3 files per report", e_empty_file: "The file is empty",
+      e_busy: "Another file is being checked. Try again in a moment.", e_not_found: "That report is not found or is closed",
+      e_length_required: "The file could not be sent. Try again.",
       e_part_off: "IT has switched this part off", nothing: "IT has switched this page off for now. Contact IT directly.",
     },
   };
@@ -77,7 +89,7 @@
   let guides = [];
   let hint = null;                 // what the server said about the words typed
   let myName = "";
-  let parts = { report: true, mine: true, answers: true, news: true, guides: false };  // what IT lets staff use
+  let parts = { report: true, mine: true, answers: true, news: true, guides: false, files: false };  // what IT lets staff use
   // The token is taken out of the address bar at once, so it is not left in history.
   let token = location.pathname === "/join" ? location.hash.slice(1) : "";
   if (token) history.replaceState(null, "", "/join");
@@ -115,6 +127,51 @@
     return data.data;
   }
 
+  /** Send one file for a ticket: the file itself, its name in a header. */
+  async function upload(ticketId, file) {
+    let reply, data;
+    try {
+      reply = await fetch("/api/tickets/" + ticketId + "/files", {
+        method: "POST", cache: "no-store", body: file,
+        headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) } });
+      data = await reply.json();
+    } catch (e) {
+      throw new Error("network");
+    }
+    if (!reply.ok) throw new Error((data && data.error && data.error.code) || "generic");
+    return data.data.file;
+  }
+
+  /** A button that picks a file and attaches it to an open report. */
+  function attachButton(row) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.hidden = true;
+    input.accept = ".xlsx,.xlsm,.docx,.pptx,.pdf,.csv,.txt,.png,.jpg,.jpeg";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn small";
+    button.textContent = word("attach");
+    button.addEventListener("click", () => input.click());
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      input.value = "";
+      if (!file) return;
+      button.disabled = true;
+      try {
+        const made = await upload(row.ticket_id, file);
+        say("attached", made.name);
+      } catch (error) {
+        problem(error);
+      }
+      button.disabled = false;
+    });
+    const box = document.createElement("div");
+    box.className = "attach";
+    box.append(button, input);
+    return box;
+  }
+
   function drawReports() {
     const list = $("list");
     $("who").textContent = myName;
@@ -141,6 +198,7 @@
         { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
       sub.textContent = [when, ended || (row.reply && !row.taken) ? "" : word(row.taken ? "taken" : "waiting")].filter(Boolean).join(" · ");
       text.append(title, sub);
+      if (parts.files && !ended) text.append(attachButton(row));
       if (row.reply) {
         const answer = document.createElement("div");
         answer.className = "reply";
@@ -238,6 +296,7 @@
   function useParts(chosen) {
     parts = chosen || parts;
     $("reportForm").hidden = !parts.report;
+    $("fileBox").hidden = !(parts.report && parts.files);
     $("mineHead").hidden = $("list").hidden = !parts.mine;
     $("nothing").hidden = parts.report || parts.mine;
     drawExtras();
@@ -311,6 +370,7 @@
   for (const name of ["title", "detail"]) $("reportForm").elements[name].addEventListener("change", askBefore);
 
   onSubmit("reportForm", async (f) => {
+    const file = parts.files && f.file.files[0];
     const made = await call("/api/tickets", { title: f.title.value, place: f.place.value,
       detail: f.detail.value, urgent: f.urgent.checked });
     $("reportForm").reset();
@@ -318,6 +378,14 @@
     hint = null;
     drawHint();
     say("sent", "TKT-" + String(made.ticket_id).padStart(4, "0"));
+    if (file) {
+      try {
+        await upload(made.ticket_id, file);
+        say("sent", "TKT-" + String(made.ticket_id).padStart(4, "0") + " · " + word("attached") + " " + file.name);
+      } catch (error) {
+        say("file_failed", word("e_" + error.message), true);
+      }
+    }
     if (parts.mine) await loadReports();
   });
 

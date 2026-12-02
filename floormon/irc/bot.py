@@ -72,12 +72,12 @@ APPROVAL_URL: str = f"{FM_UI_BASE}/approvals"
 _MESSAGES: dict[str, dict[str, str]] = {
     "th": {
         "approve_on_web": (
-            "[CHENG] การอนุมัติต้องทำบนหน้าเว็บ: {url} "
+            "[VISSANIC] การอนุมัติต้องทำบนหน้าเว็บ: {url} "
             "— คำสั่งใน IRC ไม่มีผล (AUDIT A-1)"
         ),
         "ops_ack": (
-            "[CHENG] ได้รับข้อความจาก {nick} แล้ว "
-            "การอนุมัติและ runbook ให้ทำในหน้าเว็บ CHENG"
+            "[VISSANIC] ได้รับข้อความจาก {nick} แล้ว "
+            "การอนุมัติและ runbook ให้ทำในหน้าเว็บ VISSANIC"
         ),
         "opened": "เปิดเหตุการณ์ {id}",
         "cause": " สาเหตุที่น่าจะเป็น: {cause}",
@@ -90,12 +90,12 @@ _MESSAGES: dict[str, dict[str, str]] = {
     },
     "en": {
         "approve_on_web": (
-            "[CHENG] Approval must be done on the web UI: {url} "
+            "[VISSANIC] Approval must be done on the web UI: {url} "
             "— IRC commands have no effect (AUDIT A-1)."
         ),
         "ops_ack": (
-            "[CHENG] Received from {nick}. "
-            "Use the CHENG UI for approvals and runbooks."
+            "[VISSANIC] Received from {nick}. "
+            "Use the VISSANIC UI for approvals and runbooks."
         ),
         "opened": "Incident {id} opened",
         "cause": " Probable cause: {cause}",
@@ -262,7 +262,7 @@ class IRCBot:
         if self._password:
             await self._send(f"PASS {self._password}")
         await self._send(f"NICK {self._nick}")
-        await self._send(f"USER {self._nick} 0 * :CHENG Bot")
+        await self._send(f"USER {self._nick} 0 * :VISSANIC Bot")
 
         # Wait for RPL_WELCOME (001).
         while True:
@@ -388,7 +388,7 @@ class IRCBot:
         writer = self._writer
         if writer:
             try:
-                await self._send("QUIT :CHENG Bot shutting down")
+                await self._send("QUIT :VISSANIC Bot shutting down")
                 writer.close()
                 await writer.wait_closed()
             except Exception:

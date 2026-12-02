@@ -57,6 +57,16 @@ def test_key_in_query_sets_cookie_and_redirects_without_key():
     assert "HttpOnly" in cookie and "SameSite=strict" in cookie.replace("Strict", "strict")
 
 
+@pytest.mark.parametrize("path", ["//evil.example/x", "///evil.example", "//", "/a//b"])
+def test_redirect_after_key_never_leaves_the_site(path):
+    """FX-90f: a path that starts with // would make the Location a link to another host."""
+    # A full URL, so that the client does not read "//host" as a different host.
+    r = _client().get("http://testserver" + path, params={"k": TOKEN})
+    assert r.status_code == 303
+    location = r.headers["location"]
+    assert location.startswith("/") and not location.startswith("//")
+
+
 def test_wrong_key_in_query_is_refused():
     r = _client().get("/x?k=wrong")
     assert r.status_code == 403

@@ -100,6 +100,7 @@ svg.i {
   background: var(--primary); color: var(--primary-fg);
   display: grid; place-items: center;
 }
+.logo svg { width: 20px; height: 20px; }
 
 .sp { flex: 1; }
 

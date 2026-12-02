@@ -151,6 +151,7 @@ def create_app(
     files_dir: "str | os.PathLike | None" = None,
     auto_file: "str | os.PathLike | None" = None,
     profile_file: "str | os.PathLike | None" = None,
+    attachments_dir: "str | os.PathLike | None" = None,
     insight_file: "str | os.PathLike | None" = None,
     assets_file: "str | os.PathLike | None" = None,
     board_file: "str | os.PathLike | None" = None,
@@ -211,7 +212,7 @@ def create_app(
         else build_allowed_origins(public_base_url=public_base_url)
     )
 
-    app = FastAPI(title="CHENG Floor Monitor", version="0.1.0")
+    app = FastAPI(title="VISSANIC", version="0.1.0")
 
     # ── middleware ─────────────────────────────────────────────────────────
     if accounts is not None:
@@ -699,6 +700,9 @@ def create_app(
             return {"dept": accounts.repo.get_user(username).get("dept", "")}
 
         app.state.work.jobs_of = app.state.remote.history
+        from floormon.work.attachments import Attachments as _Attachments
+        app.state.work.attachments = _Attachments(
+            Path(attachments_dir) if attachments_dir else None, app.state.work)
         app.state.work.profiles = _Profiles(
             Path(profile_file) if profile_file else None, app.state.work, person=_person,
             jobs=app.state.remote.history)
@@ -732,6 +736,9 @@ def create_app(
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_qr_router(work=app.state.work, verifier=_verifier))
         from floormon.server.triage_api import create_router as _create_triage_router
+        from floormon.server.attach_api import create_router as _create_attach_router
+        app.include_router(_create_attach_router(
+            service=app.state.work, verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_triage_router(
             service=app.state.work, store=store, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins, printers=app.state.printers,

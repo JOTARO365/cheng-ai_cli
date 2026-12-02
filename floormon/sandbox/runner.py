@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,13 @@ REPORT_MAX = 256 * 1024
 TEXT_MAX = 160
 LIST_MAX = 60
 SEVERITIES = ("bad", "warn", "info")
+RESTORE_SIZE_MAX = 10 * 1024 * 1024       # an xlsx to put formulas back into
+RESTORE_OUT_MAX = 64 * 1024 * 1024
+PROPOSALS_MAX = 200
+_CELL = re.compile(r"^[A-Z]{1,3}[1-9][0-9]{0,6}$")
+_PART = re.compile(r"^xl/worksheets/[A-Za-z0-9_.-]{1,60}\.xml$")
+_WHY = ("not_plain", "neighbours_differ", "not_supported")
+_KIND = ("typed", "empty", "edge")
 
 
 class CheckError(Exception):
@@ -119,24 +127,18 @@ def checked(raw: bytes) -> dict:
         raise CheckError("bad_report") from None
 
 
-def check(data: bytes, name: str, *, executable: Path | None = None,
-          timeout: float = TIMEOUT_SEC) -> dict:
-    """Check the bytes of a file called *name*.  Blocking."""
-    if len(data) > SIZE_MAX:
-        raise CheckError("file_too_large", 413)
+def _run(args: list[str], data: bytes, *, executable: Path | None, timeout: float, out_max: int) -> bytes:
+    """Start the checker with *args*, give it *data* on standard input, return what it wrote."""
     executable = executable or program()
     if executable is None:
         raise CheckError("not_built", 503)
-    extension = os.path.splitext(str(name))[1].lstrip(".").lower()
-    if not (extension.isascii() and extension.isalnum() and len(extension) <= 8):
-        extension = ""
     keep = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "WINDIR")}
     assign, close = _job() if sys.platform == "win32" else (lambda process: None, lambda: None)
     try:
         with tempfile.TemporaryDirectory(prefix="fm-filecheck-") as empty:
             try:
                 process = subprocess.Popen(
-                    [str(executable), extension], cwd=empty, env=keep, stdin=subprocess.PIPE,
+                    [str(executable), *args], cwd=empty, env=keep, stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             except OSError:
@@ -154,6 +156,113 @@ def check(data: bytes, name: str, *, executable: Path | None = None,
                     process.communicate()
     finally:
         close()
-    if process.returncode != 0 or len(out) > REPORT_MAX:
+    if process.returncode != 0 or len(out) > out_max:
         raise CheckError("checker_failed")
-    return checked(out)
+    return out
+
+
+def check(data: bytes, name: str, *, executable: Path | None = None,
+          timeout: float = TIMEOUT_SEC) -> dict:
+    """Check the bytes of a file called *name*.  Blocking."""
+    if len(data) > SIZE_MAX:
+        raise CheckError("file_too_large", 413)
+    extension = os.path.splitext(str(name))[1].lstrip(".").lower()
+    if not (extension.isascii() and extension.isalnum() and len(extension) <= 8):
+        extension = ""
+    return checked(_run([extension], data, executable=executable, timeout=timeout, out_max=REPORT_MAX))
+
+
+def _cell(value: object) -> str:
+    return value if isinstance(value, str) and _CELL.match(value) else ""
+
+
+def proposals_checked(raw: bytes) -> dict:
+    """The formulas the checker offers, holding only what is expected."""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        if data["v"] != 1 or not isinstance(data["sheets"], list):
+            raise ValueError("shape")
+        sheets = []
+        for sheet in data["sheets"][:64]:
+            part = sheet["part"]
+            if not isinstance(part, str) or not _PART.match(part):
+                continue
+            found = [{"cell": _cell(p["cell"]), "formula": _text(p["formula"]), "value": _text(p["value"])[:40],
+                      "kind": p["kind"] if p["kind"] in _KIND else ""}
+                     for p in sheet["proposals"][:PROPOSALS_MAX]]
+            skipped = [{"cell": _cell(s["cell"]), "why": s["why"]} for s in sheet["skipped"][:PROPOSALS_MAX]
+                       if s["why"] in _WHY]
+            sheets.append({"part": part, "name": _text(sheet["name"])[:120],
+                           "proposals": [p for p in found if p["cell"] and p["formula"] and p["kind"]],
+                           "skipped": [s for s in skipped if s["cell"]]})
+        return {"sheets": sheets, "proposed": sum(len(s["proposals"]) for s in sheets),
+                "readable": data.get("error") != "not_readable"}
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, RecursionError, AttributeError):
+        raise CheckError("bad_report") from None
+
+
+def propose(data: bytes, *, executable: Path | None = None, timeout: float = TIMEOUT_SEC) -> dict:
+    """Formulas that look typed over in an xlsx, with the formula that fits each.  Blocking."""
+    if len(data) > RESTORE_SIZE_MAX:
+        raise CheckError("file_too_large", 413)
+    return proposals_checked(_run(["propose"], data, executable=executable, timeout=timeout,
+                                  out_max=REPORT_MAX))
+
+
+def apply(data: bytes, cells: list[tuple[str, str]], *, executable: Path | None = None,
+          timeout: float = 30.0) -> tuple[bytes, int]:
+    """A new xlsx with the formula put back in each of *cells* ((part, cell) pairs).  The
+    checker works every formula out again; a cell it no longer offers refuses the lot."""
+    if len(data) > RESTORE_SIZE_MAX:
+        raise CheckError("file_too_large", 413)
+    if not cells or len(cells) > PROPOSALS_MAX:
+        raise CheckError("nothing_chosen", 400)
+    if not all(_PART.match(part) and _CELL.match(cell) for part, cell in cells):
+        raise CheckError("bad_request", 400)
+    instructions = " ".join(f"{part}!{cell}" for part, cell in cells).encode("ascii") + b"\n"
+    out = _run(["apply"], instructions + data, executable=executable, timeout=timeout,
+               out_max=RESTORE_OUT_MAX + 4096)
+    head, _, body = out.partition(b"\n")
+    try:
+        answer = json.loads(head.decode("utf-8"))
+        ok, changed = answer["ok"] is True, answer.get("changed", 0)
+        if not ok:
+            why = answer.get("why")
+            raise CheckError(why if why in ("stale", "nothing_chosen", "not_readable", "not_supported",
+                                            "too_large", "self_check", "bad_request") else "checker_failed",
+                             409 if why == "stale" else 422)
+        if type(changed) is not int or changed != len(cells) or answer.get("size") != len(body):
+            raise ValueError("shape")
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        raise CheckError("bad_report") from None
+    return body, changed
+
+
+_LOST_NAME = re.compile(r"^[A-Za-z0-9_./\[\] -]{1,120}$")
+
+
+def rescue(data: bytes, *, executable: Path | None = None, timeout: float = 30.0) -> tuple[bytes, dict]:
+    """A new zip-based file (xlsx, docx, pptx) made of the parts of a damaged one that still
+    read, with a fresh table of contents and checksums.  Returns (file, what was kept and lost).
+    Parts that cannot be unpacked are left out, never invented.  Blocking."""
+    if len(data) > RESTORE_SIZE_MAX:
+        raise CheckError("file_too_large", 413)
+    out = _run(["rescue"], data, executable=executable, timeout=timeout, out_max=RESTORE_OUT_MAX + 4096)
+    head, _, body = out.partition(b"\n")
+    try:
+        answer = json.loads(head.decode("utf-8"))
+        if answer["v"] != 1:
+            raise ValueError("shape")
+        if answer["ok"] is not True:
+            why = answer.get("why")
+            raise CheckError(why if why in ("nothing_found", "nothing_wrong", "too_large", "self_check")
+                             else "checker_failed", 422)
+        counts = [answer["kept"], answer["lost_count"], answer["resummed_count"]]
+        if any(type(n) is not int or n < 0 for n in counts) or answer.get("size") != len(body):
+            raise ValueError("shape")
+        names = lambda key: [n for n in answer[key][:40] if isinstance(n, str) and _LOST_NAME.match(n)]  # noqa: E731
+        return body, {"kept": counts[0], "lost_count": counts[1], "resummed_count": counts[2],
+                      "lost": names("lost"), "resummed": names("resummed"),
+                      "directory_was_whole": answer["directory_was_whole"] is True}
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError, AttributeError):
+        raise CheckError("bad_report") from None

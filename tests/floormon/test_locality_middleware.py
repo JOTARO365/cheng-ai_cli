@@ -50,6 +50,12 @@ def test_forwarded_request_refused(hdr):
     assert r.status_code == 403
 
 
+@pytest.mark.parametrize("hdr", ["cf-connecting-ip", "x-forwarded-for", "forwarded", "x-real-ip", "cf-ray", "x-cheng-proxy"])
+def test_forwarding_header_with_no_value_still_refused(hdr):
+    """FX-95: present-but-empty is not absent."""
+    assert _client().get("/api/v1/status", headers={hdr: ""}).status_code == 403
+
+
 def test_public_host_refused():
     r = _client(base_url="https://abc.trycloudflare.com").get("/api/v1/status")
     assert r.status_code == 403

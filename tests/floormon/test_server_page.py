@@ -35,7 +35,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ORIGIN = "http://127.0.0.1:8765"
 URL = "https://192.168.1.10:8443"
 OWNER_PW, STAFF_PW = "owner-test-pass-71", "staff-test-pass-54"
-ALL = {"report": True, "mine": True, "answers": True, "news": True, "guides": False, "tech": False}
+ALL = {"report": True, "mine": True, "answers": True, "news": True, "guides": False, "tech": False,
+       "files": False}
 
 
 @pytest.fixture(autouse=True)

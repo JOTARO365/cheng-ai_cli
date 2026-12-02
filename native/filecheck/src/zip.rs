@@ -13,6 +13,8 @@ pub struct Entry {
     pub method: u16,
     pub flags: u16,
     pub crc: u32,
+    pub time: u16,
+    pub date: u16,
     pub compressed: usize,
     pub size: usize,
     pub offset: usize,
@@ -62,6 +64,8 @@ pub fn directory(data: &[u8]) -> Option<Vec<Entry>> {
             flags: u16_at(data, at + 8)?,
             method: u16_at(data, at + 10)?,
             crc: u32_at(data, at + 16)?,
+            time: u16_at(data, at + 12)?,
+            date: u16_at(data, at + 14)?,
             compressed: u32_at(data, at + 20)? as usize,
             size: u32_at(data, at + 24)? as usize,
             offset: u32_at(data, at + 42)? as usize,
@@ -85,7 +89,8 @@ pub fn from_the_start(data: &[u8]) -> Vec<Entry> {
             break;
         };
         let Some(name) = name_at(data, at + 30, usize::from(name_length)) else { break };
-        found.push(Entry { name, method, flags, crc, compressed: compressed as usize, size: size as usize, offset: at });
+        let (time, date) = (u16_at(data, at + 10).unwrap_or(0), u16_at(data, at + 12).unwrap_or(0));
+        found.push(Entry { name, method, flags, crc, time, date, compressed: compressed as usize, size: size as usize, offset: at });
         if flags & 8 != 0 && compressed == 0 {
             break;
         }
@@ -98,8 +103,26 @@ pub fn from_the_start(data: &[u8]) -> Vec<Entry> {
     found
 }
 
+/// The stored (still compressed) bytes of one part, if they are all there.
+pub fn raw<'a>(data: &'a [u8], entry: &Entry) -> Option<&'a [u8]> {
+    if u32_at(data, entry.offset)? != 0x0403_4b50 {
+        return None;
+    }
+    let start = entry.offset + 30 + usize::from(u16_at(data, entry.offset + 26)?) + usize::from(u16_at(data, entry.offset + 28)?);
+    data.get(start..start.checked_add(entry.compressed)?)
+}
+
 /// The content of one part, checked.  `budget` is what may still be unpacked.
 pub fn read(data: &[u8], entry: &Entry, budget: &mut usize) -> Result<Vec<u8>, Part> {
+    match read_loose(data, entry, budget)? {
+        (content, true) => Ok(content),
+        (_, false) => Err(Part::BadChecksum),
+    }
+}
+
+/// Like `read`, but a part whose bytes unpack to the right size with the wrong stored
+/// checksum is returned too, with `false`.  Anything else wrong is still an error.
+pub fn read_loose(data: &[u8], entry: &Entry, budget: &mut usize) -> Result<(Vec<u8>, bool), Part> {
     if entry.flags & 1 != 0 {
         return Err(Part::Encrypted);
     }
@@ -133,8 +156,96 @@ pub fn read(data: &[u8], entry: &Entry, budget: &mut usize) -> Result<Vec<u8>, P
     if content.len() != entry.size {
         return Err(Part::Damaged);
     }
-    if crc32(&content) != entry.crc {
-        return Err(Part::BadChecksum);
+    let good = crc32(&content) == entry.crc;
+    Ok((content, good))
+}
+
+/// One part to be written into a new archive.
+pub struct Out<'a> {
+    pub name: &'a str,
+    pub method: u16,
+    pub flags: u16,
+    pub crc: u32,
+    pub size: usize,
+    pub time: u16,
+    pub date: u16,
+    pub stored: std::borrow::Cow<'a, [u8]>,
+}
+
+fn put16(out: &mut Vec<u8>, v: u16) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+fn put32(out: &mut Vec<u8>, v: u32) {
+    out.extend_from_slice(&v.to_le_bytes());
+}
+
+/// A whole new archive with a fresh table of contents, or why not.
+pub fn write(parts: &[Out], limit: usize) -> Result<Vec<u8>, &'static str> {
+    if parts.len() > 0xffff {
+        return Err("too_large");
     }
-    Ok(content)
+    let mut out: Vec<u8> = Vec::new();
+    let mut central: Vec<u8> = Vec::new();
+    for part in parts {
+        let flags = part.flags & 0x0800;
+        let offset = out.len();
+        if offset >= 0xffff_ffff || part.stored.len() >= 0xffff_ffff || part.size >= 0xffff_ffff || part.name.len() > 0xffff {
+            return Err("too_large");
+        }
+        let name = part.name.as_bytes();
+        put32(&mut out, 0x0403_4b50);
+        put16(&mut out, 20);
+        put16(&mut out, flags);
+        put16(&mut out, part.method);
+        put16(&mut out, part.time);
+        put16(&mut out, part.date);
+        put32(&mut out, part.crc);
+        put32(&mut out, part.stored.len() as u32);
+        put32(&mut out, part.size as u32);
+        put16(&mut out, name.len() as u16);
+        put16(&mut out, 0);
+        out.extend_from_slice(name);
+        out.extend_from_slice(&part.stored);
+        put32(&mut central, 0x0201_4b50);
+        put16(&mut central, 20);
+        put16(&mut central, 20);
+        put16(&mut central, flags);
+        put16(&mut central, part.method);
+        put16(&mut central, part.time);
+        put16(&mut central, part.date);
+        put32(&mut central, part.crc);
+        put32(&mut central, part.stored.len() as u32);
+        put32(&mut central, part.size as u32);
+        put16(&mut central, name.len() as u16);
+        put16(&mut central, 0);
+        put16(&mut central, 0);
+        put16(&mut central, 0);
+        put16(&mut central, 0);
+        put32(&mut central, 0);
+        put32(&mut central, offset as u32);
+        central.extend_from_slice(name);
+        if out.len() + central.len() > limit {
+            return Err("too_large");
+        }
+    }
+    let directory_at = out.len();
+    out.extend_from_slice(&central);
+    put32(&mut out, 0x0605_4b50);
+    put16(&mut out, 0);
+    put16(&mut out, 0);
+    put16(&mut out, parts.len() as u16);
+    put16(&mut out, parts.len() as u16);
+    put32(&mut out, central.len() as u32);
+    put32(&mut out, directory_at as u32);
+    put16(&mut out, 0);
+    // The result must read back whole.
+    let again = directory(&out).ok_or("self_check")?;
+    let mut budget = TOTAL_MAX;
+    for entry in &again {
+        if !entry.name.ends_with('/') && read(&out, entry, &mut budget).is_err() {
+            return Err("self_check");
+        }
+    }
+    Ok(out)
 }

@@ -7,6 +7,8 @@ what IT chose to tell them.
     POST /api/login  /api/logout     {username, password}
     GET  /api/me                     POST /api/password {current, new}
     GET  /api/tickets                POST /api/tickets {title, place?, detail?, urgent?}
+    GET  /api/tickets/{id}/files     POST the file itself (octet-stream, name in X-File-Name):
+                                     one's own open ticket, when IT switched "files" on
     GET  /api/news                   what IT announces now
     POST /api/ask {text}             before reporting: is it known, urgent, or covered by a guide
     GET  /api/guides                 the advice of guides IT reviewed
@@ -23,9 +25,10 @@ import json
 import logging
 import threading
 import time
+import re
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -47,6 +50,9 @@ MEMBER = "dept_member"
 BODY_MAX = 16 * 1024
 RESULT_MAX = 64 * 1024              # an agent's report: 8,000 characters, escaped
 BODY_SEC = 15.0                     # to send a whole request body
+FILE_MAX = 10 * 1024 * 1024         # an attached file; the route, not the gate, reads it
+FILE_SEC = 90.0                     # to send one
+_UPLOAD = re.compile(r"^/api/tickets/[0-9]{1,9}/files$")
 WEB = Path(__file__).parent / "web"
 PAGES = {"/": "staff.html", "/join": "staff.html", "/staff.js": "staff.js", "/staff.css": "staff.css",
          "/tech": "tech.html", "/tech.js": "tech.js"}
@@ -157,6 +163,20 @@ class Gate:
                 return _err("forbidden", "agents only", 403), receive
         elif headers.get("origin", "").lower() != self._origin:
             return _err("forbidden", "Origin not allowed", 403), receive
+        if _UPLOAD.match(scope["path"]):
+            # Not read here: the route finds out who it is first, then reads at most FILE_MAX.
+            length = headers.get("content-length", "")
+            if headers.get("content-type", "").split(";")[0].strip().lower() != "application/octet-stream":
+                return _err("bad_request", "send the file itself", 400), receive
+            if "cookie" not in headers:
+                return _err("unauthorized", "sign in first", 401), receive
+            if not length.isdigit():
+                return _err("length_required", "say how large", 411), receive
+            if int(length) > FILE_MAX:
+                return _err("too_large", "too large", 413), receive
+            if not self._attempts.allow(peer):
+                return _err("too_many_attempts", "wait and try again", 429), receive
+            return None, receive
         limit = RESULT_MAX if scope["path"] == "/agent/result" else BODY_MAX
         if headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
             return _err("bad_request", "JSON only", 400), receive
@@ -360,6 +380,51 @@ def create_lan_app(
                 "ticket": ticket["ticket_id"], "title": ticket["title"],
                 "priority": ticket["priority"], "by": who["username"]})
         return _ok({"ticket_id": ticket["ticket_id"]}, status=201)
+
+    @app.get("/api/tickets/{ticket_id}/files")
+    async def my_files(ticket_id: int, request: Request) -> JSONResponse:
+        who, refused = await member(request)
+        if refused:
+            return refused
+        if not shown_parts()["files"]:
+            return part_off()
+        if work.attachments is None:
+            return _err("not_available", "files are not kept here", 404)
+        found, bad = await do(work.attachments.mine, ticket_id, who["username"])
+        return bad or _ok({"files": found})
+
+    @app.post("/api/tickets/{ticket_id}/files")
+    async def attach(ticket_id: int, request: Request) -> JSONResponse:
+        who, refused = await member(request)             # before a byte of the file is read
+        if refused:
+            return refused
+        if not shown_parts()["files"]:
+            return part_off()
+        if work.attachments is None:
+            return _err("not_available", "files are not kept here", 404)
+        name = unquote(request.headers.get("x-file-name", ""))[:600]
+        data = bytearray()
+
+        async def take() -> bool:
+            async for chunk in request.stream():
+                data.extend(chunk)
+                if len(data) > FILE_MAX:
+                    return False
+            return True
+
+        try:
+            whole = await asyncio.wait_for(take(), FILE_SEC)
+        except asyncio.TimeoutError:
+            return _err("bad_request", "too slow", 408)
+        if not whole:
+            return _err("too_large", "too large", 413)
+        made, bad = await do(lambda: work.attachments.add(ticket_id, who["username"], name, bytes(data),
+                                                            only_own=True))
+        if bad is not None:
+            return bad
+        await record(who["username"], "file_attach", str(ticket_id), size=made["size"], ext=made["ext"],
+                     checked=made["checked"])
+        return _ok({"file": {"id": made["id"], "name": made["name"], "size": made["size"]}}, status=201)
 
     async def told(request: Request, part: str, read_them: Callable[[], list]) -> JSONResponse:
         _, refused = await member(request)

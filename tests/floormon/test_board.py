@@ -117,7 +117,7 @@ def test_kept_damaged_and_unsaved(tmp_path):
 
 def test_guides_wait_for_it_to_turn_them_on():
     assert chosen({}) == {"report": True, "mine": True, "answers": True, "news": True, "guides": False,
-                          "tech": False}
+                          "tech": False, "files": False}
     assert chosen(None) == chosen({}) and chosen({"guides": "yes"})["guides"] is False
     assert chosen({"guides": True, "news": False}) == {**chosen({}), "guides": True, "news": False}
     assert set(chosen({"other": True})) == set(PARTS)
@@ -131,7 +131,7 @@ def test_settings_saved_before_these_parts_existed(tmp_path):
     kept = Controller(folder=tmp_path, publish=tmp_path / "ca", kit=tmp_path / "kit",
                       make_app=lambda url, parts: None).parts()
     assert kept == {"report": False, "mine": True, "answers": True, "news": True, "guides": False,
-                    "tech": False}
+                    "tech": False, "files": False}          # staff files stay off until IT chooses them
 
 
 # ── at the staff door ───────────────────────────────────────────────────────

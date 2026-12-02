@@ -102,6 +102,22 @@ _ALLOWED_PRINCIPAL_SUFFIXES = (
 )
 
 
+def _not_allowed(entries: list[str]) -> list[str]:
+    """ACEs of anyone other than the owner, SYSTEM and Administrators (FX-90b).
+
+    WHY an allow-list: a deny-list of two names lets "Everyone" or another user's
+    account through.  The owner is the account running the tests.
+    """
+    owner = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}".upper()
+    bad = []
+    for entry in entries:
+        principal = entry[: entry.find(":(")].strip().upper()
+        if principal in _FORBIDDEN_PRINCIPALS or not (
+                principal == owner or principal.endswith(_ALLOWED_PRINCIPAL_SUFFIXES)):
+            bad.append(entry)
+    return bad
+
+
 def _icacls_entries(filepath: pathlib.Path) -> list[str]:
     """Return the list of raw 'PRINCIPAL:(FLAGS)' strings from icacls output.
 
@@ -138,6 +154,15 @@ def _icacls_entries(filepath: pathlib.Path) -> list[str]:
         "On Linux/WSL ext4, chmod 0600 applies instead — handled in T-74."
     ),
 )
+def test_acl_check_flags_everyone_and_other_users(tmp_path):
+    """FX-90b acceptance: the check fails when Everyone is given access to a file."""
+    probe = tmp_path / "probe_password"
+    probe.write_text("x", encoding="utf-8")
+    subprocess.run(["icacls", str(probe), "/grant", "Everyone:(R)"], capture_output=True, check=True)
+    assert any(e.upper().startswith("EVERYONE") for e in _not_allowed(_icacls_entries(probe)))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="icacls is Windows-only")
 def test_secrets_acl_owner_only():
     """Files in deploy/db/secrets/ must not be accessible to BUILTIN\\Users or
     NT AUTHORITY\\Authenticated Users.
@@ -162,11 +187,7 @@ def test_secrets_acl_owner_only():
         except RuntimeError as exc:
             violations.append(str(exc))
             continue
-        for entry in entries:
-            # Compare principal portion (before ":(") in upper case.
-            principal = entry[: entry.find(":(")] .strip().upper()
-            if principal in _FORBIDDEN_PRINCIPALS:
-                violations.append(f"  {f.name}: {entry}")
+        violations += [f"  {f.name}: {entry}" for entry in _not_allowed(entries)]
 
     assert not violations, (
         "Files in deploy/db/secrets/ are accessible to non-owner principals.\n"

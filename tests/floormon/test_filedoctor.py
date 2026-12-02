@@ -195,8 +195,8 @@ def test_only_a_few_cells_are_named_but_all_are_counted():
 
 @built
 def test_a_sheet_with_many_cells_is_still_checked_in_time():
-    cells = {f"A{row}": ("=B1" if row % 5 else 3) for row in range(1, 30001)}
-    assert _typed_over(cells)[0]["count"] > 1000
+    cells = {f"A{row}": (f"=B{row}" if row % 5 else 3) for row in range(1, 30001)}
+    assert _typed_over(cells)[0]["count"] == 200           # counts up to the most it will offer for a sheet
 
 
 @built

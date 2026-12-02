@@ -591,6 +591,17 @@ def test_the_door_is_off_unless_asked_for():
     assert "FM_LAN_BIND" not in env                     # a leftover variable opens nothing
 
 
+def test_the_address_of_this_computer_is_told_without_opening_anything(monkeypatch):
+    monkeypatch.setattr(launch, "primary_address", lambda: "192.168.1.20")
+    assert launch.address_note() == "192.168.1.20"
+
+    def none():
+        raise ValueError("no private network address found")
+
+    monkeypatch.setattr(launch, "primary_address", none)
+    assert launch.address_note() is None
+
+
 def test_asking_for_it(monkeypatch, tmp_path):
     monkeypatch.setattr(launch, "REPO", tmp_path)
     port = _free_port()

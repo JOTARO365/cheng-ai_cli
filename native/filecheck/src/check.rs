@@ -2,7 +2,7 @@
 //! then what is inside.  Nothing in the file is ever run or followed.
 
 use crate::report::{Report, Severity};
-use crate::{cells, xml, zip};
+use crate::{cells, restore, xml, zip};
 
 const OFFICE: [(&str, &str); 6] = [("xlsx", "xl/workbook.xml"), ("xlsm", "xl/workbook.xml"),
     ("docx", "word/document.xml"), ("docm", "word/document.xml"), ("pptx", "ppt/presentation.xml"),
@@ -172,16 +172,23 @@ fn archive(data: &[u8], main: Option<&str>, report: &mut Report) {
             }
             for wanted in broken_refs {
                 if !wanted.is_empty() && wanted != "NULL" && !names.contains(wanted.as_str()) {
-                    report.add(Severity::Warn, "reference_missing", &wanted);
+                    let needed = wanted.starts_with("xl/worksheets/") || wanted == "xl/sharedStrings.xml" || wanted == "xl/styles.xml";
+                    report.add(if needed { Severity::Bad } else { Severity::Warn }, "reference_missing", &wanted);
                 }
             }
             if lower.starts_with("xl/worksheets/") && whole {
                 missing_refs += content.windows(5).filter(|w| *w == b"#REF!").count();
-                if let Some(holes) = cells::overwritten(&content).filter(|h| !h.is_empty()) {
-                    let shown: Vec<String> = holes.iter().take(8).map(|&(c, r)| cells::name(c, r)).collect();
-                    let more = if holes.len() > shown.len() { " ..." } else { "" };
-                    report.counted(Severity::Warn, "formula_typed_over",
-                        &format!("{} {}{more}", entry.name, shown.join(" ")), holes.len());
+                if let Some((found, _, _)) = std::str::from_utf8(&content).ok().and_then(restore::proposals) {
+                    for (kind, code) in [(restore::Kind::Typed, "formula_typed_over"), (restore::Kind::Empty, "formula_cleared"),
+                                         (restore::Kind::Edge, "formula_maybe_typed_over")] {
+                        let places: Vec<&restore::Proposal> = found.iter().filter(|p| p.kind == kind).collect();
+                        if places.is_empty() {
+                            continue;
+                        }
+                        let shown: Vec<String> = places.iter().take(8).map(|p| cells::name(p.column, p.row)).collect();
+                        let more = if places.len() > shown.len() { " ..." } else { "" };
+                        report.counted(Severity::Warn, code, &format!("{} {}{more}", entry.name, shown.join(" ")), places.len());
+                    }
                 }
             }
         }

@@ -504,6 +504,7 @@ def main() -> None:
         files_dir=here.parent / "data" / "files",
         auto_file=here.parent / "data" / "auto" / "policy.json",
         profile_file=here.parent / "data" / "profile" / "profiles.json",
+        attachments_dir=here.parent / "data" / "attachments",
         insight_file=here.parent / "data" / "insight" / "settings.json",
         assets_file=here.parent / "data" / "assets" / "register.json",
         board_file=here.parent / "data" / "staff" / "board.json",

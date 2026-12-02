@@ -48,40 +48,27 @@ function drawLine(animate) {
   }
   later(animate ? 700 : 0, () => { flow.classList.add("live"); document.body.classList.add("card-in"); card.classList.add("linked"); });
 }
-// Logo = one <text> per letter so each letter's outline can be drawn on its own.
-// Positions come from measuring the whole word once, so kerning matches normal text.
-const WORD = "VISSANIC", logo = document.getElementById("logo");
-function buildLogo() {
-  logo.replaceChildren();
-  const probe = svgEl("text", { x:0, y:100 }, logo);
-  probe.textContent = WORD;
-  const xs = [...WORD].map((_, i) => probe.getStartPositionOfChar(i).x);
-  const width = probe.getComputedTextLength();
-  logo.removeChild(probe);
-  [...WORD].forEach((ch, i) => { svgEl("text", { x:xs[i], y:100 }, logo).textContent = ch; });
-  logo.setAttribute("viewBox", `-2 24 ${width + 4} 80`);       // cap height of a 100px font ≈ 70–76
-}
-const letters = () => [...logo.querySelectorAll("text")];
+// Logo: the V and its camera lens, then the name, are in the page as one SVG; the steps below are
+// body classes that the CSS animates (s-v draw V, s-fill ink, s-look camera turns, s-word name slides out as an outline, s-ink fills it, s-line draft underline).
+const STEPS = ["s-v", "s-fill", "s-look", "s-word", "s-ink", "s-line"];
 function finish() {
   timers.forEach(clearTimeout); timers = [];
-  letters().forEach(t => t.classList.add("draw"));
   brand.style.transition = "none"; brand.style.transform = "none";
-  document.body.classList.add("filled", "docked", "card-in");
+  document.body.classList.add(...STEPS, "filled", "docked", "card-in");
   drawLine(false);
 }
-const DRAW_GAP = 130, DRAW_MS = 900;                           // per-letter stagger and stroke time
+// When each step starts (ms): V drawn, ink, camera looks, name slides out (outline), name fills, underline, then settle.
+const AT = { "s-v":200, "s-fill":1250, "s-look":1700, "s-word":3900, "s-ink":4900, "s-line":5800 }, SETTLE = 6700;
 function play() {
   timers.forEach(clearTimeout); timers = [];
-  document.body.classList.remove("filled", "docked", "card-in"); card.classList.remove("linked");
-  letters().forEach(t => t.classList.remove("draw"));
+  document.body.classList.remove(...STEPS, "filled", "docked", "card-in"); card.classList.remove("linked");
   LN.replaceChildren(); DOTS.replaceChildren();
   if (reduced) return finish();
   brand.style.transition = "none"; brand.style.transform = "none";
   brand.style.transform = fullScreenTransform();              // name fills the screen
-  letters().forEach((t, i) => later(200 + i * DRAW_GAP, () => t.classList.add("draw")));   // Step 1a: outline letter by letter
-  const fillAt = 200 + (WORD.length - 1) * DRAW_GAP + DRAW_MS;
-  later(fillAt, () => document.body.classList.add("filled"));                               // Step 1b: ink fills in
-  later(fillAt + 1100, () => {                                 // Step 2: zoom out to the left
+  for (const step of STEPS) later(AT[step], () => document.body.classList.add(step));      // Step 1: draw V, look, name, underline
+  later(AT["s-line"], () => document.body.classList.add("filled"));                         // the small tag line fades in
+  later(SETTLE, () => {                                        // Step 2: zoom out to the left
     // WHY transitionend (not a fixed timer): the line must be measured from the
     // brand's final, untransformed box, or it starts mid-air.
     let done = false;
@@ -446,4 +433,4 @@ fetch("/api/v1/auth/mode", { cache: "no-store" })
 const fontLoad = document.fonts ? document.fonts.load('700 100px "IBM Plex Sans Thai"').catch(() => {}) : Promise.resolve();
 // Sent back by a failed Google sign-in: show the reason at once, without the intro.
 const cameBack = new URLSearchParams(location.search).has("error");
-fontLoad.then(() => { buildLogo(); if (cameBack) finish(); else play(); });
+fontLoad.then(() => { if (cameBack) finish(); else play(); });

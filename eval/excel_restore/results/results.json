@@ -1,0 +1,1207 @@
+{
+ "cases": [
+  {
+   "id": "L1",
+   "model": "low",
+   "what": "one total typed over, in the middle of its column",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.12,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L2",
+   "model": "low",
+   "what": "three cells in different places typed over",
+   "expect": "restore",
+   "damaged": 3,
+   "seconds": 0.07,
+   "default": {
+    "restored_ok": 3,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 3,
+    "offered": 3,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L3",
+   "model": "low",
+   "what": "four cells in a row typed over",
+   "expect": "restore",
+   "damaged": 4,
+   "seconds": 0.07,
+   "default": {
+    "restored_ok": 4,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 4,
+    "offered": 4,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L4",
+   "model": "low",
+   "what": "the first cell of a column typed over",
+   "expect": "partly",
+   "damaged": 1,
+   "seconds": 0.09,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 1,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   },
+   "edge": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L5",
+   "model": "low",
+   "what": "the last cell of a column typed over",
+   "expect": "partly",
+   "damaged": 1,
+   "seconds": 0.12,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 1,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   },
+   "edge": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L6",
+   "model": "low",
+   "what": "the SUM total typed over",
+   "expect": "partly",
+   "damaged": 1,
+   "seconds": 0.11,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 1,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   },
+   "edge": {
+    "restored_ok": 0,
+    "wrong": 1,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 3,
+    "changed_cells": [
+     "ใบสั่งซื้อ!D13",
+     "ใบสั่งซื้อ!D14",
+     "ใบสั่งซื้อ!D15"
+    ],
+    "wrong_cells": [
+     "D12: =RC[-2]*RC[-1] (wanted =SUM(R[-10]C:R[-1]C))"
+    ],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L7",
+   "model": "low",
+   "what": "the whole column typed over",
+   "expect": "none",
+   "damaged": 10,
+   "seconds": 0.02,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 10,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 0,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "L8",
+   "model": "low",
+   "what": "one cell cleared (empty)",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "empty"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L9",
+   "model": "low",
+   "what": "three cells in a row cleared",
+   "expect": "restore",
+   "damaged": 3,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 3,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 3,
+    "offered": 3,
+    "kinds": [
+     "empty"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "L10",
+   "model": "low",
+   "what": "one cell replaced by the word 'none'",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.09,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M1",
+   "model": "medium",
+   "what": "one revenue cell (prices from another sheet) typed over",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M2",
+   "model": "medium",
+   "what": "four cells in four columns typed over",
+   "expect": "restore",
+   "damaged": 4,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 4,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 4,
+    "offered": 4,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M3",
+   "model": "medium",
+   "what": "five cells in a row of one column typed over",
+   "expect": "restore",
+   "damaged": 5,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 5,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 5,
+    "offered": 5,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M4",
+   "model": "medium",
+   "what": "the first cell of a growth column typed over",
+   "expect": "partly",
+   "damaged": 1,
+   "seconds": 0.1,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 1,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   },
+   "edge": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M5",
+   "model": "medium",
+   "what": "a totals cell in a row of totals typed over",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M6",
+   "model": "medium",
+   "what": "three summary cells (lookups, INDEX/MATCH) typed over",
+   "expect": "none",
+   "damaged": 3,
+   "seconds": 0.03,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 3,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 3,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "M7",
+   "model": "medium",
+   "what": "the whole revenue column typed over",
+   "expect": "none",
+   "damaged": 12,
+   "seconds": 0.02,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 12,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 0,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "M8",
+   "model": "medium",
+   "what": "one cell cleared",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.07,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "empty"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M9",
+   "model": "medium",
+   "what": "three cells in a row cleared",
+   "expect": "restore",
+   "damaged": 3,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 3,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 3,
+    "offered": 3,
+    "kinds": [
+     "empty"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "M10",
+   "model": "medium",
+   "what": "one cell replaced by text",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.06,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H1",
+   "model": "high",
+   "what": "one order line total typed over",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.09,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H2",
+   "model": "high",
+   "what": "ten cells scattered over the order sheet typed over",
+   "expect": "restore",
+   "damaged": 10,
+   "seconds": 0.1,
+   "default": {
+    "restored_ok": 10,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 10,
+    "offered": 10,
+    "kinds": [
+     "empty",
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H3",
+   "model": "high",
+   "what": "eleven cells in a row of one column typed over",
+   "expect": "restore",
+   "damaged": 11,
+   "seconds": 0.09,
+   "default": {
+    "restored_ok": 11,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 11,
+    "offered": 11,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H4",
+   "model": "high",
+   "what": "about one formula in ten typed over, at random",
+   "expect": "restore",
+   "damaged": 270,
+   "seconds": 0.24,
+   "default": {
+    "restored_ok": 268,
+    "wrong": 0,
+    "missed": 2,
+    "unknown": 0,
+    "rounds": 2,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 200,
+    "offered": 198,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H5",
+   "model": "high",
+   "what": "a cell of a table's calculated column typed over",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.09,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H6",
+   "model": "high",
+   "what": "the array formula typed over",
+   "expect": "none",
+   "damaged": 1,
+   "seconds": 0.03,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 1,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 0,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "H7",
+   "model": "high",
+   "what": "one SUMIFS cell of the monthly summary typed over",
+   "expect": "restore",
+   "damaged": 1,
+   "seconds": 0.08,
+   "default": {
+    "restored_ok": 1,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 1,
+    "kinds": [
+     "typed"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H8",
+   "model": "high",
+   "what": "the whole total column typed over",
+   "expect": "none",
+   "damaged": 300,
+   "seconds": 0.03,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 300,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 200,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "H9",
+   "model": "high",
+   "what": "the first and the last cell of a lookup column typed over",
+   "expect": "partly",
+   "damaged": 2,
+   "seconds": 0.12,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 2,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 2,
+    "offered": 2,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   },
+   "edge": {
+    "restored_ok": 2,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 2,
+    "offered": 2,
+    "kinds": [
+     "edge"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H10",
+   "model": "high",
+   "what": "five scattered cells cleared",
+   "expect": "restore",
+   "damaged": 5,
+   "seconds": 0.09,
+   "default": {
+    "restored_ok": 5,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 5,
+    "offered": 5,
+    "kinds": [
+     "empty"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H11",
+   "model": "high",
+   "what": "ten cells in a row cleared",
+   "expect": "restore",
+   "damaged": 10,
+   "seconds": 0.1,
+   "default": {
+    "restored_ok": 10,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 1,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 10,
+    "offered": 10,
+    "kinds": [
+     "empty"
+    ],
+    "notes": []
+   }
+  },
+  {
+   "id": "H12",
+   "model": "high",
+   "what": "a dashboard cell (INDEX/MATCH) typed over",
+   "expect": "none",
+   "damaged": 1,
+   "seconds": 0.03,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 1,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 1,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "L0",
+   "model": "low",
+   "what": "nothing damaged",
+   "expect": "none",
+   "damaged": 0,
+   "seconds": 0.03,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 0,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "M0",
+   "model": "medium",
+   "what": "nothing damaged",
+   "expect": "none",
+   "damaged": 0,
+   "seconds": 0.02,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 0,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  },
+  {
+   "id": "H0",
+   "model": "high",
+   "what": "nothing damaged",
+   "expect": "none",
+   "damaged": 0,
+   "seconds": 0.03,
+   "default": {
+    "restored_ok": 0,
+    "wrong": 0,
+    "missed": 0,
+    "unknown": 0,
+    "rounds": 0,
+    "offered_other": 0,
+    "offered_other_cells": [],
+    "changed_other": 0,
+    "changed_cells": [],
+    "wrong_cells": [],
+    "detected": 0,
+    "offered": 0,
+    "kinds": [],
+    "notes": []
+   }
+  }
+ ],
+ "corruptions": [
+  {
+   "id": "C1",
+   "what": "cut in half",
+   "codes": [
+    "contents_table_missing",
+    "part_cut_short",
+    "reference_missing"
+   ],
+   "bad": [
+    "contents_table_missing",
+    "part_cut_short",
+    "reference_missing"
+   ],
+   "kept": 1,
+   "total": 6,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C2",
+   "what": "the last 30 bytes missing (the table of contents)",
+   "codes": [
+    "contents_table_missing"
+   ],
+   "bad": [
+    "contents_table_missing"
+   ],
+   "kept": 4,
+   "total": 13,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C3",
+   "what": "one damaged byte inside a sheet",
+   "codes": [
+    "part_damaged"
+   ],
+   "bad": [
+    "part_damaged"
+   ],
+   "kept": 3,
+   "total": 13,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C4",
+   "what": "workbook.xml removed",
+   "codes": [
+    "part_missing",
+    "reference_missing"
+   ],
+   "bad": [
+    "part_missing"
+   ],
+   "kept": 4,
+   "total": 12,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C5",
+   "what": "a sheet with a tag left open",
+   "codes": [
+    "xml_broken"
+   ],
+   "bad": [
+    "xml_broken"
+   ],
+   "kept": 3,
+   "total": 13,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C6",
+   "what": "a wrong checksum on the first part",
+   "codes": [
+    "part_checksum"
+   ],
+   "bad": [
+    "part_checksum"
+   ],
+   "kept": 4,
+   "total": 13,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C7",
+   "what": "all zero bytes",
+   "codes": [
+    "all_zero"
+   ],
+   "bad": [
+    "all_zero"
+   ],
+   "kept": 0,
+   "total": 0,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Excel cannot open the file 'C7.xlsx' because the file format or ",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C8",
+   "what": "a text file named .xlsx",
+   "codes": [
+    "wrong_kind"
+   ],
+   "bad": [
+    "wrong_kind"
+   ],
+   "kept": 0,
+   "total": 0,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Excel cannot open the file 'C8.xlsx' because the file format or ",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C9",
+   "what": "[Content_Types].xml removed",
+   "codes": [
+    "part_missing"
+   ],
+   "bad": [
+    "part_missing"
+   ],
+   "kept": 4,
+   "total": 12,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C10",
+   "what": "the shared strings removed",
+   "codes": [
+    "reference_missing"
+   ],
+   "bad": [
+    "reference_missing"
+   ],
+   "kept": 3,
+   "total": 12,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C11",
+   "what": "an empty file",
+   "codes": [
+    "empty_file"
+   ],
+   "bad": [
+    "empty_file"
+   ],
+   "kept": 0,
+   "total": 0,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Excel cannot open the file 'C11.xlsx' because the file format or",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "C12",
+   "what": "a sheet cut off in the middle of its XML",
+   "codes": [
+    "xml_broken"
+   ],
+   "bad": [
+    "xml_broken"
+   ],
+   "kept": 3,
+   "total": 13,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"Open method of Workbooks class failed\"",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  },
+  {
+   "id": "P1",
+   "what": "saved with a password",
+   "codes": [
+    "password_or_old_format"
+   ],
+   "bad": [],
+   "kept": 0,
+   "total": 0,
+   "excel_opens": false,
+   "excel_error": "Exception calling \"InvokeMember\" with \"5\" argument(s): \"The password you supplied is not correct. Verify that the CAPS L",
+   "formulas_after_excel": null,
+   "formulas_before": 95
+  }
+ ],
+ "seconds": 361
+}

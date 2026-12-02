@@ -76,7 +76,8 @@ class TunnelGateMiddleware:
         key_in_query = next((v for k, v in query if k == "k"), "")
         if key_in_query and self._ok(key_in_query):
             rest = urlencode([(k, v) for k, v in query if k != "k"])
-            location = scope.get("path", "/") + (f"?{rest}" if rest else "")
+            # One leading slash only: "//host/..." would send the browser to another site.
+            location = "/" + scope.get("path", "/").lstrip("/") + (f"?{rest}" if rest else "")
             cookie = (f"{COOKIE_NAME}={self._token}; Path=/; Max-Age={COOKIE_MAX_AGE_S}; "
                       "HttpOnly; Secure; SameSite=Strict")
             return await _respond(send, 303, b"", "text/plain", [(b"location", location.encode()),

@@ -71,6 +71,15 @@ def agent_kit(authority: Path) -> Path:
     return catalogue.build_kit(REPO / "data" / "lan" / "agent-kit", authority)
 
 
+def address_note() -> str | None:
+    """Without --lan: this computer's address on the network, for the person who will open
+    the staff door.  Sends nothing; None when there is no private address."""
+    try:
+        return primary_address()
+    except ValueError:
+        return None
+
+
 def lan_notes(lan: dict) -> list[str]:
     """What the person still has to do for staff to get in."""
     return [
@@ -219,6 +228,9 @@ async def run(options: argparse.Namespace) -> None:
         print(f"VISSANIC is running:  http://127.0.0.1:{options.port}/viewer/login.html")
         for line in lan_notes(lan) if lan else []:
             print(line)
+        if lan is None and (address := address_note()):
+            print(f"this computer's address on the network:  {address}  (not open to others: "
+                  f"the app listens on 127.0.0.1 only; add --lan to open the staff door)")
         print(f"logs: {logs}")
         print("press Ctrl+C to stop", flush=True)
         while all(p.poll() is None for p in processes):

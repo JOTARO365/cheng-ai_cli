@@ -26,6 +26,7 @@
   let jobs = null;                 // the computer work of this ticket (app-jobs.js)
   let printer = null;              // what the ticket's printer reports (app-printers.js)
   let profile = null;              // what is kept about the reporter (app-profile.js)
+  let attached = null;             // the files of this ticket (app-attach.js)
   let added = "";                  // IT's note for the next round
 
   function el(tag, props, ...kids) {
@@ -161,6 +162,7 @@
       if (found.ready && !found.ended) parts.push(askBox());
     }
     if (jobs) parts.push(jobs.node);
+    if (attached) parts.push(attached.node);
     if (profile) parts.push(profile.node);
     $("triBody").replaceChildren(...parts);
   }
@@ -232,6 +234,8 @@
     printer = global.printerViews && row.device_id ? global.printerViews.box(row.device_id) : null;
     if (profile) profile.close();
     profile = global.profileViews ? global.profileViews.box(row, load) : null;
+    if (attached) attached.close();
+    attached = global.attachViews ? global.attachViews.box(row, load) : null;
     added = "";
     found = null;
     typed = null;
@@ -254,6 +258,8 @@
       printer = null;
       if (profile) profile.close();
       profile = null;
+      if (attached) attached.close();
+      attached = null;
       added = "";
       $("triBody").replaceChildren();
     });
@@ -261,6 +267,7 @@
       if (jobs) jobs.redraw();
       if (printer) printer.redraw();
       if (profile) profile.redraw();
+      if (attached) attached.redraw();
       draw();
     });
   }

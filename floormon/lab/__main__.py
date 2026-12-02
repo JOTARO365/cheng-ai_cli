@@ -82,7 +82,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m floormon.lab",
-        description="CHENG Floor Monitor lab: simulate device up/down in a scenario.",
+        description="VISSANIC lab: simulate device up/down in a scenario.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

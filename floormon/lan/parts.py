@@ -7,8 +7,8 @@ unless switched off.
 """
 from __future__ import annotations
 
-PARTS = ("report", "mine", "answers", "news", "guides", "tech")
-OFF_UNTIL_CHOSEN = frozenset({"guides", "tech"})
+PARTS = ("report", "mine", "answers", "news", "guides", "tech", "files")
+OFF_UNTIL_CHOSEN = frozenset({"guides", "tech", "files"})
 
 
 def chosen(kept: object) -> dict:

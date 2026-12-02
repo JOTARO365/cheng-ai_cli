@@ -45,7 +45,8 @@ def is_direct_local(request: object) -> bool:
         return False
 
     headers = getattr(request, "headers", {})
-    if any(headers.get(h) for h in _FORWARDING_HEADERS):
+    # Present is enough: a proxy header with an empty value is still a proxy header.
+    if any(h in headers for h in _FORWARDING_HEADERS):
         return False
 
     # For the synthetic testclient peer (unit tests without explicit client=),
