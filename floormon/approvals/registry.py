@@ -13,6 +13,9 @@ from dataclasses import dataclass
 
 R1, R2, R3 = "R1", "R2", "R3"
 RISKS = (R1, R2, R3)
+# The doers.  Each has its own Windows account and its own key, so that one that is broken into
+# does not hold what another one holds.  "probe" only ever reads.  "notify" has no action yet.
+EXECUTORS = ("accounts", "workspace", "notify", "probe")
 
 # Who may ask for an action of this kind.  The owner does no daily IT work, so the owner is in
 # none of these lists; the owner only approves R3.
@@ -28,19 +31,20 @@ class Action:
     shown: tuple[str, ...]        # the arguments the approval page shows, in this order
     sentence: str                 # the page's own wording; {name} is filled from the arguments
     requesters: tuple[str, ...] = IT_ROLES
+    executor: str = "accounts"    # which doer (own account and key) carries it out: EXECUTORS
 
 
 # Level by ticket-side runbook level or card tier: L0/A -> R1, L1/B -> R2, L2/C/D and anything done
 # to accounts, policy or data leaving the company -> R3.
 ACTIONS: dict[str, Action] = {a.action_type: a for a in (
-    Action("probe.read_status", R1, True, "device", ("device",), "Read the status of {device}"),
+    Action("probe.read_status", R1, True, "device", ("device",), "Read the status of {device}", executor="probe"),
     Action("ticket.reassign", R1, True, "ticket", ("ticket", "to"), "Give ticket {ticket} to {to}",
-           IT_ROLES + ("dept_member",)),
+           IT_ROLES + ("dept_member",), "workspace"),
     Action("accounts.unlock", R2, True, "account", ("account",), "Unlock the account {account}"),
     Action("accounts.reset_password", R2, False, "account", ("account",),
            "Reset the password of {account} (they must change it at the next sign-in)"),
     Action("workspace.restart_service", R2, True, "service", ("service", "host"),
-           "Restart the service {service} on {host}"),
+           "Restart the service {service} on {host}", executor="workspace"),
     Action("accounts.create", R3, False, "account", ("account", "role", "dept"),
            "Create the account {account} with the role {role} in {dept}"),
     Action("accounts.suspend", R3, True, "account", ("account",), "Suspend the account {account}"),
@@ -49,7 +53,7 @@ ACTIONS: dict[str, Action] = {a.action_type: a for a in (
            "Change the role of {account} to {role}"),
     Action("policy.change", R3, True, "policy", ("policy", "change"), "Change the policy {policy}: {change}"),
     Action("workspace.share_outside", R3, False, "file", ("file", "with"),
-           "Share {file} with {with} outside the company"),
+           "Share {file} with {with} outside the company", executor="workspace"),
     Action("offboarding.run", R3, False, "account", ("account",), "Offboard {account}"),
 )}
 

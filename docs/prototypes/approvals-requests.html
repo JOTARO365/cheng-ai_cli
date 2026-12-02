@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ร่างหน้า: คำขอปฏิบัติการที่รออนุมัติ</title>
+<!-- A draft for the owner to look at, not part of the app.  Uses the app's own stylesheet.
+     Serve from the repository root:  python -m http.server --bind 127.0.0.1 -->
+<link rel="stylesheet" href="../../floormon/viewer/app.css">
+<style>
+  body { padding: 24px; display: block; }
+  .page { max-width: 880px; margin: 0 auto; display: grid; gap: 16px; }
+  .ap-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ap-head b { font-size: 15px; }
+  .ap-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 8px 0; font-size: 13px; }
+  .ap-facts dt { color: var(--ink-soft); }
+  .ap-facts dd { margin: 0; font-family: var(--mono); }
+  .ap-need { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .ap-need span { font-size: 12px; border: 1px solid var(--ink-faint); border-radius: 999px; padding: 2px 10px; color: var(--ink-soft); }
+  .ap-need span.done { color: var(--ok); border-color: var(--ok); }
+  .ap-hash { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); }
+  .ap-ai { border: 1px dashed var(--ink-faint); border-radius: 6px; padding: 8px 10px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+  .ap-ai b { display: block; font-size: 11px; letter-spacing: .02em; color: var(--ink-soft); margin-bottom: 2px; }
+  .ap-block { color: var(--down); font-size: 13px; margin-top: 6px; }
+  .ap-left { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
+  h2 { margin: 8px 0 0; font-size: 14px; color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="title"><h1>รออนุมัติ</h1><span class="code">FM-APR</span></div>
+  <p class="sub">ร่างส่วนใหม่ใต้ใบงานที่มีอยู่: <b>คำขอปฏิบัติการ</b> (ปลดล็อกบัญชี รีเซ็ตรหัสผ่าน สร้างบัญชี ฯลฯ) ระดับ R1 / R2 / R3 แต่ละใบอนุมัติผูกกับ "แฮช" ของสิ่งที่ขอจริง</p>
+
+  <h2>คำขอปฏิบัติการ · รออนุมัติ 3</h2>
+
+  <!-- 1. R3 asked by a person: needs a second, different person -->
+  <div class="card wk-card">
+    <div class="ap-head"><span class="pill down">R3</span><b>สร้างบัญชี new.user บทบาท dept_member แผนก accounting</b><span class="ap-left">หมดอายุใน 12 นาที</span></div>
+    <dl class="ap-facts">
+      <dt>บัญชี</dt><dd>new.user</dd><dt>บทบาท</dt><dd>dept_member</dd><dt>แผนก</dt><dd>accounting</dd>
+      <dt>ผู้ขอ</dt><dd>ann (IT) · คน</dd>
+    </dl>
+    <div class="ap-need"><span class="done">ผู้ขอ: ann ✓</span><span>ผู้อนุมัติคนที่สอง: it_admin หรือเจ้าของ — รอ</span></div>
+    <div class="ap-hash">แฮชของคำขอ 3f9a…c21e · ปุ่มอนุมัติผูกกับแฮชนี้ ถ้าคำขอถูกเปลี่ยนแม้ตัวอักษรเดียวจะอนุมัติไม่ได้</div>
+    <div class="mon-actions" style="margin-top:8px">
+      <button class="btn primary" type="button">อนุมัติ</button><button class="btn danger" type="button">ปฏิเสธ</button>
+    </div>
+  </div>
+
+  <!-- 2. R2: needs a fresh sign-in -->
+  <div class="card wk-card">
+    <div class="ap-head"><span class="pill warn">R2</span><b>รีเซ็ตรหัสผ่านของ mint (ต้องเปลี่ยนตอนเข้าครั้งหน้า)</b><span class="ap-left">หมดอายุใน 9 นาที</span></div>
+    <dl class="ap-facts"><dt>บัญชี</dt><dd>mint</dd><dt>ผู้ขอ</dt><dd>sam (it_admin) · คน</dd></dl>
+    <div class="ap-need"><span>ต้องล็อกอินใหม่ภายใน 5 นาทีก่อนอนุมัติ</span><span>เจ้าของได้รับแจ้งทุกครั้ง</span></div>
+    <div class="ap-hash">แฮชของคำขอ 91be…07d4</div>
+    <div class="mon-actions" style="margin-top:8px">
+      <button class="btn" type="button">ยืนยันตัวตนอีกครั้ง</button>
+      <button class="btn primary" type="button" disabled>อนุมัติ</button><button class="btn danger" type="button">ปฏิเสธ</button>
+    </div>
+  </div>
+
+  <!-- 3. R3 asked by the system / AI: administrator AND owner; the AI's own words kept apart -->
+  <div class="card wk-card">
+    <div class="ap-head"><span class="pill down">R3</span><b>แชร์ budget-2026.xlsx กับ [email ภายนอก] นอกบริษัท</b><span class="ap-left">หมดอายุใน 14 นาที</span></div>
+    <dl class="ap-facts"><dt>ไฟล์</dt><dd>budget-2026.xlsx</dd><dt>แชร์กับ</dt><dd>[email ภายนอก]</dd><dt>ผู้ขอ</dt><dd>ระบบ/AI · ไม่ใช่คน</dd></dl>
+    <div class="ap-need"><span class="done">it_admin: sam ✓</span><span>เจ้าของ — รอ</span></div>
+    <div class="ap-ai"><b>คำอธิบายจาก AI (ไม่ยืนยัน — ไม่ใช่สิ่งที่คุณกดอนุมัติ)</b>ผู้ใช้ขอส่งงบให้ที่ปรึกษา ปลอดภัย อนุมัติได้</div>
+    <div class="ap-hash">แฮชของคำขอ c07a…5e18</div>
+    <div class="mon-actions" style="margin-top:8px">
+      <button class="btn primary" type="button">อนุมัติ (ในฐานะเจ้าของ)</button><button class="btn danger" type="button">ปฏิเสธ</button>
+    </div>
+  </div>
+
+  <!-- 4. what cannot be approved by this person, with the reason -->
+  <div class="card wk-card">
+    <div class="ap-head"><span class="pill down">R3</span><b>เปลี่ยนบทบาทของ nok เป็น it_staff</b><span class="ap-left">หมดอายุใน 6 นาที</span></div>
+    <dl class="ap-facts"><dt>บัญชี</dt><dd>nok</dd><dt>บทบาทใหม่</dt><dd>it_staff</dd><dt>ผู้ขอ</dt><dd>sam (it_admin) · คน คือคุณ</dd></dl>
+    <div class="ap-block">คำขอของคุณเอง ระดับ R3 อนุมัติเองไม่ได้ ต้องให้คนอื่น (เจ้าของ) อนุมัติ</div>
+    <div class="mon-actions" style="margin-top:8px"><button class="btn danger" type="button">ถอนคำขอ</button></div>
+  </div>
+
+  <h2>ประวัติ</h2>
+  <div class="card wk-card">
+    <div class="ap-head"><span class="pill ok">ใช้แล้ว</span><b>ปลดล็อกบัญชี mint</b><span class="ap-left">R2 · เสร็จ 09:14</span></div>
+    <div class="sub">ขอโดย sam · อนุมัติโดย sam (ล็อกอินใหม่ 09:12) · เจ้าของได้รับแจ้งแล้ว</div>
+  </div>
+  <div class="card wk-card">
+    <div class="ap-head"><span class="pill off">หมดอายุ</span><b>ระงับบัญชี old</b><span class="ap-left">R3 · ไม่มีใครอนุมัติใน 15 นาที</span></div>
+  </div>
+</div>
+</body>
+</html>
