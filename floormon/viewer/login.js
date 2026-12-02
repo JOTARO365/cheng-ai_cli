@@ -48,7 +48,7 @@ function drawLine(animate) {
   }
   later(animate ? 700 : 0, () => { flow.classList.add("live"); document.body.classList.add("card-in"); card.classList.add("linked"); });
 }
-// Logo: the V and its camera lens, then the name, are in the page as one SVG; the steps below are
+// Logo: the V and its dome camera, then the name, are in the page as one SVG; the steps below are
 // body classes that the CSS animates (s-v draw V, s-fill ink, s-look camera turns, s-word name slides out as an outline, s-ink fills it, s-line draft underline).
 const STEPS = ["s-v", "s-fill", "s-look", "s-word", "s-ink", "s-line"];
 function finish() {

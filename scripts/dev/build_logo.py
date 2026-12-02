@@ -63,20 +63,29 @@ for ch in "VISSANIC":
 word = "".join(parts)
 INK = "#1e4fa8"
 V = "M40 60H92L128 148L142.7 112H186.7L128 216Z"
-RING = "M188 40A30 30 0 1 1 188 100A30 30 0 1 1 188 40ZM188 56A14 14 0 1 0 188 84A14 14 0 1 0 188 56Z"
-SMALL_RING = "M188 38A32 32 0 1 1 188 102A32 32 0 1 1 188 38ZM188 54A16 16 0 1 0 188 86A16 16 0 1 0 188 54Z"
+# The camera: a ceiling dome camera.  SHELL = mounting plate + dome with a hollow glass; BODY = the
+# camera inside it (a small block with its lens hole).  The login page pans BODY +-45 degrees: it
+# moves 11 units sideways and narrows to cos(45 deg) = .71 of its width.
+SHELL = ("M157 50H219A3 3 0 0 1 222 53V57A3 3 0 0 1 219 60H157A3 3 0 0 1 154 57V53A3 3 0 0 1 157 50Z"
+         "M158 60H218A30 30 0 0 1 158 60ZM166 60H210A22 22 0 0 1 166 60Z")
+BODY = ("M183 64H193A3 3 0 0 1 196 67V73A3 3 0 0 1 193 76H183A3 3 0 0 1 180 73V67A3 3 0 0 1 183 64Z"
+        "M188 66.5A3.5 3.5 0 1 0 188 73.5A3.5 3.5 0 1 0 188 66.5Z")
+# small cut (below 32 px): thicker glass wall, a bigger block, no lens hole
+SMALL_SHELL = ("M157 50H219A3 3 0 0 1 222 53V57A3 3 0 0 1 219 60H157A3 3 0 0 1 154 57V53A3 3 0 0 1 157 50Z"
+               "M158 60H218A30 30 0 0 1 158 60ZM169 60H207A19 19 0 0 1 169 60Z")
+SMALL_BODY = "M181 63H195A3 3 0 0 1 198 66V72A3 3 0 0 1 195 75H181A3 3 0 0 1 178 72V66A3 3 0 0 1 181 63Z"
 def svg(vb, body, title):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" role="img"><title>{title}</title>{body}</svg>\n'
-symbol = f'<g fill="{INK}"><path d="{V}"/><path fill-rule="evenodd" d="{RING}"/><circle cx="188" cy="70" r="6"/></g>'
-(OUT / "vissanic-symbol.svg").write_text(svg("40 40 178 176", symbol, "VISSANIC"), encoding="utf-8")
-small = f'<g fill="{INK}"><path d="{V}"/><path fill-rule="evenodd" d="{SMALL_RING}"/></g>'
-(OUT / "vissanic-symbol-small.svg").write_text(svg("40 38 182 178", small, "VISSANIC"), encoding="utf-8")
+symbol = f'<g fill="{INK}"><path d="{V}"/><path fill-rule="evenodd" d="{SHELL}"/><path fill-rule="evenodd" d="{BODY}"/></g>'
+(OUT / "vissanic-symbol.svg").write_text(svg("40 40 184 176", symbol, "VISSANIC"), encoding="utf-8")
+small = f'<g fill="{INK}"><path d="{V}"/><path fill-rule="evenodd" d="{SMALL_SHELL}"/><path d="{SMALL_BODY}"/></g>'
+(OUT / "vissanic-symbol-small.svg").write_text(svg("40 40 184 176", small, "VISSANIC"), encoding="utf-8")
 wm = f'<g fill="{INK}">{word}</g>'
 (OUT / "vissanic-horizontal.svg").write_text(svg(f"40 40 {end-40:.0f} 176", symbol + wm, "VISSANIC"), encoding="utf-8")
 (OUT / "vissanic-wordmark.svg").write_text(svg(f"246 100 {end-246:.0f} 76", wm, "VISSANIC"), encoding="utf-8")
 # stacked: symbol 1.5x centred above the name
-ww = end - 246; s = 1.5; cw = ww; sym_w = 178 * s
-tx = cw / 2 - 129 * s
+ww = end - 246; s = 1.5; cw = ww; sym_w = 184 * s
+tx = cw / 2 - 132 * s
 stack = (f'<g transform="translate({tx:.1f} {-40*s+0:.1f}) scale({s})">{symbol}</g>'
          f'<g transform="translate({-246} {264-100+60:.0f})">{wm}</g>')
 # symbol occupies y 0..264 ; name top at 264+60=324? name height 76
