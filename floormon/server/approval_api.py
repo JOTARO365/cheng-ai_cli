@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from floormon.accounts.service import AccountError
 from floormon.approvals import registry
 from floormon.approvals.service import APPROVERS, STEP_UP_SEC, ApprovalError, Approvals
+from floormon.authz.core import TARGET_ARG, Authz, AuthzError
 from floormon.origin import is_origin_allowed
 from floormon.server import audit
 from floormon.server.api_v1 import _err, _is_direct_local_browser, _ok, _read_object
@@ -37,7 +38,14 @@ def _text(value: Any) -> Any:
     return value.isoformat() if isinstance(value, datetime) else value
 
 
+def _catalog(role: str) -> list[dict]:
+    """The actions this role may ask for, for the request form."""
+    return [{"action": a.action_type, "risk": a.risk, "shown": list(a.shown), "target_arg": TARGET_ARG.get(a.action_type, "")}
+            for a in registry.ACTIONS.values() if role in a.requesters]
+
+
 def create_router(*, approvals: Approvals, accounts: Any, verifier: Any, allowed_origins: frozenset[str],
+                  authz: Authz | None = None,
                   clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> APIRouter:
     router = APIRouter(prefix="/api/v1/approval-requests")
     stepped: dict[str, datetime] = {}                       # session -> when the password was given again
@@ -102,7 +110,7 @@ def create_router(*, approvals: Approvals, accounts: Any, verifier: Any, allowed
         if bad is not None:
             return bad
         return _ok({"ready": True, "me": {"sub": session.get("user_id"), "role": session.get("role")},
-                    "requests": [_view(c, session) for c in cards]})
+                    "actions": _catalog(str(session.get("role"))), "requests": [_view(c, session) for c in cards]})
 
     @router.post("")
     async def ask(request: Request) -> JSONResponse:
@@ -115,9 +123,16 @@ def create_router(*, approvals: Approvals, accounts: Any, verifier: Any, allowed
         if bad:
             return bad
         action = body.get("action")
+        args, target = body.get("args"), ""
+        if authz is not None and isinstance(args, dict) and action in TARGET_ARG and TARGET_ARG[action] in args:
+            try:                                   # what was typed becomes one known id, and the id is what is shown
+                target = await asyncio.to_thread(authz.resolve, action, args[TARGET_ARG[action]])
+            except AuthzError as exc:
+                return _err("target_" + exc.code, f"approval: target_{exc.code}", exc.status)
+            args = {**args, TARGET_ARG[action]: target.split(":", 1)[1]}
         made, bad = await _do(approvals.request, requester_sub=str(session.get("user_id")), requester_kind="human",
                               requester_role=str(session.get("role")), action_type=action,
-                              args=body.get("args"), target_ref=str(body.get("target") or ""))
+                              args=args, target_ref=target)
         if bad is not None:
             return bad
         await audit.record(request, session, "approval_requested", made["approval_id"],

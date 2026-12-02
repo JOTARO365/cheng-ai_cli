@@ -5,6 +5,8 @@
     python -m floormon.accounts.cli set-email <username>     (Google sign-in)
     python -m floormon.accounts.cli set-google-client        (save the OAuth client)
     python -m floormon.accounts.cli list
+    python -m floormon.accounts.cli recovery-code            (make or replace the owner's offline code)
+    python -m floormon.accounts.cli owners                   (how many owners; warns when there is one)
 
 Uses the PostgreSQL settings of the server (FM_PG_*).  Passwords are typed at
 the prompt (not shown) and are never taken from the command line.
@@ -22,6 +24,13 @@ from floormon.accounts.pg_repo import PgRepo
 from floormon.accounts.service import AccountError, AccountService
 from floormon.server.audit import AuditTrail
 
+_RECOVERY_WHY = {
+    "wrong_code": "That is not the owner's recovery code.",
+    "locked": "Too many wrong codes. Wait 15 minutes.",
+    "no_code": "There is no recovery code. Run recovery-code first.",
+    "unknown_user": "There is no such user.",
+    "not_burned": "The code could not be used up; nothing was changed.",
+}
 _WHY = {
     "bad_username": "User name: 3-32 characters, a-z 0-9 . _ - , starting with a letter or digit.",
     "bad_name": "The display name must be 1-64 characters.",
@@ -60,6 +69,7 @@ def run(
     service: AccountService,
     trail: Any = None,
     *,
+    recovery: Any = None,
     read: Callable[[str], str] = input,
     read_secret: Callable[[str], str] = getpass.getpass,
 ) -> int:
@@ -72,6 +82,8 @@ def run(
         .add_argument("username")
     sub.add_parser("set-google-client", help="save the Google OAuth client ID and secret")
     sub.add_parser("list", help="list users")
+    sub.add_parser("recovery-code", help="make the owner's offline recovery code (shown once)")
+    sub.add_parser("owners", help="how many owners can sign in")
     args = parser.parse_args(argv)
 
     if args.command == "set-google-client":
@@ -88,7 +100,26 @@ def run(
         print(f"Saved: {path}")
         return 0
 
+    from floormon.hardening import recovery as rec
+    code_file = recovery if recovery is not None else rec.RecoveryCode()
     try:
+        if args.command == "owners":
+            found = rec.owners(service)
+            print(f"Active owners: {found['active_owners']}")
+            print("Recovery code: " + ("set" if code_file.exists() else "NOT SET (run recovery-code)"))
+            if found["warn_single_owner"]:
+                print("WARNING: fewer than two owners. If this account is lost, so is the owner's say.")
+            return 0
+        if args.command == "recovery-code":
+            current = read_secret("Current recovery code (empty if none): ") if code_file.exists() else None
+            made = code_file.make(current)
+            print("Write this code on paper and keep it away from this computer. It is shown once:")
+            print()
+            print("    " + made)
+            print()
+            if trail is not None:
+                trail.record("cli", "owner_recovery_code_made")
+            return 0
         if args.command == "list":
             for user in service.list_users():
                 print(f"{user['username']:32} {user['role']:12} {user['status']:9} {user['name']}")
@@ -110,8 +141,15 @@ def run(
             username = args.username.strip().lower()
             if service.repo.get_user(username) is None:
                 raise AccountError("unknown_user", 404)
-            service.recover_password(username, _new_password(read_secret, username))
+            code = None
+            if rec.needs_code(service, code_file, username):
+                code = read_secret("Owner recovery code: ")
+                code_file.use(code, burn=False)           # the right code first, then the new password
+            rec.reset_owner(service, code_file, username, code, _new_password(read_secret, username))
             user, action = {"username": username}, "user_reset_password"
+    except rec.RecoveryError as exc:
+        print(_RECOVERY_WHY.get(exc.code, exc.code))
+        return 1
     except AccountError as exc:
         print(_WHY.get(exc.code, exc.code))
         return 1

@@ -727,15 +727,19 @@ def create_app(
             from floormon.approvals.service import Approvals as _Approvals
             from floormon.authz.core import AccountsDirectory as _Directory, Authz as _Authz, approval_hooks as _hooks
             from floormon.server.approval_api import create_router as _create_approval_router
-            _before, _again = _hooks(_Authz(_Directory(accounts, app.state.work)))
+            _authz = _Authz(_Directory(accounts, app.state.work))
+            _before, _again = _hooks(_authz)
             _apool = getattr(store, "pool", None)
             app.state.approvals = _Approvals(
                 _approval_repo.PgRepo(_apool) if _apool is not None else _approval_repo.MemoryRepo(),
                 clock=lambda: _datetime.now(_timezone.utc), authorize=_before, reauthorize=_again,
                 audit=lambda event, **fields: log.info("approvals: %s %s", event, sorted(fields)))
             app.include_router(_create_approval_router(
-                approvals=app.state.approvals, accounts=accounts, verifier=_verifier,
+                approvals=app.state.approvals, accounts=accounts, verifier=_verifier, authz=_authz,
                 allowed_origins=_allowed_origins))
+        if accounts is not None:
+            from floormon.server.hardening_api import create_router as _create_hardening_router
+            app.include_router(_create_hardening_router(accounts=accounts, verifier=_verifier))
         from floormon.server.setup_api import create_router as _create_setup_router
         if accounts is not None:
             app.include_router(_create_setup_router(

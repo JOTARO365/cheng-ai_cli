@@ -32,6 +32,7 @@ from floormon.approvals import registry
 from floormon.approvals.service import STALE_SEC, ApprovalError, Approvals, enough
 from floormon.executor import channel
 from floormon.executor.channel import ChannelError, NonceStore
+from floormon.hardening import switches
 
 MESSAGE_MAX = 16 * 1024
 NOTE_MAX = 200
@@ -56,7 +57,8 @@ def _answer(ok: bool, code: str = "", state: str = "", note: str = "", again: bo
 class Executor:
     def __init__(self, executor: str, key: bytes, repo: Any, handlers: dict[str, Callable[[dict], str]], *,
                  clock: Callable[[], datetime], nonces: NonceStore | None = None,
-                 audit: Callable[..., None] = lambda event, **fields: None) -> None:
+                 audit: Callable[..., None] = lambda event, **fields: None,
+                 on: Callable[[], bool] = switches.remediation_on) -> None:
         if executor not in registry.EXECUTORS:
             raise ChannelError("unknown_executor")
         self.kind = executor
@@ -67,8 +69,12 @@ class Executor:
         self._now = clock
         self._nonces = nonces or NonceStore()
         self._audit = audit
+        self._on = on
 
     def handle(self, raw: object) -> dict:
+        if not self._on():                                    # kill switch FM_REMEDIATION=off
+            self._audit("executor_refused", executor=self.kind, why="remediation_off")
+            return _answer(False, "remediation_off")
         now = self._now()
         try:
             request = channel.check(raw, self._key, self.kind, now)
@@ -188,13 +194,17 @@ class Dispatcher:
     """The control plane: claim the approval (which checks everything again), sign, send."""
 
     def __init__(self, approvals: Approvals, keys: Path, *, clock: Callable[[], datetime],
-                 transport: Callable[[str, bytes, dict], dict] | None = None) -> None:
+                 transport: Callable[[str, bytes, dict], dict] | None = None,
+                 on: Callable[[], bool] = switches.remediation_on) -> None:
+        self._on = on
         self._approvals = approvals
         self._keys = Path(keys)
         self._now = clock
         self._send = transport or (lambda executor, key, request: send(pipe_address(executor), key, request))
 
     def run(self, approval_id: str, args: object) -> dict:
+        if not self._on():                     # before the approval is claimed: it stays unused
+            raise ApprovalError("remediation_off", 503)
         row = self._approvals.consume(approval_id, args)           # raises ApprovalError; burns it only if all is right
         action = registry.lookup(row["action_type"])
         key = channel.read_key(self._keys, action.executor)

@@ -101,9 +101,13 @@ def has_link(text: object) -> bool:
     return isinstance(text, str) and bool(_LINK.search(text))
 
 
+from floormon.hardening.redaction import scrub as _scrub  # noqa: E402
+
+
 def redact(value: object, limit: int, *, lines: bool = False) -> str:
     """For text that leaves the machine: no addresses, mail addresses or long numbers."""
     text = clean(value, limit, lines=lines).replace("<", "(").replace(">", ")")
+    text = _scrub(text)                       # secrets, tokens, phones, cards first (T-64)
     return _LONG_NUMBER.sub("[number]", _IPV4.sub("[ip]", _EMAIL.sub("[email]", text)))
 
 

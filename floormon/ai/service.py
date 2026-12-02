@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from floormon.ai import client, codex_cli
 from floormon.ai.catalogue import SPECS, Spec
+from floormon.hardening import switches
 from floormon.server import ai_config
 
 log = logging.getLogger(__name__)
@@ -253,6 +254,8 @@ def _ready(spec: Spec) -> tuple[str, str]:
 
 
 def _send(spec: Spec, messages: list[dict], system: str, data_class: str) -> dict:
+    if not switches.ai_on():                      # kill switch FM_AI=off (floormon.hardening.switches)
+        raise AIError("ai_off", 503)
     key, model = _ready(spec)
     started = time.monotonic()
     try:

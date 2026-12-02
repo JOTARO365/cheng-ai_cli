@@ -106,7 +106,7 @@ def test_a_department_member_reaches_only_what_is_theirs():
     assert authz.check("mint", "ticket.reassign", "ticket:7").ref == "ticket:7"
     refused(lambda: authz.check("mint", "ticket.reassign", "ticket:8"), "not_yours")      # another department
     refused(lambda: authz.check("nok", "ticket.reassign", "ticket:7"), "not_yours")
-    for action, ref in (("accounts.unlock", "account:mint"), ("accounts.create", "account:mint"),
+    for action, ref in (("accounts.unlock", "account:mint"), ("accounts.create", "account:newbie"),
                         ("policy.change", "policy:mail"), ("probe.read_status", "device:sw-core")):
         refused(lambda: authz.check("mint", action, ref), "role_not_allowed")
 
@@ -252,3 +252,21 @@ def test_the_account_directory_reads_the_real_accounts(monkeypatch):
     accounts.repo.update_user("mint", status="disabled")
     refused(lambda: authz.check("sam", "accounts.unlock", "account:mint"), "target_not_active")
     refused(lambda: authz.check("mint", "ticket.reassign", "ticket:1"), "unknown_target")
+
+
+def test_creating_an_account_needs_a_free_valid_name():
+    authz = Authz(Book())
+    assert authz.check("sam", "accounts.create", "account:newbie").ref == "account:newbie"
+    refused(lambda: authz.check("sam", "accounts.create", "account:mint"), "already_exists")
+    refused(lambda: authz.check("sam", "accounts.create", "account:Bad Name"), "bad_target")
+    assert authz.resolve("accounts.create", "  NewBie ") == "account:newbie"
+    refused(lambda: authz.resolve("accounts.create", "mint"), "already_exists")
+    refused(lambda: authz.resolve("accounts.create", "9lives"), "bad_target")
+    refused(lambda: authz.recheck("sam", "accounts.create", "account:mint"), "already_exists")   # taken while it waited
+
+
+def test_every_action_names_the_argument_that_is_its_target():
+    from floormon.authz.core import TARGET_ARG
+    assert set(TARGET_ARG) == set(registry.ACTIONS)
+    for name, arg in TARGET_ARG.items():
+        assert arg in registry.ACTIONS[name].shown, name

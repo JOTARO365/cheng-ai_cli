@@ -83,6 +83,17 @@ RULES: dict[str, Rule] = {
 }
 
 
+# Which of an action's arguments names its target.  The request form turns what was typed there into
+# one known id, and the id replaces the typed text, so that what the approver reads is what is acted on.
+TARGET_ARG: dict[str, str] = {
+    "probe.read_status": "device", "ticket.reassign": "ticket", "accounts.unlock": "account",
+    "accounts.reset_password": "account", "workspace.restart_service": "service", "accounts.create": "account",
+    "accounts.suspend": "account", "accounts.delete": "account", "accounts.change_role": "account",
+    "policy.change": "policy", "workspace.share_outside": "file", "offboarding.run": "account",
+}
+NEW_ACCOUNT = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+
+
 def rule_gaps() -> list[str]:
     """Actions in the approval table that have no rule here.  Must be empty."""
     return sorted(set(registry.ACTIONS) - set(RULES))
@@ -101,6 +112,13 @@ class Authz:
             raise AuthzError("no_rule")
         if not isinstance(text, str) or not text.strip() or len(text) > 200:
             raise AuthzError("bad_target")
+        if action_type == "accounts.create":                       # a name that is not taken yet
+            name = text.strip().lower()
+            if not NEW_ACCOUNT.match(name):
+                raise AuthzError("bad_target")
+            if self._dir.get("account", name) is not None:
+                raise AuthzError("already_exists", 409)
+            return "account:" + name
         found = self._dir.find(rule.kind, text.strip())[:FIND_MAX]
         if not found:
             raise AuthzError("unknown_target", 404)
@@ -119,6 +137,12 @@ class Authz:
         match = REF.match(ref) if isinstance(ref, str) else None
         if match is None or match.group(1) != rule.kind:
             raise AuthzError("bad_target")
+        if action_type == "accounts.create":                       # the account does not exist yet
+            if not NEW_ACCOUNT.match(match.group(2)):
+                raise AuthzError("bad_target")
+            if self._dir.get("account", match.group(2)) is not None:
+                raise AuthzError("already_exists", 409)
+            return rule, Target("account", match.group(2))
         target = self._dir.get(match.group(1), match.group(2))
         if target is None:
             raise AuthzError("unknown_target", 404)

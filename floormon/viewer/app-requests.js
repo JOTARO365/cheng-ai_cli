@@ -21,6 +21,9 @@
 
   let note = null;                 // {text(), bad}
   let asking = null;               // the id whose password box is open
+  let formOpen = false;            // the "ask for an action" form
+  let formAction = "";
+  let formValues = {};
   let busy = false;
 
   function el(tag, props, ...kids) {
@@ -138,6 +141,43 @@
     return box;
   }
 
+  /** The form for asking: pick an action, fill in what it names.  What is typed for the target is
+   *  turned into one known thing by the server; it is refused when it finds none or more than one. */
+  function form(actions) {
+    const box = el("div", { className: "card wk-card" });
+    if (!formOpen) {
+      box.append(button(t("req.new"), () => { formOpen = true; approvals(); }, "primary"));
+      return box;
+    }
+    const chosen = actions.find((a) => a.action === formAction) || actions[0];
+    formAction = chosen.action;
+    const pick = el("select");
+    pick.setAttribute("aria-label", t("req.pick"));
+    for (const a of actions) {
+      pick.append(el("option", { value: a.action, textContent: t("req.a_" + a.action.replace(".", "_")) + " · " + a.risk }));
+    }
+    pick.value = chosen.action;
+    pick.onchange = () => { formAction = pick.value; formValues = {}; approvals(); };
+    const rows = chosen.shown.map((name) => {
+      const input = el("input", { maxLength: 500, value: formValues[name] || "" });
+      input.setAttribute("aria-label", label(name));
+      input.oninput = () => { formValues[name] = input.value; };
+      return el("label", { className: "ap-field" }, el("span", { textContent: label(name) }), input);
+    });
+    const send = () => act(async () => {
+      const args = {};
+      for (const name of chosen.shown) args[name] = String(formValues[name] || "").trim();
+      await global.apiPost("/api/v1/approval-requests", { action: chosen.action, args });
+      formOpen = false;
+      formValues = {};
+    });
+    box.append(el("b", { textContent: t("req.new") }), pick, ...rows,
+      el("div", { className: "sub", textContent: t("req.form_note") }),
+      el("div", { className: "mon-actions" }, button(t("req.submit"), send, "primary"),
+        button(t("req.cancel"), () => { formOpen = false; approvals(); })));
+    return box;
+  }
+
   async function load() {
     try {
       const { data } = await global.apiFetch("/api/v1/approval-requests");
@@ -166,6 +206,7 @@
     const past = data.requests.filter((r) => r.status !== "open").slice(0, 20);
     parts.push(el("b", { textContent: t("req.title") + " · " + open.length }),
       el("div", { className: "sub", textContent: t("req.note") }));
+    if (data.actions && data.actions.length) parts.push(form(data.actions));
     if (!open.length) parts.push(el("div", { className: "empty-msg", textContent: t("req.none") }));
     parts.push(...open.map(card));
     if (past.length) parts.push(el("b", { textContent: t("req.history") }), ...past.map(card));

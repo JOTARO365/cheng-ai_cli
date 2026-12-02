@@ -416,7 +416,7 @@ PROTECTED = ["/api/v1/status", "/api/v1/incidents", "/api/v1/devices", "/api/v1/
              "/api/v1/notifications", "/api/v1/incidents/history", "/api/v1/users",
              "/api/v1/departments", "/api/v1/teamchat", "/floors/office1.floor.json",
              "/api/v1/floorplans", "/docs", "/openapi.json", "/no-such-path",
-             "/api/v1/approvals", "/api/v1/ai/providers", "/api/v1/approval-requests"]
+             "/api/v1/approvals", "/api/v1/ai/providers", "/api/v1/approval-requests", "/api/v1/hardening/status"]
 
 
 @pytest.mark.parametrize("path", PROTECTED)
@@ -804,3 +804,34 @@ def test_action_requests_through_the_whole_app():
     done = admin.post(f"/api/v1/approval-requests/{card['approval_id']}/approve", json={"seen_hash": card["args_hash"]})
     assert done.status_code == 200 and done.json()["data"]["enough"] is True
     assert _signed_in(app, "mint", MEMBER_PW).get("/api/v1/approval-requests").status_code == 403
+
+
+def test_the_request_form_turns_typed_words_into_one_known_target():
+    app, accounts, _ = _app()
+    staff = _signed_in(app, "sam", STAFF_PW)
+    catalog = staff.get("/api/v1/approval-requests").json()["data"]["actions"]
+    assert {a["action"] for a in catalog} >= {"accounts.create", "accounts.unlock"} and all(a["target_arg"] for a in catalog)
+    # a display name is turned into the account's user name, and that is what the approver reads
+    made = staff.post("/api/v1/approval-requests", json={"action": "accounts.unlock", "args": {"account": "Mint"}})
+    assert made.status_code == 201, made.text
+    # a new account needs a free name; a taken one, a bad one and an unknown device are refused
+    assert staff.post("/api/v1/approval-requests", json={"action": "accounts.create", "args": {
+        "account": "NewBie", "role": "dept_member", "dept": "sales"}}).status_code == 201
+    taken = staff.post("/api/v1/approval-requests", json={"action": "accounts.create", "args": {
+        "account": "mint", "role": "dept_member", "dept": "sales"}})
+    assert taken.status_code == 409 and taken.json()["error"]["code"] == "target_already_exists"
+    unknown = staff.post("/api/v1/approval-requests", json={"action": "probe.read_status", "args": {"device": "sw-core"}})
+    assert unknown.status_code == 404 and unknown.json()["error"]["code"] == "target_unknown_target"
+    shown = {c["action"]: {l["label"]: l["value"] for l in c["lines"]}
+             for c in staff.get("/api/v1/approval-requests").json()["data"]["requests"]}
+    assert shown["accounts.unlock"] == {"account": "mint"} and shown["accounts.create"]["account"] == "newbie"
+
+
+def test_hardening_status_is_for_administrators_only(monkeypatch):
+    monkeypatch.setenv("FM_AI", "off")
+    app, accounts, _ = _app()
+    admin = _signed_in(app, "ada", ADMIN_PW)
+    data = admin.get("/api/v1/hardening/status").json()["data"]
+    assert data["switches"]["ai"] == "off" and data["owners"] == {"active_owners": 1, "warn_single_owner": True}
+    assert _signed_in(app, "sam", STAFF_PW).get("/api/v1/hardening/status").status_code == 403
+    assert _client(app).get("/api/v1/hardening/status").status_code in (401, 403)
