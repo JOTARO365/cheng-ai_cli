@@ -416,7 +416,7 @@ PROTECTED = ["/api/v1/status", "/api/v1/incidents", "/api/v1/devices", "/api/v1/
              "/api/v1/notifications", "/api/v1/incidents/history", "/api/v1/users",
              "/api/v1/departments", "/api/v1/teamchat", "/floors/office1.floor.json",
              "/api/v1/floorplans", "/docs", "/openapi.json", "/no-such-path",
-             "/api/v1/approvals", "/api/v1/ai/providers", "/api/v1/approval-requests", "/api/v1/hardening/status"]
+             "/api/v1/approvals", "/api/v1/ai/providers", "/api/v1/approval-requests", "/api/v1/hardening/status", "/api/v1/ransom"]
 
 
 @pytest.mark.parametrize("path", PROTECTED)
@@ -835,3 +835,21 @@ def test_hardening_status_is_for_administrators_only(monkeypatch):
     assert data["switches"]["ai"] == "off" and data["owners"] == {"active_owners": 1, "warn_single_owner": True}
     assert _signed_in(app, "sam", STAFF_PW).get("/api/v1/hardening/status").status_code == 403
     assert _client(app).get("/api/v1/hardening/status").status_code in (401, 403)
+
+
+def test_the_ransomware_look_through_the_whole_app(tmp_path, monkeypatch):
+    monkeypatch.setattr("floormon.watch.ransom.default_forbidden", lambda: [])      # the temp folder is under AppData
+    folder = tmp_path / "shared"
+    folder.mkdir()
+    (folder / "a.txt").write_text("hello", encoding="utf-8")
+    app, accounts, _ = _app()
+    admin = _signed_in(app, "ada", ADMIN_PW)
+    staff = _signed_in(app, "sam", STAFF_PW)
+    assert staff.get("/api/v1/ransom").status_code == 200
+    assert staff.post("/api/v1/ransom/settings", json={"on": True, "folders": []}).status_code == 403
+    assert _signed_in(app, "mint", MEMBER_PW).get("/api/v1/ransom").status_code == 403
+    assert admin.post("/api/v1/ransom/settings", json={"on": True, "folders": [{"label": "Shared", "path": "C:\\"}]}).status_code == 400
+    done = admin.post("/api/v1/ransom/settings", json={"on": True, "folders": [{"label": "Shared", "path": str(folder)}]})
+    assert done.status_code == 200 and done.json()["data"]["folders"][0]["label"] == "Shared"
+    first = admin.post("/api/v1/ransom/scan", json={}).json()["data"]
+    assert first["opened"] == [] and first["last_look"][str(folder.resolve())]["files"] == 1

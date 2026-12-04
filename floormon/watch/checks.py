@@ -155,7 +155,9 @@ def _private_share(path: str, resolve: Any = socket.getaddrinfo) -> bool:
     would hand this computer's Windows sign-in to whoever runs that server."""
     found = _SHARE.fullmatch(path)
     if not found:
-        return True
+        # a path that is not a plain share is local only if it is not UNC-like at all: the extended and
+        # device forms (\\?\UNC\host\share, \\.\...) reach a server too and are never "local" here
+        return not path.replace("/", "\\").startswith("\\\\")
     try:
         rows = resolve(found.group(1), 445)
         addresses = [ipaddress.ip_address(row[4][0].split("%")[0]) for row in rows]

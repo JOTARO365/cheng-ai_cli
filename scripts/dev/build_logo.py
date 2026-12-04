@@ -33,6 +33,11 @@ def A(x):
     return 56, d(outer) + d(hole)
 def N(x):
     return 56, d([(x,T),(x+18,T),(x+42,T+48),(x+42,T),(x+56,T),(x+56,B),(x+38,B),(x+14,T+28),(x+14,B),(x,B)])
+def X(x):
+    """Two crossing diagonals, 15 wide at the ends like the V (the strokes of the V and the N set the weight)."""
+    w, h = 56, H
+    pts = [(0, 0), (15, 0), (28, .317 * h), (41, 0), (56, 0), (35.5, .5 * h), (56, h), (41, h), (28, .683 * h), (15, h), (0, h), (20.5, .5 * h)]
+    return w, d([(x + px, T + py) for px, py in pts])
 AFTER = {"V": 9, "I": 15, "S": 12, "A": 10, "N": 15}
 
 def smooth(points):
@@ -57,8 +62,8 @@ def C(x):
     rx, ry = 27, (H - SW) / 2; cx = x + SW / 2 + rx; cy = (T + B) / 2
     return 2 * rx + SW, ribbon(ellipse(cx, cy, rx, ry, -42, -318, 14))
 x, parts = 246, []
-for ch in "VISSANIC":
-    w, path = {"V": V, "I": I, "S": S, "A": A, "N": N, "C": C}[ch](x)
+for ch in "VISSANIX":
+    w, path = {"V": V, "I": I, "S": S, "A": A, "N": N, "X": X}[ch](x)
     parts.append(f'<path fill-rule="evenodd" d="{path}"/>'); end = x + w; x = end + AFTER.get(ch, 0)
 word = "".join(parts)
 INK = "#1e4fa8"

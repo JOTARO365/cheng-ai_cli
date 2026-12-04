@@ -506,6 +506,7 @@ def main() -> None:
         profile_file=here.parent / "data" / "profile" / "profiles.json",
         attachments_dir=here.parent / "data" / "attachments",
         insight_file=here.parent / "data" / "insight" / "settings.json",
+        ransom_dir=here.parent / "data" / "ransom",
         assets_file=here.parent / "data" / "assets" / "register.json",
         board_file=here.parent / "data" / "staff" / "board.json",
         moves_file=here.parent / "data" / "devices" / "moves.json",
@@ -541,6 +542,10 @@ def main() -> None:
                 insight, lambda: has_channel(app.state),
                 lambda kind, params: deliver_notice(app.state, kind, params)), name="daily-digest"))
             irc_tasks.append(asyncio.create_task(watch_risks(insight), name="risk-signals"))
+        ransom = getattr(app.state, "ransom", None) if hasattr(app, "state") else None
+        if ransom is not None:
+            from floormon.watch.ransom import watch_ransom
+            irc_tasks.append(asyncio.create_task(watch_ransom(ransom), name="ransom-look"))
         # New staff tickets to the AI, when the owner turned that on.
         approval = getattr(app.state, "auto", None) if hasattr(app, "state") else None
         if approval is not None:

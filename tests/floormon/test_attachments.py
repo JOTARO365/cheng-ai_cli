@@ -424,3 +424,51 @@ def test_memory_store_works_like_the_disk_one():
     assert [m["id"] for m in kept.files(1)] == [meta["id"]] and kept.read(1, meta["id"])[1] == b"x"
     kept.delete(1, meta["id"])
     assert kept.files(1) == []
+
+
+def test_a_slow_check_does_not_hold_up_other_file_operations():
+    """Audit run-2: the checker (a subprocess of up to 20 s) used to run inside the one lock every file
+    operation shares, so one crafted upload stalled every other add, delete and share."""
+    import threading
+
+    class Work:
+        class repo:
+            @staticmethod
+            def get_ticket(ticket_id):
+                return {"ticket_id": ticket_id, "created_by": "mint", "status": "open"}
+
+    started, release = threading.Event(), threading.Event()
+
+    def slow(data, name):
+        if name == "slow.txt":
+            started.set()
+            assert release.wait(10)
+        return None
+
+    kept = Attachments(None, Work, checker=type("C", (), {"CheckError": runner.CheckError, "check": staticmethod(slow)}))
+    first = threading.Thread(target=lambda: kept.add(1, "mint", "slow.txt", b"x", only_own=True))
+    first.start()
+    assert started.wait(5)
+    done = []
+    second = threading.Thread(target=lambda: done.append(kept.add(2, "mint", "quick.txt", b"y", only_own=True)))
+    second.start()
+    second.join(3)
+    assert done, "a second add had to wait for the slow check"            # it would block here before the fix
+    release.set()
+    first.join(5)
+    assert [m["name"] for m in kept.files(1)] == ["slow.txt"]
+
+
+def test_the_count_limit_still_holds_when_checks_overlap():
+    class Work:
+        class repo:
+            @staticmethod
+            def get_ticket(ticket_id):
+                return {"ticket_id": 1, "created_by": "mint", "status": "open"}
+
+    kept = Attachments(None, Work, checker=type("C", (), {"CheckError": runner.CheckError, "check": staticmethod(lambda d, n: None)}))
+    for i in range(FILES_MAX):
+        kept.add(1, "mint", f"f{i}.txt", b"x", only_own=True)
+    with pytest.raises(Exception) as err:
+        kept.add(1, "mint", "one-more.txt", b"x", only_own=True)
+    assert getattr(err.value, "code", "") == "too_many_files"

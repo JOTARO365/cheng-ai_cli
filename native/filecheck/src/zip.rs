@@ -138,21 +138,38 @@ pub fn read_loose(data: &[u8], entry: &Entry, budget: &mut usize) -> Result<(Vec
     if entry.size > limit {
         return Err(Part::TooLarge);
     }
-    let content = match entry.method {
+    // A part may unpack to no more than the size its own header declares: a stream that goes on
+    // past it is damaged, and the work is stopped there rather than at the large general limit.
+    let cap = entry.size.min(limit);
+    let mut spent = 0usize;
+    let result = match entry.method {
         0 => {
-            if raw.len() > limit {
-                return Err(Part::TooLarge);
+            if raw.len() > cap {
+                spent = cap;
+                Err(Part::TooLarge)
+            } else {
+                spent = raw.len();
+                Ok(raw.to_vec())
             }
-            raw.to_vec()
         }
-        8 => inflate::inflate(raw, limit).map_err(|problem| match problem {
-            inflate::Error::Truncated => Part::Truncated,
-            inflate::Error::Invalid => Part::Damaged,
-            inflate::Error::TooLarge => Part::TooLarge,
-        })?,
-        _ => return Err(Part::Unsupported),
+        8 => match inflate::inflate(raw, cap) {
+            Ok(content) => {
+                spent = content.len();
+                Ok(content)
+            }
+            Err(problem) => {
+                spent = cap;                          // work was done up to the cap: it counts, so a failing part cannot restart the allowance
+                Err(match problem {
+                    inflate::Error::Truncated => Part::Truncated,
+                    inflate::Error::Invalid => Part::Damaged,
+                    inflate::Error::TooLarge => Part::Damaged,   // longer than it declared
+                })
+            }
+        },
+        _ => Err(Part::Unsupported),
     };
-    *budget = budget.saturating_sub(content.len());
+    *budget = budget.saturating_sub(spent.max(1));
+    let content = result?;
     if content.len() != entry.size {
         return Err(Part::Damaged);
     }
@@ -248,4 +265,58 @@ pub fn write(parts: &[Out], limit: usize) -> Result<Vec<u8>, &'static str> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One archive part with a local header, a DEFLATE "stored block" of `real` bytes, and an entry
+    /// that declares `declared` bytes.
+    fn part(real: usize, declared: usize) -> (Vec<u8>, Entry) {
+        let mut data = Vec::new();
+        data.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        data.extend_from_slice(&[0u8; 22]);
+        data.extend_from_slice(&0u16.to_le_bytes()); // name length
+        data.extend_from_slice(&0u16.to_le_bytes()); // extra length
+        let mut stream = vec![1u8];
+        stream.extend_from_slice(&(real as u16).to_le_bytes());
+        stream.extend_from_slice(&(!(real as u16)).to_le_bytes());
+        stream.extend(std::iter::repeat(b'a').take(real));
+        let entry = Entry { name: String::new(), method: 8, flags: 0, crc: 0, time: 0, date: 0, compressed: stream.len(), size: declared, offset: 0 };
+        data.extend_from_slice(&stream);
+        (data, entry)
+    }
+
+    #[test]
+    fn a_stream_longer_than_declared_is_stopped_at_the_declared_size_and_charged() {
+        let (data, entry) = part(5000, 10);
+        let mut budget = 1 << 20;
+        assert_eq!(read_loose(&data, &entry, &mut budget).err(), Some(Part::Damaged));
+        assert_eq!(budget, (1 << 20) - 10, "the work done is taken from the budget even though the part failed");
+    }
+
+    #[test]
+    fn failing_parts_cannot_restart_the_allowance() {
+        let (data, entry) = part(5000, 100);
+        let mut budget = 250;
+        let mut results = Vec::new();
+        for _ in 0..5 {
+            results.push(read_loose(&data, &entry, &mut budget).err());
+        }
+        // two parts did 100 bytes of work each and failed; the allowance is then too small for a third,
+        // which is refused before any work is done: failing parts cannot start over with a fresh allowance
+        assert_eq!(budget, 50);
+        assert_eq!(&results[..2], &[Some(Part::Damaged), Some(Part::Damaged)]);
+        assert!(results[2..].iter().all(|r| *r == Some(Part::TooLarge)));
+    }
+
+    #[test]
+    fn an_honest_part_still_reads() {
+        let (data, mut entry) = part(20, 20);
+        entry.crc = crc32(&[b'a'; 20]);
+        let mut budget = 1000;
+        let (content, good) = read_loose(&data, &entry, &mut budget).unwrap();
+        assert_eq!((content.len(), good, budget), (20, true, 980));
+    }
 }

@@ -48,6 +48,7 @@ PUBLIC = frozenset({
     "/auth/google/start", "/auth/google/callback",
     "/api/v1/auth/mode", "/api/v1/auth/login", "/api/v1/auth/logout",
     "/api/v1/auth/me", "/api/v1/auth/password",
+    "/api/v1/setup/state", "/api/v1/setup/claim",       # first run only; this computer only; refuse once an owner exists
 })
 PUBLIC_PREFIXES = ("/viewer/",)
 # Any signed-in user.

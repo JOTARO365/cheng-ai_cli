@@ -153,6 +153,8 @@ def create_app(
     profile_file: "str | os.PathLike | None" = None,
     attachments_dir: "str | os.PathLike | None" = None,
     insight_file: "str | os.PathLike | None" = None,
+    ransom_dir: "str | os.PathLike | None" = None,
+    setup_dir: "str | os.PathLike | None" = None,
     assets_file: "str | os.PathLike | None" = None,
     board_file: "str | os.PathLike | None" = None,
     moves_file: "str | os.PathLike | None" = None,
@@ -737,6 +739,21 @@ def create_app(
             app.include_router(_create_approval_router(
                 approvals=app.state.approvals, accounts=accounts, verifier=_verifier, authz=_authz,
                 allowed_origins=_allowed_origins))
+        from floormon.server.ransom_api import create_router as _create_ransom_router
+        from floormon.watch.ransom import RansomWatch as _RansomWatch
+        app.state.ransom = _RansomWatch(Path(ransom_dir) if ransom_dir else None, store)
+        app.include_router(_create_ransom_router(
+            watch=app.state.ransom, verifier=_verifier, allowed_origins=_allowed_origins))
+        if accounts is not None:
+            from floormon.server.setup_core_api import create_router as _create_setup_core_router
+            from floormon.setup.bootstrap import Bootstrap as _Bootstrap
+            from floormon.setup.config_store import ConfigStore as _ConfigStore
+            app.state.bootstrap = _Bootstrap(accounts, Path(setup_dir) if setup_dir else None,
+                                             audit=lambda event, **fields: log.info("setup: %s", event))
+            app.state.config = _ConfigStore((Path(setup_dir) if setup_dir else Path(__file__).resolve().parents[2] / "data" / "setup") / "config",
+                                            audit=lambda event, **fields: log.info("config: %s %s", event, sorted(fields)))
+            app.include_router(_create_setup_core_router(
+                boot=app.state.bootstrap, config=app.state.config, verifier=_verifier, allowed_origins=_allowed_origins))
         if accounts is not None:
             from floormon.server.hardening_api import create_router as _create_hardening_router
             app.include_router(_create_hardening_router(accounts=accounts, verifier=_verifier))

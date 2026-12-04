@@ -32,6 +32,7 @@ from floormon.work.rules import WorkError
 from floormon.work.triage import clean
 
 log = logging.getLogger(__name__)
+_UNCHECKED = object()      # `_store` makes the report itself unless a caller already did, outside the lock
 
 EXTENSIONS = ("xlsx", "xlsm", "docx", "pptx", "pdf", "csv", "txt", "png", "jpg", "jpeg")
 SIZE_MAX = 10 * 1024 * 1024
@@ -150,8 +151,9 @@ class Attachments:
             self._slots.release()
 
     def _store(self, ticket_id: int, name: str, data: bytes, *, by: str, origin: str,
-               source: str = "") -> dict:
-        report = self._checked(data, name)
+               source: str = "", report: object = _UNCHECKED) -> dict:
+        if report is _UNCHECKED:
+            report = self._checked(data, name)
         meta = {"id": secrets.token_hex(8), "name": name, "ext": _extension(name), "size": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(), "by": by, "at": self._clock(),
                 "origin": origin, "source": source, "report": report}
@@ -173,7 +175,11 @@ class Attachments:
         with self._lock:
             if sum(m["origin"] == "staff" for m in self._metas(ticket_id)) >= FILES_MAX:
                 raise WorkError("too_many_files", 409)
-            return self._public(self._store(ticket_id, name, data, by=by, origin="staff"))
+        report = self._checked(data, name)              # the slow part (a subprocess) runs outside the lock
+        with self._lock:                                # and the count is looked at again before it is written
+            if sum(m["origin"] == "staff" for m in self._metas(ticket_id)) >= FILES_MAX:
+                raise WorkError("too_many_files", 409)
+            return self._public(self._store(ticket_id, name, data, by=by, origin="staff", report=report))
 
     # ── what is shown ───────────────────────────────────────────────────────
 
@@ -299,17 +305,21 @@ class Attachments:
         with self._lock:
             if sum(m["origin"] == "fixed" for m in self._metas(ticket_id)) >= FIXED_MAX:
                 raise WorkError("too_many_files", 409)
-            if not self._slots.acquire(blocking=False):
-                raise WorkError("busy", 429)
-            try:
-                new, _ = self._checker.apply(self._bytes(ticket_id, file_id), cells)
-            except self._checker.CheckError as exc:
-                raise WorkError(exc.code, exc.status) from None
-            finally:
-                self._slots.release()
-            stem = os.path.splitext(meta["name"])[0][: NAME_MAX - 12]
-            return self._public(self._store(ticket_id, f"{stem}.fixed.xlsx", new, by=by, origin="fixed",
-                                            source=file_id))
+        if not self._slots.acquire(blocking=False):
+            raise WorkError("busy", 429)
+        try:
+            new, _ = self._checker.apply(self._bytes(ticket_id, file_id), cells)
+        except self._checker.CheckError as exc:
+            raise WorkError(exc.code, exc.status) from None
+        finally:
+            self._slots.release()
+        stem = os.path.splitext(meta["name"])[0][: NAME_MAX - 12]
+        name = f"{stem}.fixed.xlsx"
+        report = self._checked(new, name)               # subprocesses run outside the lock
+        with self._lock:
+            if sum(m["origin"] == "fixed" for m in self._metas(ticket_id)) >= FIXED_MAX:
+                raise WorkError("too_many_files", 409)
+            return self._public(self._store(ticket_id, name, new, by=by, origin="fixed", source=file_id, report=report))
 
     def rescue(self, ticket_id: int, file_id: str, by: str) -> dict:
         """A new file made of the parts of a damaged archive that still read.  Parts that cannot
@@ -320,15 +330,20 @@ class Attachments:
         with self._lock:
             if sum(m["origin"] == "fixed" for m in self._metas(ticket_id)) >= FIXED_MAX:
                 raise WorkError("too_many_files", 409)
-            if not self._slots.acquire(blocking=False):
-                raise WorkError("busy", 429)
-            try:
-                new, said = self._checker.rescue(self._bytes(ticket_id, file_id))
-            except self._checker.CheckError as exc:
-                raise WorkError(exc.code, exc.status) from None
-            finally:
-                self._slots.release()
-            stem = os.path.splitext(meta["name"])[0][: NAME_MAX - 14]
-            made = self._store(ticket_id, f"{stem}.rescued.{meta['ext']}", new, by=by, origin="fixed", source=file_id)
+        if not self._slots.acquire(blocking=False):
+            raise WorkError("busy", 429)
+        try:
+            new, said = self._checker.rescue(self._bytes(ticket_id, file_id))
+        except self._checker.CheckError as exc:
+            raise WorkError(exc.code, exc.status) from None
+        finally:
+            self._slots.release()
+        stem = os.path.splitext(meta["name"])[0][: NAME_MAX - 14]
+        name = f"{stem}.rescued.{meta['ext']}"
+        report = self._checked(new, name)               # subprocesses run outside the lock
+        with self._lock:
+            if sum(m["origin"] == "fixed" for m in self._metas(ticket_id)) >= FIXED_MAX:
+                raise WorkError("too_many_files", 409)
+            made = self._store(ticket_id, name, new, by=by, origin="fixed", source=file_id, report=report)
             return {"file": self._public(made), "kept": said["kept"], "lost": said["lost_count"],
                     "resummed": said["resummed_count"]}
