@@ -754,6 +754,28 @@ def create_app(
                                             audit=lambda event, **fields: log.info("config: %s %s", event, sorted(fields)))
             app.include_router(_create_setup_core_router(
                 boot=app.state.bootstrap, config=app.state.config, verifier=_verifier, allowed_origins=_allowed_origins))
+        import tempfile as _tempfile
+        from floormon.hardening import switches as _switches
+        from floormon.health import checks as _health, diagnostics as _diagnostics
+        from floormon.health.watch import HealthWatch as _HealthWatch
+        from floormon.server.health_api import create_router as _create_health_router
+        _root = Path(__file__).resolve().parents[2]
+
+        def _look_health() -> dict:
+            return _health.run_all(paths=[_root / "data", _root, Path(_tempfile.gettempdir())], store=store,
+                                   tasks=list(getattr(app.state, "tasks", [])), switch_state=_switches.state())
+
+        def _make_bundle(report: dict) -> bytes:
+            config = getattr(app.state, "config", None)
+            versions = {}
+            for name in (config.names() if config is not None else []):
+                rows = config.history(name)
+                versions[name] = rows[0]["version"] if rows else None
+            return _diagnostics.build(health=report, switch_state=_switches.state(), env_names=sorted(os.environ),
+                                      config_versions=versions, log_lines=list(_diagnostics.RING.lines))
+
+        app.state.health_watch = _HealthWatch(store, _look_health)
+        app.include_router(_create_health_router(look=_look_health, bundle=_make_bundle, verifier=_verifier))
         if accounts is not None:
             from floormon.server.hardening_api import create_router as _create_hardening_router
             app.include_router(_create_hardening_router(accounts=accounts, verifier=_verifier))

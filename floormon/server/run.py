@@ -374,6 +374,8 @@ def _make_accounts(store: Any) -> Any:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    from floormon.health.diagnostics import install_ring
+    install_ring()                                   # the last log lines are kept for the diagnostics bundle
 
     # WHY the FM_ prefix: a generic SERVER_HOST set for another tool must not expose us.
     host = os.getenv("FM_SERVER_HOST", DEFAULT_HOST)
@@ -542,6 +544,11 @@ def main() -> None:
                 insight, lambda: has_channel(app.state),
                 lambda kind, params: deliver_notice(app.state, kind, params)), name="daily-digest"))
             irc_tasks.append(asyncio.create_task(watch_risks(insight), name="risk-signals"))
+        health_watch = getattr(app.state, "health_watch", None) if hasattr(app, "state") else None
+        if health_watch is not None:
+            from floormon.health.watch import watch_health
+            irc_tasks.append(asyncio.create_task(watch_health(health_watch), name="system-health"))
+        app.state.tasks = irc_tasks                  # the health check looks at these
         ransom = getattr(app.state, "ransom", None) if hasattr(app, "state") else None
         if ransom is not None:
             from floormon.watch.ransom import watch_ransom
