@@ -239,6 +239,18 @@ function _zoneOf(dev) {
 // Expose globally for WebSocket / external callers.
 window.setStatuses   = setStatuses;
 window.setZones      = setZones;
+
+/**
+ * Device Audit (T-33): deviceId -> "info"|"low"|"medium"|"high", the worst finding of the last run.  A device with a
+ * low, medium or high finding gets a small square flag with a "!" at its corner (a shape as well as a colour).
+ */
+const _auditFlags = new Map();
+function setAuditFlags(map) {
+  _auditFlags.clear();
+  for (const [id, level] of Object.entries(map || {})) _auditFlags.set(id, level);
+  _safeRender();
+}
+window.setAuditFlags = setAuditFlags;
 window.setDeviceTypes = setDeviceTypes;
 window.ownMap = {
   active: () => _ownMode,
@@ -1289,6 +1301,16 @@ function _drawDevices(svg) {
     _el("circle", { cx, cy, r: BADGE_R,
                     fill: _statusColor(s), stroke: "#ffffff", "stroke-width": 1.5,
                     "stroke-dasharray": lost ? "3 2" : "none" }, g);
+
+    // A finding from the last Device Audit: a square flag at the lower right corner (T-33).
+    const flag = _auditFlags.get(id);
+    if (flag && flag !== "info") {
+      _el("rect", { x: cx + 4, y: cy + 4, width: 10, height: 10, rx: 2, fill: flag === "high" ? "#dc2626" : flag === "medium" ? "#f59e0b" : "#64748b",
+                    stroke: "#ffffff", "stroke-width": 1 }, g);
+      const bang = _el("text", { x: cx + 9, y: cy + 12.5, "text-anchor": "middle", "font-size": 8, "font-weight": 800, fill: "#ffffff" }, g);
+      bang.textContent = "!"; // textContent — safe
+      tip.textContent += " — audit: " + flag;
+    }
 
     // Line-art icon, scaled to fit inside the badge.
     const ig = _el("g", {

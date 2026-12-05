@@ -864,6 +864,14 @@ def create_app(
         app.include_router(_create_zone_router(
             zones=app.state.zones, env_file=(_zone_dir / "zone_env.json") if _zone_dir else Path("zone_env.json"),
             findings=app.state.zone_findings, approvals=getattr(app.state, "approvals", None), verifier=_verifier))
+        from floormon.audit.store import AuditStore as _AuditStore
+        from floormon.server.audit_api import create_router as _create_audit_router
+        _audit_dir = Path(assets_file).parents[1] / "audit" if assets_file else None
+        app.state.audit_store = _AuditStore((_audit_dir / "audit.json") if _audit_dir else None)
+        app.include_router(_create_audit_router(
+            scope_file=(_audit_dir / "audit_scope.yaml") if _audit_dir else Path("audit_scope.yaml"), store=app.state.audit_store,
+            registered=lambda: _device_rows(_floor, user_floors, store), work=app.state.work, verifier=_verifier,
+            allowed_origins=_allowed_origins, zone_of=lambda ip: app.state.zones.zone_of(ip).id))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_qr_router(work=app.state.work, verifier=_verifier))

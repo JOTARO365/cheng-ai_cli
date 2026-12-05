@@ -200,6 +200,10 @@
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 4.5-3.2 8.2-8 9-4.8-.8-8-4.5-8-9V7z"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>
           <span data-i18n="feat.zn">โซนเครือข่าย</span>
         </button>
+        <button class="feat" data-view="v-au" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M8 11h6"/></svg>
+          <span data-i18n="feat.au">ตรวจอุปกรณ์</span>
+        </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -475,6 +479,10 @@
       <section class="view" id="v-zn" hidden>
         <div class="title"><h1 data-i18n="view.zn_title">โซนเครือข่ายและคำขอเข้าถึง</h1><span class="code">FM-ZN</span></div>
         <div class="list" id="znCards"></div>
+      </section>
+      <section class="view" id="v-au" hidden>
+        <div class="title"><h1 data-i18n="view.au_title">ตรวจอุปกรณ์ในเครือข่าย (Device Audit)</h1><span class="code">FM-AU</span></div>
+        <div class="list" id="auCards"></div>
       </section>
 
       <section class="view" id="v-files" hidden>
@@ -889,6 +897,7 @@
 <script src="app-report.js"></script>
 <script src="app-health.js"></script>
 <script src="app-zones.js"></script>
+<script src="app-audit.js"></script>
 <script src="app-assets.js"></script>
 <script src="app-setup.js"></script>
 <script src="app-board.js"></script>
