@@ -1,0 +1,32 @@
+# An example only.  Copy to <data>/departments.yaml and change it.  The real list is the company's own.
+# isolation: 2 is the default (a separate process per department, T-70, not built yet); 1 is for development and is refused
+# for confidential data.  Confidential departments have the tunnel closed unless a person opens it, and never get a shell or the web.
+departments:
+  - id: it
+    name: IT
+    data_class: internal
+    tools: [runbook.read, probe.read_status]
+    accepts_handoff_from: [accounting, hr, production]
+  - id: management
+    name: Management
+    data_class: confidential
+    llm_policy: {provider: local}
+  - id: sales
+    name: Sales
+    data_class: internal
+  - id: accounting
+    name: Accounting
+    data_class: confidential
+    tools: [excel.read]
+    llm_policy: {provider: local}
+    accepts_handoff_from: [it]
+  - id: purchasing
+    name: Purchasing
+    data_class: internal
+  - id: hr
+    name: HR
+    data_class: confidential
+    llm_policy: {provider: local}
+  - id: production
+    name: Production
+    data_class: internal
