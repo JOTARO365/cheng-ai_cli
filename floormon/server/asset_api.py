@@ -82,7 +82,7 @@ def create_router(*, book: AssetBook, ask: Callable[[str], str | None], verifier
             return bad
         await audit.record(request, session, "asset_export", "register")
         return Response(text.encode("utf-8"), media_type="text/csv; charset=utf-8", headers={
-            "Content-Disposition": 'attachment; filename="vissanic-assets.csv"',
+            "Content-Disposition": 'attachment; filename="vissanix-assets.csv"',
             "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
     async def _write(request: Request, action: str, call: Any, *, approve: bool) -> JSONResponse:

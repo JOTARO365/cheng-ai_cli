@@ -96,6 +96,6 @@ def create_router(*, verifier: Any, allowed_origins: frozenset[str]) -> APIRoute
         if path is None:
             return _err("not_found", "no certificate yet", 404)
         return FileResponse(path, media_type="application/x-x509-ca-cert",
-                            filename="vissanic-ca.crt")
+                            filename="vissanix-ca.crt")
 
     return router

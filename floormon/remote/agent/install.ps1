@@ -1,8 +1,8 @@
-# Put the VISSANIC agent on this computer. Run in PowerShell as administrator, from the
-# folder that holds this file, "vissanic-agent.ps1" and the "runbooks" folder:
+# Put the VISSANIX agent on this computer. Run in PowerShell as administrator, from the
+# folder that holds this file, "vissanix-agent.ps1" and the "runbooks" folder:
 #
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Server https://192.168.1.10:8443 `
-#       -Code XXXX -CaFile vissanic-ca.crt
+#       -Code XXXX -CaFile vissanix-ca.crt
 #
 # What it does: trusts the server's certificate authority on this computer, copies the
 # agent to Program Files (only administrators can read or change it), registers this
@@ -17,14 +17,14 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$TaskName = "VISSANIC agent"
-$target = Join-Path $env:ProgramFiles "VISSANIC Agent"
+$TaskName = "VISSANIX agent"
+$target = Join-Path $env:ProgramFiles "VISSANIX Agent"
 $Server = $Server.TrimEnd("/")
 if ($Server -notmatch '^https://') { throw "The server address must start with https://" }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 [Net.WebRequest]::DefaultWebProxy = $null
 
-foreach ($needed in @("vissanic-agent.ps1", "runbooks")) {
+foreach ($needed in @("vissanix-agent.ps1", "runbooks")) {
     if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $needed))) { throw "Missing next to this file: $needed" }
 }
 
@@ -50,7 +50,7 @@ New-Item -ItemType Directory -Path (Join-Path $target "runbooks") -Force | Out-N
 # Lock the folder before anything goes in: SYSTEM and Administrators only.
 & "$env:SystemRoot\System32\icacls.exe" $target /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not protect $target" }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot "vissanic-agent.ps1") -Destination $target
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "vissanix-agent.ps1") -Destination $target
 Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot "runbooks") -Filter "*.ps1" -File |
     Copy-Item -Destination (Join-Path $target "runbooks")
 Get-ChildItem -LiteralPath $target -Recurse -File | Unblock-File
@@ -61,7 +61,7 @@ $reply = Invoke-RestMethod -Uri "$Server/agent/enroll" -Method Post -Body $body 
 $settings = @{ server = $Server; token = $reply.data.token }
 Set-Content -LiteralPath (Join-Path $target "agent.json") -Value (ConvertTo-Json $settings) -Encoding Ascii
 
-$script = Join-Path $target "vissanic-agent.ps1"
+$script = Join-Path $target "vissanix-agent.ps1"
 $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
     -Argument "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File `"$script`""
 $trigger = New-ScheduledTaskTrigger -AtStartup

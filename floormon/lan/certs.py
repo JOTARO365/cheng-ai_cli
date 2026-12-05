@@ -28,7 +28,7 @@ CA_DAYS = 5 * 365
 SERVER_DAYS = 397
 RENEW_BEFORE_DAYS = 30
 NOTHING_BY_NAME = "vissanic.invalid"     # allows no real host name
-SERVER_NAME = "VISSANIC staff page"
+SERVER_NAME = "VISSANIX staff page"
 
 
 def _now() -> datetime:
@@ -62,7 +62,7 @@ def _usage(**wanted: bool) -> x509.KeyUsage:
 
 def _make_authority(now: datetime):
     key = ec.generate_private_key(ec.SECP256R1())
-    name = _name(f"VISSANIC LAN {secrets.token_hex(3)}")
+    name = _name(f"VISSANIX LAN {secrets.token_hex(3)}")
     allowed = [x509.IPAddress(n) for n in (*PRIVATE_NETWORKS, LOOPBACK)]
     certificate = (
         x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())

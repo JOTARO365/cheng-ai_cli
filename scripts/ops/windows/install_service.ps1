@@ -1,9 +1,9 @@
-# install_service.ps1 - make VISSANIC start with this computer, as the Windows service "VISSANIC".
+# install_service.ps1 - make VISSANIX start with this computer, as the Windows service "VISSANIX".
 #
 # DRY RUN BY DEFAULT: it only says what it would do.  Add -Apply to do it; that needs an elevated
 # PowerShell, and it is for the owner or the person who looks after this computer to run.
 # It never prints a password.  It does not start the service; do that yourself when you are ready:
-#   Start-Service VISSANIC
+#   Start-Service VISSANIX
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\ops\windows\install_service.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts\ops\windows\install_service.ps1 -Apply
@@ -21,7 +21,7 @@ param([switch]$Apply, [switch]$Lan, [switch]$Uninstall, [string]$Account = "fm-c
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $python = Join-Path $repo ".venv\Scripts\python.exe"
-$name = "VISSANIC"
+$name = "VISSANIX"
 $secrets = Join-Path $repo "deploy\db\secrets"
 $needed = @("fm_control_password", "fm_audit_writer_password")
 $vault = Join-Path $repo "data\executors\accounts.clixml"
@@ -89,13 +89,13 @@ Run "run the service as $Account (its password is read from the protected file m
     if (-not $known.ContainsKey($Account)) { throw "No stored password for $Account" }
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($known[$Account])
     try {
-        $env:VISSANIC_SERVICE_PW = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-        $env:VISSANIC_SERVICE_ACCOUNT = ".\$Account"
-        & $python -c "import os, win32service as s, win32serviceutil as u; h = s.OpenSCManager(None, None, s.SC_MANAGER_ALL_ACCESS); x = s.OpenService(h, 'VISSANIC', s.SERVICE_ALL_ACCESS); s.ChangeServiceConfig(x, s.SERVICE_NO_CHANGE, s.SERVICE_NO_CHANGE, s.SERVICE_NO_CHANGE, None, None, 0, None, os.environ['VISSANIC_SERVICE_ACCOUNT'], os.environ['VISSANIC_SERVICE_PW'], None)"
+        $env:VISSANIX_SERVICE_PW = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+        $env:VISSANIX_SERVICE_ACCOUNT = ".\$Account"
+        & $python -c "import os, win32service as s, win32serviceutil as u; h = s.OpenSCManager(None, None, s.SC_MANAGER_ALL_ACCESS); x = s.OpenService(h, 'VISSANIX', s.SERVICE_ALL_ACCESS); s.ChangeServiceConfig(x, s.SERVICE_NO_CHANGE, s.SERVICE_NO_CHANGE, s.SERVICE_NO_CHANGE, None, None, 0, None, os.environ['VISSANIX_SERVICE_ACCOUNT'], os.environ['VISSANIX_SERVICE_PW'], None)"
         if ($LASTEXITCODE -ne 0) { throw "Could not set the service account" }
     } finally {
-        Remove-Item Env:\VISSANIC_SERVICE_PW -ErrorAction SilentlyContinue
-        Remove-Item Env:\VISSANIC_SERVICE_ACCOUNT -ErrorAction SilentlyContinue
+        Remove-Item Env:\VISSANIX_SERVICE_PW -ErrorAction SilentlyContinue
+        Remove-Item Env:\VISSANIX_SERVICE_ACCOUNT -ErrorAction SilentlyContinue
         [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
     }
 }
@@ -106,7 +106,7 @@ Run "when the service stops by itself, Windows starts it again after 1 minute (t
 Say ""
 if ($Apply) {
     Say "Done.  Not started.  When you are ready:  Start-Service $name"
-    Say "Logs: data\logs\service.log (the supervisor) and data\logs (the parts).  Windows Event Log, source VISSANIC."
+    Say "Logs: data\logs\service.log (the supervisor) and data\logs (the parts).  Windows Event Log, source VISSANIX."
 } else {
     Say "Nothing was changed.  Add -Apply (elevated) to do the steps above."
 }

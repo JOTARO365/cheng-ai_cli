@@ -47,5 +47,5 @@ def build_kit(folder: Path, authority: Path) -> Path:
     shutil.rmtree(folder, ignore_errors=True)
     shutil.copytree(AGENT_FOLDER, folder)
     shutil.copytree(FOLDER, folder / "runbooks")
-    shutil.copy2(authority, folder / "vissanic-ca.crt")
+    shutil.copy2(authority, folder / "vissanix-ca.crt")
     return folder

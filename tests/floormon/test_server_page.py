@@ -127,7 +127,7 @@ def test_on_off_and_on_again_after_a_restart(tmp_path):
         doors, port = Doors(tmp_path), free_port()
         state = await doors.on(port)
         assert state["running"] and state["url"] == f"https://127.0.0.1:{port}" and state["fingerprint"]
-        assert (tmp_path / "out" / "agent-kit" / "vissanic-ca.crt").is_file()
+        assert (tmp_path / "out" / "agent-kit" / "vissanix-ca.crt").is_file()
         async with doors.client(port) as client:
             assert (await client.get("/health")).status_code == 200
         await doors.controller.close()                      # the system stops
@@ -487,7 +487,7 @@ def test_the_certificate_to_hand_out(tmp_path):
     assert sam.get(PATH + "/certificate").status_code == 404
     site.stand.cert.write_text("CERT")
     found = sam.get(PATH + "/certificate")
-    assert found.text == "CERT" and "vissanic-ca.crt" in found.headers["content-disposition"]
+    assert found.text == "CERT" and "vissanix-ca.crt" in found.headers["content-disposition"]
 
 
 def test_a_refused_change_is_said_and_recorded(tmp_path):

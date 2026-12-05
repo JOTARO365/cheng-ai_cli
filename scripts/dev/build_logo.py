@@ -1,4 +1,4 @@
-"""Builds the VISSANIC master logo SVGs (filled paths only: no text, no strokes) into docs/brand/logo/.
+"""Builds the VISSANIX master logo SVGs (filled paths only: no text, no strokes) into docs/brand/logo/.
 
     python scripts/dev/build_logo.py
 
@@ -82,12 +82,12 @@ SMALL_BODY = "M181 63H195A3 3 0 0 1 198 66V72A3 3 0 0 1 195 75H181A3 3 0 0 1 178
 def svg(vb, body, title):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" role="img"><title>{title}</title>{body}</svg>\n'
 symbol = f'<g fill="{INK}"><path d="{V}"/><path fill-rule="evenodd" d="{SHELL}"/><path fill-rule="evenodd" d="{BODY}"/></g>'
-(OUT / "vissanic-symbol.svg").write_text(svg("40 40 184 176", symbol, "VISSANIC"), encoding="utf-8")
+(OUT / "vissanix-symbol.svg").write_text(svg("40 40 184 176", symbol, "VISSANIX"), encoding="utf-8")
 small = f'<g fill="{INK}"><path d="{V}"/><path fill-rule="evenodd" d="{SMALL_SHELL}"/><path d="{SMALL_BODY}"/></g>'
-(OUT / "vissanic-symbol-small.svg").write_text(svg("40 40 184 176", small, "VISSANIC"), encoding="utf-8")
+(OUT / "vissanix-symbol-small.svg").write_text(svg("40 40 184 176", small, "VISSANIX"), encoding="utf-8")
 wm = f'<g fill="{INK}">{word}</g>'
-(OUT / "vissanic-horizontal.svg").write_text(svg(f"40 40 {end-40:.0f} 176", symbol + wm, "VISSANIC"), encoding="utf-8")
-(OUT / "vissanic-wordmark.svg").write_text(svg(f"246 100 {end-246:.0f} 76", wm, "VISSANIC"), encoding="utf-8")
+(OUT / "vissanix-horizontal.svg").write_text(svg(f"40 40 {end-40:.0f} 176", symbol + wm, "VISSANIX"), encoding="utf-8")
+(OUT / "vissanix-wordmark.svg").write_text(svg(f"246 100 {end-246:.0f} 76", wm, "VISSANIX"), encoding="utf-8")
 # stacked: symbol 1.5x centred above the name
 ww = end - 246; s = 1.5; cw = ww; sym_w = 184 * s
 tx = cw / 2 - 132 * s
@@ -95,5 +95,5 @@ stack = (f'<g transform="translate({tx:.1f} {-40*s+0:.1f}) scale({s})">{symbol}<
          f'<g transform="translate({-246} {264-100+60:.0f})">{wm}</g>')
 # symbol occupies y 0..264 ; name top at 264+60=324? name height 76
 h = 264 + 60 + 76
-(OUT / "vissanic-stacked.svg").write_text(svg(f"0 0 {cw:.0f} {h}", stack.replace(f"{-40*s+0:.1f}", f"{-40*s:.1f}"), "VISSANIC"), encoding="utf-8")
+(OUT / "vissanix-stacked.svg").write_text(svg(f"0 0 {cw:.0f} {h}", stack.replace(f"{-40*s+0:.1f}", f"{-40*s:.1f}"), "VISSANIX"), encoding="utf-8")
 print("end", end, "w", ww, "stack", cw, h)

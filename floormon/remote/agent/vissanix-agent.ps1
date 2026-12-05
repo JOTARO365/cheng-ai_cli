@@ -1,4 +1,4 @@
-# VISSANIC agent: asks the server for work an IT approver has approved, and does it.
+# VISSANIX agent: asks the server for work an IT approver has approved, and does it.
 #
 # It never receives a command. A job names one of the files in .\runbooks and the
 # SHA-256 of the text that was approved; a file that is missing or differs is not

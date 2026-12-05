@@ -26,10 +26,10 @@
 
 4. **ไฟร์วอลล์** (คุณรันเอง ใน PowerShell แบบผู้ดูแล เครือข่ายต้องตั้งเป็น Private):
    ```powershell
-   New-NetFirewallRule -DisplayName "VISSANIC staff" -Direction Inbound -Protocol TCP -LocalPort 8443 -Profile Private -Action Allow
+   New-NetFirewallRule -DisplayName "VISSANIX staff" -Direction Inbound -Protocol TCP -LocalPort 8443 -Profile Private -Action Allow
    ```
-   ถ้า Windows ถามเรื่องอนุญาต Python ให้เลือกเฉพาะเครือข่ายส่วนตัว ยกเลิกภายหลัง: `Remove-NetFirewallRule -DisplayName "VISSANIC staff"`
-5. **ติดตั้งใบรับรอง** `data\lan\vissanic-ca.crt` บนเครื่องของพนักงานเครื่องละครั้ง
+   ถ้า Windows ถามเรื่องอนุญาต Python ให้เลือกเฉพาะเครือข่ายส่วนตัว ยกเลิกภายหลัง: `Remove-NetFirewallRule -DisplayName "VISSANIX staff"`
+5. **ติดตั้งใบรับรอง** `data\lan\vissanix-ca.crt` บนเครื่องของพนักงานเครื่องละครั้ง
    ส่งไฟล์ด้วยช่องทางที่เชื่อถือได้ (แฟลชไดรฟ์, แชร์ในบริษัท) และเทียบลายนิ้วมือกับที่หน้าต่างเซิร์ฟเวอร์แสดง
    - Windows: ดับเบิลคลิกไฟล์ → Install Certificate → Current User → "Place all certificates in the following store" → **Trusted Root Certification Authorities**
    - Android: ตั้งค่า → ความปลอดภัย → ติดตั้งใบรับรอง → **CA certificate**
@@ -63,7 +63,7 @@
 - ระบบสร้างหน่วยออกใบรับรองของตัวเอง กุญแจอยู่ที่ `%LOCALAPPDATA%\vissanic\secrets\lan\` (ไม่เข้ารหัส อยู่ในโปรไฟล์ผู้ใช้ Windows)
 - หน่วยนี้ถูกจำกัดให้รับรองได้เฉพาะที่อยู่วงส่วนตัว ถึงกุญแจรั่วก็ปลอมเว็บบนอินเทอร์เน็ตไม่ได้ (ทดสอบกับ OpenSSL; ยังไม่ได้ทดสอบกับเบราว์เซอร์ทุกตัว) แต่ยังปลอมอุปกรณ์ในวง LAN ได้ ให้รักษากุญแจ
 - ใบรับรองเซิร์ฟเวอร์อายุราว 13 เดือน ต่ออายุเองตอนเปิดระบบ; หน่วยออกอายุ 5 ปี ต่ออายุแล้วต้องติดตั้งใหม่ทุกเครื่อง
-- ถอนความเชื่อถือ: ลบใบรับรอง "VISSANIC LAN ..." ออกจากเครื่องพนักงาน
+- ถอนความเชื่อถือ: ลบใบรับรอง "VISSANIX LAN ..." ออกจากเครื่องพนักงาน
 
 ## ข้อควรระวัง
 - ใครก็ตามในวง LAN (รวม Wi-Fi แขกถ้าอยู่วงเดียวกัน) เปิดหน้าล็อกอินได้ ควรแยก Wi-Fi แขก

@@ -214,7 +214,7 @@ def create_app(
         else build_allowed_origins(public_base_url=public_base_url)
     )
 
-    app = FastAPI(title="VISSANIC", version="0.1.0")
+    app = FastAPI(title="VISSANIX", version="0.1.0")
 
     # ── middleware ─────────────────────────────────────────────────────────
     if accounts is not None:
@@ -617,6 +617,22 @@ def create_app(
         app.include_router(_create_asset_router(
             book=app.state.assets, ask=app.state.addresses.answers_at, verifier=_verifier,
             allowed_origins=_allowed_origins))
+        from floormon.inventory.book import Inventory as _Inventory
+        from floormon.server.inventory_api import create_router as _create_inventory_router
+
+        def _covering(labels, moment):
+            changes = getattr(app.state, "changes", None)          # only there when accounts are
+            try:
+                return changes.covering(labels, moment) if changes is not None else []
+            except Exception:  # noqa: BLE001 - the change store may not be ready: nothing is covered, nothing is claimed
+                return []
+
+        app.state.inventory = _Inventory(
+            Path(assets_file).parents[1] / "inventory" / "inventory.json" if assets_file else None,
+            lambda: app.state.assets.assets(), covering=_covering,
+            audit=lambda event, **fields: log.info("inventory: %s %s", event, sorted(fields)))
+        app.include_router(_create_inventory_router(
+            inventory=app.state.inventory, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.devices.moves import MoveBook as _MoveBook
         from floormon.server.move_api import create_router as _create_move_router
         app.state.moves = _MoveBook(

@@ -287,7 +287,7 @@ def test_a_trusted_certificate_is_said_to_be(tmp_path):
         found = checks.look_cert(cert_item(server.port), datetime.now(timezone.utc), trust)
     finally:
         server.close()
-    assert found["trusted"] is True and found["state"] == "ok" and "VISSANIC LAN" in found["issuer"]
+    assert found["trusted"] is True and found["state"] == "ok" and "VISSANIX LAN" in found["issuer"]
 
 
 def free_port():

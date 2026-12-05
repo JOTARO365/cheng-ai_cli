@@ -1,7 +1,7 @@
 # CHENG AI CLI
 
 > โปรแกรมเดิมที่โปรเจกต์นี้ต่อยอดมา (agent ในเทอร์มินัล) โค้ดอยู่ที่ราก repo เช่น `main.py`, `cheng.py`, `ai/`  
-> ระบบหลักปัจจุบันคือ VISSANIC ดู [README](../README.md)
+> ระบบหลักปัจจุบันคือ VISSANIX ดู [README](../README.md)
 
 A **local-first AI assistant for your terminal** — a small, hand-rolled **agent
 harness** over [Ollama](https://ollama.com) with a full tool belt (files, Excel,

@@ -595,7 +595,7 @@ def main() -> None:
 
             made = here.parent / "data" / "lan"
             controller = Controller(
-                folder=ai_config._secrets_dir() / "lan", publish=made / "vissanic-ca.crt",
+                folder=ai_config._secrets_dir() / "lan", publish=made / "vissanix-ca.crt",
                 kit=made / "agent-kit", make_app=_staff_app,
                 from_command={"address": lan_bind, "port": lan_port} if lan_bind else None)
             app.state.lan = door["lan"] = controller

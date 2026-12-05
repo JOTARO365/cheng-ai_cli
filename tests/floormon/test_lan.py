@@ -608,7 +608,7 @@ def test_asking_for_it(monkeypatch, tmp_path):
     options = launch.parse(["--lan", "127.0.0.1", "--lan-port", str(port)])
     lan = launch.prepare_lan(options)
     assert lan["url"] == f"https://127.0.0.1:{port}"
-    assert lan["authority"] == tmp_path / "data" / "lan" / "vissanic-ca.crt"
+    assert lan["authority"] == tmp_path / "data" / "lan" / "vissanix-ca.crt"
     assert str(tmp_path / "secrets") in str(lan["key"])
     env = launch.build_env(options, "w", 1, None, {}, lan=lan)
     assert env["FM_LAN_BIND"] == "127.0.0.1" and env["FM_LAN_PORT"] == str(port)

@@ -15,7 +15,7 @@
 ## ติดตั้งอย่างไร (คุณทำเอง)
 1. `scripts\ops\windows\setup_executors.ps1 -Apply -CreateAccounts` สร้างบัญชี `fm-core` (ถ้ายังไม่มี) ดู `docs/EXECUTORS.md`
 2. `scripts\ops\windows\install_service.ps1` ดูแผนก่อน แล้ว `... -Apply` (เพิ่ม `-Lan` ถ้าจะเปิดประตูพนักงาน) สคริปต์จะ: เขียน settings, ให้ `fm-core` สิทธิ์แก้ไขโฟลเดอร์ `data` และสิทธิ์อ่าน **เฉพาะ 2 ไฟล์** (`fm_control_password`, `fm_audit_writer_password` ไม่แตะ `pg_superuser_password` และรหัสอื่น), ติดตั้งบริการ (เริ่มอัตโนมัติแบบหน่วงเวลา), ตั้งให้รันเป็น `fm-core` (รหัสผ่านอ่านจากไฟล์ที่ป้องกันไว้ ส่งผ่านตัวแปรของโปรเซสลูกชั่วคราว ไม่ปรากฏในบรรทัดคำสั่ง ไม่แสดง), ตั้ง "ล้มแล้วเริ่มใหม่หลัง 1 นาที (สามครั้ง)"
-3. ยังไม่เริ่ม: เมื่อพร้อมสั่ง `Start-Service VISSANIC` ดู log ที่ `data\logs\service.log` และ Windows Event Log (ที่มา VISSANIC)
+3. ยังไม่เริ่ม: เมื่อพร้อมสั่ง `Start-Service VISSANIX` ดู log ที่ `data\logs\service.log` และ Windows Event Log (ที่มา VISSANIX)
 4. ถอนการติดตั้ง: `install_service.ps1 -Uninstall -Apply` (ข้อมูลกับ log อยู่ต่อ)
 
 ## ข้อควรรู้ก่อนใช้งานจริง

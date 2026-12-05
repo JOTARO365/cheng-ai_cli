@@ -56,7 +56,7 @@ _TEXT = {
         "one_down": "ล่ม: {root} (กระทบ {count} อุปกรณ์)", "one_closed": "ปิดแล้ว: {root}",
         "many": "แจ้งเตือน {total} รายการ (ล่มใหม่ {opened}, ปิด {closed})",
         "mixed": "แจ้งเตือน {total} รายการ",
-        "more": "ยังมีอีก {count} รายการรอส่ง", "footer": "อีเมลนี้ส่งอัตโนมัติจาก VISSANIC",
+        "more": "ยังมีอีก {count} รายการรอส่ง", "footer": "อีเมลนี้ส่งอัตโนมัติจาก VISSANIX",
         "test_subject": "ทดสอบการส่งอีเมล", "test_body": "ถ้าคุณได้รับข้อความนี้ การแจ้งเตือนทางอีเมลใช้งานได้",
     },
     "en": {
@@ -65,7 +65,7 @@ _TEXT = {
         "one_down": "DOWN: {root} ({count} device(s) affected)", "one_closed": "Closed: {root}",
         "many": "{total} alerts ({opened} new, {closed} closed)",
         "mixed": "{total} alerts",
-        "more": "{count} more alert(s) are waiting", "footer": "Sent automatically by VISSANIC",
+        "more": "{count} more alert(s) are waiting", "footer": "Sent automatically by VISSANIX",
         "test_subject": "E-mail test", "test_body": "If you can read this, e-mail alerts work.",
     },
 }
@@ -216,7 +216,7 @@ def _local_time(value: Any) -> str:
 
 def _message(config: MailConfig, subject: str, body: str) -> EmailMessage:
     message = EmailMessage()
-    message["Subject"] = _clean(f"[VISSANIC] {subject}", 150)
+    message["Subject"] = _clean(f"[VISSANIX] {subject}", 150)
     message["From"] = config.sender
     message["To"] = ", ".join(config.recipients)
     message["Date"] = formatdate(localtime=True)

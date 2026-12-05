@@ -50,7 +50,7 @@ foreach ($name in $accounts) {
         $plain = [Convert]::ToBase64String($bytes)
         $secure = ConvertTo-SecureString $plain -AsPlainText -Force
         New-LocalUser -Name $name -Password $secure -PasswordNeverExpires -UserMayNotChangePassword `
-            -Description "VISSANIC service account (docs\EXECUTORS.md)" | Out-Null
+            -Description "VISSANIX service account (docs\EXECUTORS.md)" | Out-Null
         # kept for the administrator who ran this, protected by DPAPI; never shown
         $vault = Join-Path $repo "data\executors\accounts.clixml"
         New-Item -ItemType Directory -Force -Path (Split-Path $vault) | Out-Null

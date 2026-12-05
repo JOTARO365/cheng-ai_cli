@@ -262,7 +262,7 @@
 
   function codeCard() {
     const command = "powershell -ExecutionPolicy Bypass -File install.ps1 -Server " + fresh.server
-      + " -Code " + fresh.code + " -CaFile vissanic-ca.crt";
+      + " -Code " + fresh.code + " -CaFile vissanix-ca.crt";
     const field = el("textarea", { readOnly: true, rows: 3, value: command, spellcheck: false });
     field.setAttribute("aria-label", t("job.command"));
     return el("div", { className: "card wk-card job-card" },

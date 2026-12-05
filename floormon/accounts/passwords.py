@@ -19,7 +19,7 @@ MAX_LENGTH = 128
 _COMMON = frozenset({
     "password12", "password123", "password1234", "1234567890", "12345678901", "123456789012",
     "qwertyuiop", "qwerty12345", "iloveyou123", "admin12345", "administrator", "welcome123",
-    "vissanic123", "letmein1234", "abcd123456", "1q2w3e4r5t", "passw0rd123", "changeme123",
+    "vissanic123", "vissanix123", "letmein1234", "abcd123456", "1q2w3e4r5t", "passw0rd123", "changeme123",
 })
 
 # Hashing is memory-hungry on purpose: only a few at a time on this machine.

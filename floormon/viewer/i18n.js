@@ -1,5 +1,5 @@
 /**
- * i18n.js — Bilingual (Thai / English) support for VISSANIC (T-09d).
+ * i18n.js — Bilingual (Thai / English) support for VISSANIX (T-09d).
  *
  * API (all exposed on window.* for use by non-module scripts):
  *   t(key, vars)   — look up key in current lang; fallback = Thai + console.warn

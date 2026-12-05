@@ -1,16 +1,16 @@
-# โลโก้ VISSANIC และคู่มือใช้งาน
+# โลโก้ VISSANIX และคู่มือใช้งาน
 
 แนวคิด: ตัว **V** ของชื่อ พร้อม **กล้องโดม CCTV** ที่มุมขวาบน (ฐานยึดเพดาน ครอบโดม และตัวกล้องที่อยู่ข้างใน) เหมือนกล้องวงจรปิดที่เฝ้าดูอยู่ ในหน้า login ตัวกล้องหันซ้าย 45° แล้วขวา 45° ภายในโดมเหมือนกล้องกวาดห้อง
-ตัวอักษรของชื่อ (ตัวสุดท้ายเปลี่ยนจาก C เป็น **X** ตามที่เจ้าของสั่ง 2026-12-05 ข้อความชื่อในที่อื่นของระบบยังเป็น VISSANIC) วาดเองเป็นรูปทรง (ไม่ใช้ฟอนต์ ไม่มีข้อความจริงในไฟล์) ไม่มีสิทธิ์ฟอนต์ที่ต้องดูแล
+ตัวอักษรของชื่อ (ตัวสุดท้ายเปลี่ยนจาก C เป็น **X** ตามที่เจ้าของสั่ง 2026-12-05 ข้อความชื่อในที่อื่นของระบบยังเป็น VISSANIX) วาดเองเป็นรูปทรง (ไม่ใช้ฟอนต์ ไม่มีข้อความจริงในไฟล์) ไม่มีสิทธิ์ฟอนต์ที่ต้องดูแล
 
 ## ไฟล์
 | ไฟล์ | ใช้เมื่อ |
 |---|---|
-| `vissanic-horizontal.svg` / `.png` | **โลโก้หลัก** ส่วนหัวเอกสาร เว็บ อีเมล |
-| `vissanic-stacked.svg` / `.png` | พื้นที่เกือบสี่เหลี่ยม เช่น ปกเอกสาร ป้าย |
-| `vissanic-symbol.svg` / `.png` | พื้นที่เล็ก/สี่เหลี่ยม เช่น หัวแอป อวาตาร์ (ตั้งแต่ 32 px ขึ้นไป) |
-| `vissanic-symbol-small.svg` | **ขนาดเล็กกว่า 32 px** (favicon) ตัดรูเลนส์เล็กทิ้ง โดมหนาขึ้นและตัวกล้องใหญ่ขึ้นเพื่อให้ยังเห็นที่ 16 px |
-| `vissanic-wordmark.svg` | ชื่ออย่างเดียว เมื่อสัญลักษณ์อยู่ใกล้ ๆ แล้ว |
+| `vissanix-horizontal.svg` / `.png` | **โลโก้หลัก** ส่วนหัวเอกสาร เว็บ อีเมล |
+| `vissanix-stacked.svg` / `.png` | พื้นที่เกือบสี่เหลี่ยม เช่น ปกเอกสาร ป้าย |
+| `vissanix-symbol.svg` / `.png` | พื้นที่เล็ก/สี่เหลี่ยม เช่น หัวแอป อวาตาร์ (ตั้งแต่ 32 px ขึ้นไป) |
+| `vissanix-symbol-small.svg` | **ขนาดเล็กกว่า 32 px** (favicon) ตัดรูเลนส์เล็กทิ้ง โดมหนาขึ้นและตัวกล้องใหญ่ขึ้นเพื่อให้ยังเห็นที่ 16 px |
+| `vissanix-wordmark.svg` | ชื่ออย่างเดียว เมื่อสัญลักษณ์อยู่ใกล้ ๆ แล้ว |
 | `variants/<ชนิด>/…-black / -white / -mono-1e4fa8` | ขาวดำ, กลับสี (บนพื้นเข้ม), สีหมึกน้ำเงิน ทั้ง SVG และ PNG |
 | `variants/symbol/…-app-icon` | ไอคอนแอปพื้นสี่เหลี่ยมมน (64/256/1024) |
 | `web/` | favicon (`.ico`, 16/32/48 px, `.svg`), apple-touch-icon, icon-192/512, maskable, `site.webmanifest`, `head-snippet.html` |
@@ -20,9 +20,9 @@
 ```
 python scripts/dev/build_logo.py
 cd docs/brand/logo
-export_variants.py vissanic-symbol.svg --title VISSANIC --mono "#1e4fa8" --icon-bg "#1e4fa8" --png 64 256 1024 --out-dir variants/symbol
-export_variants.py vissanic-symbol.svg --title VISSANIC --icon-bg "#1e4fa8" --favicon-source vissanic-symbol-small.svg --web-icons --out-dir web
-export_variants.py vissanic-horizontal.svg --title VISSANIC --only black white mono --mono "#1e4fa8" --png 1200 --out-dir variants/horizontal   # และ stacked, wordmark
+export_variants.py vissanix-symbol.svg --title VISSANIX --mono "#1e4fa8" --icon-bg "#1e4fa8" --png 64 256 1024 --out-dir variants/symbol
+export_variants.py vissanix-symbol.svg --title VISSANIX --icon-bg "#1e4fa8" --favicon-source vissanix-symbol-small.svg --web-icons --out-dir web
+export_variants.py vissanix-horizontal.svg --title VISSANIX --only black white mono --mono "#1e4fa8" --png 1200 --out-dir variants/horizontal   # และ stacked, wordmark
 ```
 
 ## สี
@@ -38,7 +38,7 @@ export_variants.py vissanic-horizontal.svg --title VISSANIC --only black white m
 
 ## พื้นที่ว่างและขนาดเล็กสุด
 - **พื้นที่ว่างรอบโลโก้:** อย่างน้อยครึ่งหนึ่งของความกว้างโดม รอบทั้ง 4 ด้าน (ไม่มีข้อความหรือภาพมาชิด)
-- ขนาดเล็กสุด: โลโก้แนวนอนสูง 32 px (พิมพ์ 10 มม.) · แนวตั้งสูง 56 px · สัญลักษณ์ 24 px ถ้าเล็กกว่านี้ใช้ `vissanic-symbol-small.svg`
+- ขนาดเล็กสุด: โลโก้แนวนอนสูง 32 px (พิมพ์ 10 มม.) · แนวตั้งสูง 56 px · สัญลักษณ์ 24 px ถ้าเล็กกว่านี้ใช้ `vissanix-symbol-small.svg`
 - ตัวอักษรชื่ออ่านชัดตั้งแต่ความสูงโลโก้ 32 px (ความสูงตัวอักษรประมาณ 14 px) ต่ำกว่านั้นใช้สัญลักษณ์อย่างเดียว
 
 ## พื้นหลังที่ใช้ได้
@@ -55,7 +55,7 @@ export_variants.py vissanic-horizontal.svg --title VISSANIC --only black white m
 
 ## ในระบบ
 - หน้า login: โลโก้เต็มเคลื่อนไหว (วาดตัว V, กล้องหันซ้ายขวา, ชื่อเลื่อนออกมาเป็นโครงแล้วลงสี, ขีดเส้นร่างใต้ชื่อ) ไฟล์ `floormon/viewer/login.html` และ `login.js` ผู้ที่ตั้งค่าลดการเคลื่อนไหวจะเห็นภาพสุดท้ายทันที
-- หัวคอนโซล หน้ามอนิเตอร์ หน้าพนักงาน หน้าช่าง: สัญลักษณ์ฝังในหน้า (SVG `currentColor`) คู่กับข้อความ "VISSANIC" จริง
+- หัวคอนโซล หน้ามอนิเตอร์ หน้าพนักงาน หน้าช่าง: สัญลักษณ์ฝังในหน้า (SVG `currentColor`) คู่กับข้อความ "VISSANIX" จริง
 - favicon: ฝังเป็น `data:` ในหน้าที่เซิร์ฟเวอร์หลัก (หน้าพนักงาน/ช่างไม่มี เพราะประตู LAN ไม่อนุญาตรูปจาก data:)
 - ไฟล์ชุดเต็มใน `web/` ยังไม่ได้ผูกกับระบบ ถ้าจะเสิร์ฟเป็นไฟล์ ต้องเพิ่มเส้นทางเสิร์ฟ
 
@@ -64,3 +64,5 @@ export_variants.py vissanic-horizontal.svg --title VISSANIC --only black white m
 - มุมของตัว V ห่างจาก 60° ราว 0.6° (ตั้งใจ คงสัดส่วนที่ออกแบบไว้ ไม่เห็นด้วยตา) ตัว S และ C ประกอบจากเส้นโค้งวงรีสองวง ยังไม่ได้ปรับแบบมืออาชีพสำหรับงานพิมพ์ขนาดใหญ่มาก
 - ทดสอบที่ขนาด 16 px แล้ว (favicon) อ่านออกเป็น V กับโดมกล้อง แต่ยังไม่ได้ทดสอบการปัก การแกะสลัก หรือการพิมพ์จริง
 - สี CMYK/Pantone ยังไม่กำหนด
+
+> ชื่อผลิตภัณฑ์คือ **VISSANIX** (เจ้าของตัดสิน 2026-12-05; เดิมสะกด VISSANIC) ชื่อไฟล์ในโฟลเดอร์นี้เปลี่ยนตามแล้ว

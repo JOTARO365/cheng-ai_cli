@@ -254,6 +254,26 @@ class Changes:
         doc["state"] = "closed"
         return self._save(doc, "closed", by)
 
+    def covering(self, labels: list[str], moment: datetime, slack: timedelta = timedelta(hours=1)) -> list[str]:
+        """Change requests that name one of *labels* in what they affect and whose window (or actual run) includes *moment*,
+        give or take *slack*.  A change that was only asked for, rejected or cancelled covers nothing."""
+        wanted = {self._word(x) for x in labels if x}
+        found = []
+        for doc in self._repo.all():
+            if doc["state"] not in ("approved", "implementing", "verified", "failed", "rolled_back", "closed"):
+                continue
+            if not wanted & {self._word(a) for a in doc["data"]["affected"]}:
+                continue
+            start = rules.when(doc["data"]["planned_start"], "s")
+            end = rules.when(doc["data"]["planned_end"], "e")
+            if doc.get("started"):
+                start = min(start, datetime.fromisoformat(doc["started"]))
+            if doc.get("finished"):
+                end = max(end, datetime.fromisoformat(doc["finished"]))
+            if start - slack <= moment <= end + slack:
+                found.append(doc["change_id"])
+        return found
+
     # ── looking ────────────────────────────────────────────────────────────
     def get(self, change_id: str) -> dict:
         return self._get(change_id)

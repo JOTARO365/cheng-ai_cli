@@ -1,4 +1,4 @@
-"""Start VISSANIC on this machine: chat relay, web server and chat gateway together.
+"""Start VISSANIX on this machine: chat relay, web server and chat gateway together.
 
     .venv\\Scripts\\python.exe -m floormon.launch            (or scripts\\start.ps1)
     ... -m floormon.launch --lan     also let staff report problems from the local network
@@ -61,7 +61,7 @@ def prepare_lan(options: argparse.Namespace) -> dict | None:
         raise LaunchError(f"cannot use {address}:{options.lan_port}: the port is taken, or this "
                           "machine does not have that address") from None
     files = certs.ensure(address, ai_config._secrets_dir() / "lan",
-                         REPO / "data" / "lan" / "vissanic-ca.crt")
+                         REPO / "data" / "lan" / "vissanix-ca.crt")
     return {**files, "address": address, "port": options.lan_port,
             "url": f"https://{address}:{options.lan_port}",
             "agent_kit": agent_kit(files["authority"])}
@@ -89,7 +89,7 @@ def lan_notes(lan: dict) -> list[str]:
         f"to let IT run approved work on a computer, copy this folder to it:  {lan['agent_kit']}",
         "if they cannot connect, allow the port on PRIVATE networks only, in an administrator "
         "PowerShell (this program does not change the firewall):",
-        f'  New-NetFirewallRule -DisplayName "VISSANIC staff" -Direction Inbound -Protocol TCP '
+        f'  New-NetFirewallRule -DisplayName "VISSANIX staff" -Direction Inbound -Protocol TCP '
         f'-LocalPort {lan["port"]} -Profile Private -Action Allow',
     ]
 
@@ -198,7 +198,7 @@ def _stop(processes: list) -> None:
 async def run(options: argparse.Namespace) -> None:
     for port in (options.port, options.chat_port):
         if port_busy(port):
-            raise LaunchError(f"port {port} is already in use; is VISSANIC already running?")
+            raise LaunchError(f"port {port} is already in use; is VISSANIX already running?")
     data = REPO / "data"
     logs, work = data / "logs", data / "run"
     logs.mkdir(parents=True, exist_ok=True)
@@ -225,7 +225,7 @@ async def run(options: argparse.Namespace) -> None:
         await asyncio.to_thread(wait_until_up, options.port, processes)
         for note in notes:
             print("note:", note)
-        print(f"VISSANIC is running:  http://127.0.0.1:{options.port}/viewer/login.html")
+        print(f"VISSANIX is running:  http://127.0.0.1:{options.port}/viewer/login.html")
         for line in lan_notes(lan) if lan else []:
             print(line)
         if lan is None and (address := address_note()):
@@ -244,7 +244,7 @@ async def run(options: argparse.Namespace) -> None:
 
 
 def parse(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="floormon.launch", description="Start VISSANIC on this machine.")
+    parser = argparse.ArgumentParser(prog="floormon.launch", description="Start VISSANIX on this machine.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="web address port (default 8785)")
     parser.add_argument("--chat-port", type=int, default=DEFAULT_CHAT_PORT, help="chat port (default 8766)")
     parser.add_argument("--no-sample", action="store_true", help="do not simulate the sample building")

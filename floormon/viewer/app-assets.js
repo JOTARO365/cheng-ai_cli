@@ -259,7 +259,7 @@
     });
     const box = el("div", { className: "card job-card asset-sheet" }, el("b", { textContent: t("asset.sheet") }),
       sub(t("asset.sheet_note")),
-      el("div", { className: "mon-actions" }, el("a", { className: "btn", href: "/api/v1/assets/export.csv", textContent: t("asset.export"), download: "vissanic-assets.csv" })),
+      el("div", { className: "mon-actions" }, el("a", { className: "btn", href: "/api/v1/assets/export.csv", textContent: t("asset.export"), download: "vissanix-assets.csv" })),
       el("label", { className: "tri-part" }, el("b", { textContent: t("asset.choose") }), pick));
     const result = sheet && sheet.result;
     if (result) {

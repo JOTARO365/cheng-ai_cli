@@ -27,7 +27,7 @@ LINE_MAX = 400
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 _EMAIL = re.compile(r"[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}")
 _LONG_NUMBER = re.compile(r"(?<![\w-])\+?\d(?:[ -]?\d){7,}(?![\w-])")
-README = """VISSANIC diagnostics bundle
+README = """VISSANIX diagnostics bundle
 
 Contains: health.json (disk, memory, database, background jobs), system.json (versions of the program,
 Python and its packages), switches.json (which kill switches are pulled), settings.json (names of FM_*

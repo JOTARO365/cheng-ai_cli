@@ -1,4 +1,4 @@
-"""The VISSANIC Windows service: Windows starts it when the computer starts, with nobody signed in, and
+"""The VISSANIX Windows service: Windows starts it when the computer starts, with nobody signed in, and
 starts it again if it stops.  It only hosts the supervisor (floormon/service/supervisor.py).
 
 Installing, starting, removing (an elevated PowerShell, by the person who looks after this computer):
@@ -23,7 +23,7 @@ from floormon.service import host
 from floormon.service.supervisor import Supervisor
 from floormon.update.apply import UpdateGuard, Updater
 
-NAME = "VISSANIC"
+NAME = "VISSANIX"
 
 
 class _EventLogHandler(logging.Handler):
@@ -34,9 +34,9 @@ class _EventLogHandler(logging.Handler):
             pass
 
 
-class VissanicService(win32serviceutil.ServiceFramework):
+class VissanixService(win32serviceutil.ServiceFramework):
     _svc_name_ = NAME
-    _svc_display_name_ = "VISSANIC IT monitor"
+    _svc_display_name_ = "VISSANIX IT monitor"
     _svc_description_ = "AI IT monitor for a small company: watches devices, tickets and files. Starts with the computer."
 
     def __init__(self, args) -> None:
@@ -51,14 +51,14 @@ class VissanicService(win32serviceutil.ServiceFramework):
 
     def SvcDoRun(self) -> None:
         handler = _EventLogHandler()
-        handler.setFormatter(logging.Formatter("VISSANIC: %(message)s"))
+        handler.setFormatter(logging.Formatter("VISSANIX: %(message)s"))
         logging.getLogger("floormon.service").addHandler(handler)
         logging.getLogger("floormon.service").setLevel(logging.INFO)
         servicemanager.LogMsg(servicemanager.EVENTLOG_INFORMATION_TYPE, servicemanager.PYS_SERVICE_STARTED, (self._svc_name_, ""))
         try:
             args = host.read_args()
         except ValueError as exc:
-            servicemanager.LogErrorMsg(f"VISSANIC: the service settings are not valid ({exc}); not started")
+            servicemanager.LogErrorMsg(f"VISSANIX: the service settings are not valid ({exc}); not started")
             self.ReportServiceStatus(win32service.SERVICE_STOPPED, win32ExitCode=1)
             return
         worker = threading.Thread(target=lambda: Supervisor(lambda: host.LauncherChild(args), guard=UpdateGuard(Updater(host.REPO))).run(self._stopping), name="supervisor")
@@ -69,4 +69,4 @@ class VissanicService(win32serviceutil.ServiceFramework):
 
 
 if __name__ == "__main__":
-    win32serviceutil.HandleCommandLine(VissanicService)
+    win32serviceutil.HandleCommandLine(VissanixService)

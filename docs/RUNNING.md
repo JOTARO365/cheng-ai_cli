@@ -1,10 +1,10 @@
-# เปิดระบบ VISSANIC บนเครื่องนี้
+# เปิดระบบ VISSANIX บนเครื่องนี้
 
 ## เปิด
 - ดับเบิลคลิก `scripts\start.cmd` หรือ
 - ใน PowerShell: `powershell -ExecutionPolicy Bypass -File scripts\start.ps1`
 
-รอจนขึ้น `VISSANIC is running` แล้วเปิด http://127.0.0.1:8785/viewer/login.html
+รอจนขึ้น `VISSANIX is running` แล้วเปิด http://127.0.0.1:8785/viewer/login.html
 หน้าต่างต้องเปิดค้างไว้ **หยุดด้วย Ctrl+C** (หยุดครบทั้งเว็บเซิร์ฟเวอร์ แชท และตัวส่งต่อแชท)
 
 ## สิ่งที่สคริปต์ทำ

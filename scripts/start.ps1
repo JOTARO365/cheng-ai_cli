@@ -1,4 +1,4 @@
-# start.ps1 - start VISSANIC on this machine (real sign-in, PostgreSQL, team chat).
+# start.ps1 - start VISSANIX on this machine (real sign-in, PostgreSQL, team chat).
 # Usage, from anywhere:  powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 # Options are passed on: --no-sample  --floor-ai  --lan [address]  --lan-port 8443
 #                        --port 8785  --chat-port 8766

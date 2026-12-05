@@ -59,7 +59,7 @@ def create_router(*, look: Callable[[], dict], bundle: Callable[[dict], bytes], 
         await audit.record(request, who, "diagnostics_bundle", "download", bytes=len(data))
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
         return Response(content=data, media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="vissanic-diagnostics-{stamp}.zip"',
+                        headers={"Content-Disposition": f'attachment; filename="vissanix-diagnostics-{stamp}.zip"',
                                  "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     return router

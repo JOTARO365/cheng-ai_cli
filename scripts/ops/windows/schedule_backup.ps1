@@ -1,4 +1,4 @@
-# schedule_backup.ps1 - run the VISSANIC backup every day as a Windows scheduled task.
+# schedule_backup.ps1 - run the VISSANIX backup every day as a Windows scheduled task.
 #
 # DRY RUN BY DEFAULT.  -Apply needs an elevated PowerShell.  The task runs as the local account fm-core
 # (the service account), at the hour you give, and writes data\backups\.  It does not copy anywhere else:
@@ -13,7 +13,7 @@ param([string]$At = "02:30", [switch]$Apply, [switch]$Remove, [string]$Account =
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $python = Join-Path $repo ".venv\Scripts\python.exe"
-$name = "VISSANIC backup"
+$name = "VISSANIX backup"
 function Say($t) { Write-Host $t }
 
 if ($Remove) {

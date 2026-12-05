@@ -17,9 +17,9 @@
 
 ## ใช้อย่างไร
 ```
-.venv\Scripts\python.exe -m floormon.update keygen --out D:\keys\vissanic        (ครั้งเดียว เก็บ private.key ไว้ที่ปลอดภัย)
-copy D:\keys\vissanic\public.key deploy\update\trusted_public.key                  (บนเครื่องที่จะติดตั้ง)
-.venv\Scripts\python.exe -m floormon.update build --version 1.0.1 --key D:\keys\vissanic\private.key --out update.zip
+.venv\Scripts\python.exe -m floormon.update keygen --out D:\keys\vissanix        (ครั้งเดียว เก็บ private.key ไว้ที่ปลอดภัย)
+copy D:\keys\vissanix\public.key deploy\update\trusted_public.key                  (บนเครื่องที่จะติดตั้ง)
+.venv\Scripts\python.exe -m floormon.update build --version 1.0.1 --key D:\keys\vissanix\private.key --out update.zip
 .venv\Scripts\python.exe -m floormon.update verify update.zip
 .venv\Scripts\python.exe -m floormon.update apply update.zip
 .venv\Scripts\python.exe -m floormon.update status | confirm | rollback
@@ -28,6 +28,6 @@ copy D:\keys\vissanic\public.key deploy\update\trusted_public.key               
 
 ## สิ่งที่ไม่ครอบคลุม (ตั้งใจ)
 - **Migration ฐานข้อมูล:** แพ็กเกจไม่รัน migration และ rollback ไม่ย้อน migration ที่ลงไปแล้ว อัปเดตที่ต้องมี migration ให้ลง migration แยกโดยผู้ดูแลและออกแบบให้เวอร์ชันเก่ายังใช้ได้
-- **ตัวบริการเอง** (`floormon/service/`) ถูกโหลดอยู่ในโปรเซสของบริการ ถ้าอัปเดตแก้ไฟล์นั้น ต้องรีสตาร์ตบริการ (`Restart-Service VISSANIC`) จึงมีผล
+- **ตัวบริการเอง** (`floormon/service/`) ถูกโหลดอยู่ในโปรเซสของบริการ ถ้าอัปเดตแก้ไฟล์นั้น ต้องรีสตาร์ตบริการ (`Restart-Service VISSANIX`) จึงมีผล
 - ไม่มีการเก็บ public key ไว้หลายดอก/การหมุนคีย์ ถ้า private key รั่วต้องเปลี่ยนไฟล์ public key ด้วยมือ
 - เครื่องทดสอบที่ลงจริงด้วยอัปเดตที่จงใจให้พัง ยังไม่ได้ทำ (ทดสอบแล้วในโฟลเดอร์จำลอง)

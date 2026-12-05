@@ -185,7 +185,7 @@ def test_deliver_logs_in_and_sends(tmp_path, smtp):
                                 "ts": "2026-12-01T07:00:00+00:00"}])
     assert deliver(config, message) == ""
     (got,) = smtp.messages
-    assert _subject(got) == "[VISSANIC] ล่ม: sw-core (กระทบ 2 อุปกรณ์)"
+    assert _subject(got) == "[VISSANIX] ล่ม: sw-core (กระทบ 2 อุปกรณ์)"
     assert "sw-core, pc-1" in _text(got)
     assert sum(c.startswith("rcpt") or c.startswith("RCPT") for c in smtp.commands) == 2
 
@@ -230,7 +230,7 @@ def test_several_alerts_share_one_message():
     items.append({"kind": "incident_closed", "root": "d9", "affected": ["d9"], "ts": "x",
                   "note": "ปิดโดยผู้ใช้ somchai"})
     message = compose(_config(language="en"), items, waiting=4)
-    assert _subject(message) == "[VISSANIC] 3 alerts (2 new, 1 closed)"
+    assert _subject(message) == "[VISSANIX] 3 alerts (2 new, 1 closed)"
     body = message.get_content()
     assert "ปิดโดยผู้ใช้ somchai" in body and "4 more alert(s)" in body
 

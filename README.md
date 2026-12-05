@@ -1,4 +1,4 @@
-# VISSANIC — AI IT monitor สำหรับบริษัทขนาดเล็ก
+# VISSANIX — AI IT monitor สำหรับบริษัทขนาดเล็ก
 
 ดูสถานะเครือข่ายจาก **ผังชั้นของจริง** รู้ว่าอะไรล่ม ที่ห้องไหน แล้วตามงานต่อจนปิดได้ในที่เดียว
 สำหรับฝ่าย IT ที่มีคนน้อย ใช้ได้ทั้งภาษาไทยและอังกฤษ
@@ -150,7 +150,7 @@ JavaScript ผ่าน 932 ข้อ บางชุดต้องมี Postg
 
 | โฟลเดอร์ | เนื้อหา |
 |---|---|
-| `floormon/` | ระบบ VISSANIC: server, viewer, ผังของผู้ใช้, analyzer, บัญชี, AI, ตั๋วงาน |
+| `floormon/` | ระบบ VISSANIX: server, viewer, ผังของผู้ใช้, analyzer, บัญชี, AI, ตั๋วงาน |
 | `floormon/store/migrations/` | โครงสร้างฐานข้อมูล |
 | `deploy/`, `scripts/` | PostgreSQL ใน Docker และสคริปต์เปิดระบบ |
 | `tests/` | ชุดทดสอบ |

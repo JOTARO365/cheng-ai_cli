@@ -219,6 +219,6 @@ def test_the_windows_service_module_loads_but_installs_nothing():
         pytest.skip("Windows only")
     import importlib
     module = importlib.import_module("floormon.service.windows_service")
-    assert module.VissanicService._svc_name_ == "VISSANIC" and module.NAME == "VISSANIC"
+    assert module.VissanixService._svc_name_ == "VISSANIX" and module.NAME == "VISSANIX"
     source = Path(module.__file__).read_text(encoding="utf-8")
     assert "install" not in source.split("def SvcDoRun")[1].split("if __name__")[0].lower()      # nothing in the run path installs anything

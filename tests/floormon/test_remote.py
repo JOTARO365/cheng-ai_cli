@@ -564,7 +564,7 @@ def test_the_agent_kit_holds_what_the_installer_needs(monkeypatch, tmp_path):
     lan = launch.prepare_lan(launch.parse(["--lan", "127.0.0.1", "--lan-port", str(port)]))
     kit = lan["agent_kit"]
     assert {p.name for p in kit.iterdir()} == {
-        "install.ps1", "uninstall.ps1", "vissanic-agent.ps1", "runbooks", "vissanic-ca.crt"}
+        "install.ps1", "uninstall.ps1", "vissanix-agent.ps1", "runbooks", "vissanix-ca.crt"}
     for runbook in catalogue.listed():
         copied = (kit / "runbooks" / f"{runbook['id']}.ps1").read_bytes()
         assert hashlib.sha256(copied).hexdigest() == runbook["sha256"]
@@ -597,7 +597,7 @@ class Served:
             if self.server.started:
                 break
             time.sleep(0.05)
-        self.folder = tmp_path / "VISSANIC Agent"             # a space, like Program Files
+        self.folder = tmp_path / "VISSANIX Agent"             # a space, like Program Files
         shutil.copytree(catalogue.AGENT_FOLDER, self.folder)
         shutil.copytree(catalogue.FOLDER, self.folder / "runbooks")
         _, secret = self.site.remote.add_computer("boss", "PC-TEST")
@@ -613,7 +613,7 @@ class Served:
         env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
         return subprocess.run(
             [POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
-             "-File", str(self.folder / "vissanic-agent.ps1"), "-Once", *switches],
+             "-File", str(self.folder / "vissanix-agent.ps1"), "-Once", *switches],
             capture_output=True, timeout=90, env=env, stdin=subprocess.DEVNULL)
 
     def job(self, job):

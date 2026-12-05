@@ -1,4 +1,4 @@
-# run_demo.ps1 - start the VISSANIC demo server (R.P.D. floors, lab simulation, mock API).
+# run_demo.ps1 - start the VISSANIX demo server (R.P.D. floors, lab simulation, mock API).
 # Local demo only: binds 127.0.0.1, stub login + mock API are refused on any other host.
 # Usage (from repo root):  powershell -ExecutionPolicy Bypass -File scripts\dev\run_demo.ps1
 # Stop: Ctrl+C in this window.
@@ -22,7 +22,7 @@ $env:FM_LAB_SCENARIO      = "floormon/lab/scenarios/rpd_all_ok.json"
 $env:FM_FLOOR_AI          = "codex"  # "add floor": Codex CLI draws rooms from a picture (sent to OpenAI)
 
 Write-Host ""
-Write-Host "VISSANIC demo server -> http://127.0.0.1:8765" -ForegroundColor Cyan
+Write-Host "VISSANIX demo server -> http://127.0.0.1:8765" -ForegroundColor Cyan
 Write-Host "  App (blueprint):  http://127.0.0.1:8765/viewer/app.html"
 Write-Host "  Classic viewer:   http://127.0.0.1:8765/viewer/index.html?building=rpd"
 Write-Host "  Break a device (2nd window): .\.venv\Scripts\python.exe -m floormon.lab down sw-core --scenario $env:FM_LAB_SCENARIO"

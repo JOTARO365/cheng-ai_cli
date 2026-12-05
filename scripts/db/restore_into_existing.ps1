@@ -1,4 +1,4 @@
-# restore_into_existing.ps1 - put the VISSANIC database ("cheng" and its fm_* roles) into an existing
+# restore_into_existing.ps1 - put the VISSANIX database ("cheng" and its fm_* roles) into an existing
 # PostgreSQL server, for example the Windows service on port 5432.
 #
 # DRY RUN BY DEFAULT.  Add -Apply to do it.  It asks for the server's superuser password at the prompt

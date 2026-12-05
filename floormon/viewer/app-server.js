@@ -111,11 +111,11 @@
   }
 
   function steps() {
-    const command = 'New-NetFirewallRule -DisplayName "VISSANIC staff" -Direction Inbound -Protocol TCP -LocalPort '
+    const command = 'New-NetFirewallRule -DisplayName "VISSANIX staff" -Direction Inbound -Protocol TCP -LocalPort '
       + state.port + " -Profile Private -Action Allow";
     const download = el("a", { className: "btn", href: "/api/v1/server/lan/certificate",
       textContent: t("srv.download_ca") });
-    download.setAttribute("download", "vissanic-ca.crt");
+    download.setAttribute("download", "vissanix-ca.crt");
     const parts = [
       el("div", { className: "srv-step" }, el("b", { textContent: t("srv.step_ip") }), sub(t("srv.step_ip_how"))),
       el("div", { className: "srv-step" }, el("b", { textContent: t("srv.step_firewall") }),

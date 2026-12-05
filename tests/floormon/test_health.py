@@ -240,5 +240,5 @@ def test_health_and_the_bundle_through_the_whole_app(tmp_path):
     assert other_computer.get("/api/v1/health").status_code in (401, 403)
     download = admin.get("/api/v1/health/diagnostics")
     assert download.status_code == 200 and download.headers["content-type"] == "application/zip"
-    assert "vissanic-diagnostics-" in download.headers["content-disposition"] and download.headers["cache-control"] == "no-store"
+    assert "vissanix-diagnostics-" in download.headers["content-disposition"] and download.headers["cache-control"] == "no-store"
     assert "README.txt" in zipfile.ZipFile(io.BytesIO(download.content)).namelist()
