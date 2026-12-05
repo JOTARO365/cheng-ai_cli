@@ -252,6 +252,8 @@ def test_the_fleet_puts_the_devices_that_need_attention_first_and_skips_ones_wit
     fleet = book.fleet()
     assert [d["device_id"] for d in fleet["devices"]][0] == "pc-1" and fleet["devices"][0]["drift"] == 1
     assert {d["device_id"] for d in fleet["devices"]} == {"pc-1", "srv-1", "prn-1"}
+    other = [d for d in fleet["devices"] if d["device_id"] == "prn-1"][0]
+    assert other["drift"] == 0 and not other["config_reported"]            # never reported is not "off the baseline"
 
 
 def test_the_history_is_capped(book, clock):
@@ -292,6 +294,7 @@ def test_the_router_checks_roles_origin_and_input(tmp_path, clock):
     assert client.post("/api/v1/inventory/pc-1/lifecycle", json={"stage": "retired"}, headers=headers).json()["data"]["stage"] == "retired"
     listing = client.get("/api/v1/inventory").json()["data"]
     assert listing["baselines"]["b"]["version"] == 1 and any(d["device_id"] == "pc-1" for d in listing["devices"])
+    assert listing["me"] == {"sub": "admin1", "role": "it_admin"}
     assert client.get("/api/v1/inventory/pc-1").json()["data"]["software"]["count"] == 1
     Verifier.who = {"user_id": "u", "role": "dept_member"}
     assert client.get("/api/v1/inventory").status_code == 403

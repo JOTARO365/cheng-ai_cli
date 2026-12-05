@@ -316,6 +316,8 @@ const _VIEW_LOADERS = {
   "v-sum": function () { if (window.insightViews) window.insightViews.show(); },
   "v-chg": function () { if (window.changeViews) window.changeViews.show(); },
   "v-prb": function () { if (window.problemViews) window.problemViews.show(); },
+  "v-inv": function () { if (window.inventoryViews) window.inventoryViews.show(); },
+  "v-rep": function () { if (window.reportViews) window.reportViews.show(); },
   // Settings sidebar views
   "v-users":  function () {
     if (window.accountViews && window.accountViews.active()) window.accountViews.users();

@@ -961,3 +961,5 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .chg-field { display: flex; flex-direction: column; gap: 4px; }
 .chg-field input, .chg-field textarea, .chg-field select, .job-card > label input[type="text"], .job-card > label textarea { max-width: 100%; width: 100%; box-sizing: border-box; font: inherit; }
 .job-card > .mon-actions > input[type="text"] { flex: 1 1 220px; min-width: 160px; }
+/* The executive report holds risk and cost: owner and IT administrators only (the server refuses the others too) */
+:root[data-role="it_staff"] .feat[data-view="v-rep"] { display: none; }

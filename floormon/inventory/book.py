@@ -241,7 +241,7 @@ class Inventory:
             out.append({"device_id": view["device_id"], "name": view["name"], "kind": view["kind"], "stage": view["lifecycle"]["stage"],
                         "lifecycle_flags": view["lifecycle"]["flags"], "end_of_life": view["lifecycle"]["end_of_life"], "software_reported": bool(view["software"]["reported_at"]),
                         "config_reported": bool(view["config"]["reported_at"]),
-                        "software_flags": len(view["software"]["flags"]), "drift": len(view["config"]["drift"]),
+                        "software_flags": len(view["software"]["flags"]), "drift": sum(d["state"] == "differs" for d in view["config"]["drift"]),
                         "unplanned_recent": len(view["unplanned_recent"])})
         with self._lock:
             return {"devices": sorted(out, key=lambda d: (-(d["drift"] + d["software_flags"] + d["unplanned_recent"]), d["name"].casefold())),

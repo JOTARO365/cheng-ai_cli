@@ -58,11 +58,13 @@ def create_router(*, inventory: Inventory, verifier: Any, allowed_origins: froze
 
     @router.get("")
     async def fleet(request: Request) -> JSONResponse:
-        _, refused = _refuse(request, write=False)
+        session, refused = _refuse(request, write=False)
         if refused:
             return refused
         found, bad = await _do(inventory.fleet)
-        return bad if bad is not None else _ok(found)
+        if bad is not None:
+            return bad
+        return _ok({**found, "me": {"sub": session.get("user_id"), "role": session.get("role")}})
 
     @router.get("/{device_id}")
     async def one(device_id: str, request: Request) -> JSONResponse:
