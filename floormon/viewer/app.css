@@ -956,3 +956,8 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .ap-left { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
 .ap-field { display: grid; grid-template-columns: 9em 1fr; gap: 10px; align-items: center; margin: 6px 0; font-size: 13px; }
 .ap-field span { color: var(--ink-soft); }
+
+/* Change and problem pages */
+.chg-field { display: flex; flex-direction: column; gap: 4px; }
+.chg-field input, .chg-field textarea, .chg-field select, .job-card > label input[type="text"], .job-card > label textarea { max-width: 100%; width: 100%; box-sizing: border-box; font: inherit; }
+.job-card > .mon-actions > input[type="text"] { flex: 1 1 220px; min-width: 160px; }

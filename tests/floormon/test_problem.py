@@ -215,7 +215,8 @@ def test_a_resolved_problem_closes_only_after_a_quiet_period_and_only_by_an_admi
 def test_if_the_pattern_comes_back_the_problem_is_opened_again_and_the_old_confirmation_is_gone(problems, clock, world):
     doc = confirmed(problems)
     problems.resolve(doc["problem_id"], fix_change="c-ok", **IT)
-    clock.now += timedelta(days=QUIET_DAYS + 1)                                  # quiet period passed, but the pattern is in the signals
+    clock.now += timedelta(days=QUIET_DAYS + 1)                                  # quiet period passed...
+    world.signals = [dict(world.signals[0], incidents=[*world.signals[0]["incidents"], "dddddddd-9999"])]      # ...but a new incident was counted
     with pytest.raises(ProblemError, match="recurred"):
         problems.close(doc["problem_id"], **ADMIN)
     again = problems.get(doc["problem_id"])
@@ -233,7 +234,7 @@ def test_the_sweep_closes_quiet_problems_reopens_returning_ones_and_flags_old_kn
     problems.confirm_cause(back["problem_id"], evidence="Measured before and after", **ADMIN)
     problems.resolve(back["problem_id"], fix_note="Replaced the power supply of the scanner.", **IT)
     old = Problems(problems._repo, clock=clock, tell_owner=told.append, signals=lambda: world.signals, change_of=lambda c: world.changes.get(c))
-    world.signals = [dict(world.signals[0], subject="scanner-1")]                 # the first pattern is gone, the second is back
+    world.signals = [dict(world.signals[0], subject="scanner-1", incidents=["cccccccc-3333", "eeeeeeee-4444"])]     # the first pattern is gone, the second has a new incident
     clock.now += timedelta(days=QUIET_DAYS + 1)
     result = old.sweep()
     assert result["closed"] == 1 and result["reopened"] == 1
@@ -333,3 +334,19 @@ def test_the_router_reads_the_session_and_takes_counts_from_the_system_not_the_r
     assert listing["ready"] and listing["can_write"] and len(listing["problems"]) == 1
     Verifier.who = {"user_id": "u", "role": "dept_member"}
     assert client.get("/api/v1/problems").status_code == 403
+
+
+def test_a_pattern_still_inside_its_window_made_of_the_same_old_records_has_not_come_back(problems, clock, world):
+    doc = confirmed(problems)
+    problems.resolve(doc["problem_id"], fix_change="c-ok", **IT)                 # the signal still lists the same incidents and tickets
+    clock.now += timedelta(days=QUIET_DAYS + 1)
+    assert problems.sweep()["reopened"] == 0 and problems.get(doc["problem_id"])["state"] == "closed"
+    # and one more run of the same old records, a day after the fix, does not reopen it either
+    again = Problems(MemoryRepo(), clock=clock, signals=lambda: world.signals, change_of=lambda cid: world.changes.get(cid))
+    made = again.from_signal(key="device_incidents|printer-2f", **IT)
+    again.investigate(made["problem_id"], **IT)
+    again.note_cause(made["problem_id"], root_cause=CAUSE, workaround=WORK, **IT)
+    again.confirm_cause(made["problem_id"], evidence="Measured before and after", **ADMIN)
+    again.resolve(made["problem_id"], fix_note="Replaced the uplink cable on the first floor.", **IT)
+    clock.now += timedelta(days=1)
+    assert again.sweep()["reopened"] == 0 and again.get(made["problem_id"])["state"] == "resolved"

@@ -745,6 +745,8 @@ def create_app(
             from floormon.approvals.service import Approvals as _Approvals
             from floormon.authz.core import AccountsDirectory as _Directory, Authz as _Authz, approval_hooks as _hooks
             from floormon.server.approval_api import create_router as _create_approval_router
+            from floormon.server.stepup import StepUp as _StepUp
+            _step = _StepUp()                    # shared by the approval requests and the changes
             _authz = _Authz(_Directory(accounts, app.state.work))
             _before, _again = _hooks(_authz)
             _apool = getattr(store, "pool", None)
@@ -754,7 +756,7 @@ def create_app(
                 audit=lambda event, **fields: log.info("approvals: %s %s", event, sorted(fields)))
             app.include_router(_create_approval_router(
                 approvals=app.state.approvals, accounts=accounts, verifier=_verifier, authz=_authz,
-                allowed_origins=_allowed_origins))
+                allowed_origins=_allowed_origins, step_up=_step))
             from floormon.change import repo as _change_repo
             from floormon.change.service import Changes as _Changes
             from floormon.server.change_api import create_router as _create_change_router
@@ -762,7 +764,7 @@ def create_app(
                 _change_repo.PgRepo(_apool) if _apool is not None else _change_repo.MemoryRepo(),
                 audit=lambda event, **fields: log.info("changes: %s %s", event, sorted(fields)))
             app.include_router(_create_change_router(changes=app.state.changes, verifier=_verifier,
-                                                      allowed_origins=_allowed_origins))
+                                                      allowed_origins=_allowed_origins, step_up=_step))
             from floormon.problem import repo as _problem_repo
             from floormon.problem.service import Problems as _Problems
             from floormon.server.problem_api import create_router as _create_problem_router

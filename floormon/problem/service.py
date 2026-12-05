@@ -92,7 +92,7 @@ class Problems:
                "title": t(fields.get("title"), "title", limit=140), "description": t(fields.get("description"), "description"),
                "subject": t(fields.get("subject", ""), "subject", required=False, limit=80),
                "incidents": [], "tickets": [], "owner": "", "workaround": "", "root_cause": "", "cause": None,
-               "fix": None, "review_by": "", "created": now, "updated": now, "resolved_at": "", "events": []}
+               "fix": None, "seen": [], "review_by": "", "created": now, "updated": now, "resolved_at": "", "events": []}
         doc["events"].append({"ts": now, "by": by, "event": "created", "note": ""})
         return doc
 
@@ -229,6 +229,7 @@ class Problems:
             if len(fix["note"]) < MIN_CAUSE:
                 raise ProblemError("bad_fix_note")
         doc["fix"] = fix
+        doc["seen"] = sorted(self._sources(doc))                    # what the pattern was counted from up to now
         doc["state"] = "resolved"
         doc["resolved_at"] = self._now().isoformat()
         return self._save(doc, "resolved", by)
@@ -255,8 +256,25 @@ class Problems:
         doc["state"] = "closed"
         return self._save(doc, "closed", by)
 
+    @staticmethod
+    def _ids(found: dict) -> set[str]:
+        return {f"i:{i}" for i in found.get("incidents", [])} | {f"t:{i}" for i in found.get("tickets", [])}
+
+    def _sources(self, doc: dict) -> set[str]:
+        """The incidents and tickets this problem is linked to plus the ones its pattern is counted from right now."""
+        mine = {f"i:{i}" for i in doc["incidents"]} | {f"t:{i}" for i in doc["tickets"]}
+        for found in self._signals():
+            if doc["signal_key"] and self._key(found) == doc["signal_key"]:
+                mine |= self._ids(found)
+        return mine
+
     def _recurred(self, doc: dict) -> bool:
-        return bool(doc["signal_key"]) and any(self._key(f) == doc["signal_key"] for f in self._signals())
+        """The pattern is still being counted and it now includes an incident or ticket that was not there when the fix was made.
+        A pattern that is merely still inside its look-back window (made of the same old records) has not come back."""
+        if not doc["signal_key"]:
+            return False
+        known = set(doc.get("seen") or []) | {f"i:{i}" for i in doc["incidents"]} | {f"t:{i}" for i in doc["tickets"]}
+        return any(self._key(f) == doc["signal_key"] and self._ids(f) - known for f in self._signals())
 
     def _reopen(self, doc: dict, by: str, why: str) -> dict:
         doc["state"], doc["fix"], doc["resolved_at"], doc["cause"] = "investigating", None, "", None

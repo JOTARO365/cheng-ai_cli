@@ -28,6 +28,7 @@ from floormon.authz.core import TARGET_ARG, Authz, AuthzError
 from floormon.origin import is_origin_allowed
 from floormon.server import audit
 from floormon.server.api_v1 import _err, _is_direct_local_browser, _ok, _read_object
+from floormon.server.stepup import StepUp
 
 log = logging.getLogger(__name__)
 
@@ -45,10 +46,10 @@ def _catalog(role: str) -> list[dict]:
 
 
 def create_router(*, approvals: Approvals, accounts: Any, verifier: Any, allowed_origins: frozenset[str],
-                  authz: Authz | None = None,
+                  authz: Authz | None = None, step_up: StepUp | None = None,
                   clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> APIRouter:
     router = APIRouter(prefix="/api/v1/approval-requests")
-    stepped: dict[str, datetime] = {}                       # session -> when the password was given again
+    step = step_up or StepUp(clock)                          # when each session last gave the password again
 
     def _refuse(request: Request, *, write: bool):
         if not _is_direct_local_browser(request):
@@ -70,15 +71,7 @@ def create_router(*, approvals: Approvals, accounts: Any, verifier: Any, allowed
             return None, _err("store_error", "the data store cannot be used", 500)
 
     def _step_up_at(session: dict) -> datetime | None:
-        """The later of signing in and giving the password again, for this session."""
-        found = [stepped.get(str(session.get("session_id")))]
-        try:
-            since = datetime.fromisoformat(str(session.get("since")))
-            found.append(since if since.tzinfo else since.replace(tzinfo=timezone.utc))
-        except ValueError:
-            pass
-        found = [f for f in found if f is not None]
-        return max(found) if found else None
+        return step.at(session)
 
     def _view(card: dict, session: dict) -> dict:
         me, role = str(session.get("user_id")), str(session.get("role"))
@@ -151,7 +144,7 @@ def create_router(*, approvals: Approvals, accounts: Any, verifier: Any, allowed
             await asyncio.to_thread(accounts.confirm_password, session.get("user_id"), body.get("password"))
         except AccountError as exc:
             return _err(exc.code, f"sign-in: {exc.code}", exc.status)
-        stepped[str(session.get("session_id"))] = clock()
+        step.record(session)
         await audit.record(request, session, "approval_step_up", str(session.get("user_id")))
         return _ok({"seconds": STEP_UP_SEC})
 

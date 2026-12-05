@@ -10,13 +10,13 @@
     POST /api/v1/changes/{id}/review      {note}
 
 Signed-in users on this machine; writes need an allowed Origin.  An R2 approval needs the approver to have
-signed in within the last five minutes.  The risk level is computed from the plan, never taken from the request.
+signed in or typed the password again within the last five minutes.  The risk level is computed from the plan, never taken from the request.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any, Callable
 
 from fastapi import APIRouter, Request
@@ -27,12 +27,13 @@ from floormon.change.service import REQUESTERS, Changes
 from floormon.origin import is_origin_allowed
 from floormon.server import audit
 from floormon.server.api_v1 import _err, _is_direct_local_browser, _ok, _read_object
+from floormon.server.stepup import StepUp
 
 log = logging.getLogger(__name__)
 SEE = ("it_staff", "it_admin", "owner")
 
 
-def create_router(*, changes: Changes, verifier: Any, allowed_origins: frozenset[str]) -> APIRouter:
+def create_router(*, changes: Changes, verifier: Any, allowed_origins: frozenset[str], step_up: StepUp | None = None) -> APIRouter:
     router = APIRouter(prefix="/api/v1/changes")
 
     def _refuse(request: Request, *, write: bool):
@@ -57,12 +58,10 @@ def create_router(*, changes: Changes, verifier: Any, allowed_origins: frozenset
     def _who(session: dict) -> dict:
         return {"by": str(session.get("user_id")), "role": str(session.get("role"))}
 
+    step = step_up or StepUp()
+
     def _signed_in_at(session: dict) -> datetime | None:
-        try:
-            since = datetime.fromisoformat(str(session.get("since")))
-            return since if since.tzinfo else since.replace(tzinfo=timezone.utc)
-        except ValueError:
-            return None
+        return step.at(session)
 
     @router.get("")
     async def board(request: Request) -> JSONResponse:

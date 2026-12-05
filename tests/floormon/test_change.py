@@ -376,3 +376,48 @@ def test_the_router_reads_the_session_and_keeps_the_risk_out_of_the_request():
         assert client.get("/api/v1/changes").status_code == 403
     finally:
         api_v1._is_direct_local_browser = api_v1_local
+
+
+# ── the password typed again (shared with the approval requests) ───────────
+
+def test_step_up_is_the_later_of_signing_in_and_typing_the_password_again():
+    from floormon.server.stepup import StepUp
+    clock = Clock(NIGHT)
+    step = StepUp(clock)
+    session = {"session_id": "s1", "since": (NIGHT - timedelta(minutes=30)).isoformat()}
+    assert step.at(session) == NIGHT - timedelta(minutes=30)
+    step.record(session)
+    assert step.at(session) == NIGHT
+    assert step.at({"session_id": "other", "since": ""}) is None                      # another session has not
+    clock.now = NIGHT + timedelta(hours=3)
+    step.record({"session_id": "s2"})                                                 # old records are dropped as new ones come in
+    assert len(step._at) == 1
+
+
+def test_an_r2_change_is_approved_over_http_only_after_the_password_was_typed_again(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import floormon.server.change_api as module
+    from floormon.server.stepup import StepUp
+
+    clock = Clock(NIGHT)
+    service = Changes(MemoryRepo(), clock=clock)
+    made = service.create(fields=r2_plan(), **ASK)
+    service.submit(made["change_id"], **ASK)
+    step = StepUp(clock)
+    session = {"user_id": "admin1", "role": "it_admin", "session_id": "s1", "since": (NIGHT - timedelta(minutes=30)).isoformat()}
+
+    class Verifier:
+        def verify(self, request):
+            return session
+
+    module._is_direct_local_browser = lambda request: True
+    app = FastAPI()
+    app.include_router(module.create_router(changes=service, verifier=Verifier(), allowed_origins=frozenset({"http://127.0.0.1:8785"}), step_up=step))
+    client = TestClient(app, base_url="http://127.0.0.1:8785")
+    headers = {"Origin": "http://127.0.0.1:8785"}
+    body = {"seen_hash": service.get(made["change_id"])["plan_hash"]}
+    refused = client.post(f"/api/v1/changes/{made['change_id']}/approve", json=body, headers=headers)
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "needs_step_up"
+    step.record(session)                                                                  # what the approval requests page does after the password
+    assert client.post(f"/api/v1/changes/{made['change_id']}/approve", json=body, headers=headers).json()["data"]["state"] == "approved"

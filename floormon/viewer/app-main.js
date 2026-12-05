@@ -314,6 +314,8 @@ const _VIEW_LOADERS = {
   "v-kb":   function () { if (window.kbViews) window.kbViews.show(); },
   "v-files": function () { if (window.fileViews) window.fileViews.show(); },
   "v-sum": function () { if (window.insightViews) window.insightViews.show(); },
+  "v-chg": function () { if (window.changeViews) window.changeViews.show(); },
+  "v-prb": function () { if (window.problemViews) window.problemViews.show(); },
   // Settings sidebar views
   "v-users":  function () {
     if (window.accountViews && window.accountViews.active()) window.accountViews.users();

@@ -176,6 +176,14 @@
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
           <span data-i18n="feat.sum">สรุปและแนวโน้ม</span>
         </button>
+        <button class="feat" data-view="v-chg" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15-6.7L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15 6.7l3-2.7"/><path d="M21 21v-5h-5"/></svg>
+          <span data-i18n="feat.chg">การเปลี่ยนแปลง</span>
+        </button>
+        <button class="feat" data-view="v-prb" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          <span data-i18n="feat.prb">ปัญหา</span>
+        </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -422,6 +430,16 @@
       <section class="view" id="v-sum" hidden>
         <div class="title"><h1 data-i18n="view.sum_title">สรุปและแนวโน้ม</h1><span class="code">FM-SUM</span></div>
         <div class="list" id="sumCards"></div>
+      </section>
+
+      <section class="view" id="v-chg" hidden>
+        <div class="title"><h1 data-i18n="view.chg_title">การเปลี่ยนแปลง</h1><span class="code">FM-CHG</span></div>
+        <div class="list" id="chgCards"></div>
+      </section>
+
+      <section class="view" id="v-prb" hidden>
+        <div class="title"><h1 data-i18n="view.prb_title">ปัญหาที่เกิดซ้ำ</h1><span class="code">FM-PRB</span></div>
+        <div class="list" id="prbCards"></div>
       </section>
 
       <section class="view" id="v-files" hidden>
@@ -830,6 +848,8 @@
 <script src="app-files.js"></script>
 <script src="app-auto.js"></script>
 <script src="app-insight.js"></script>
+<script src="app-change.js"></script>
+<script src="app-problem.js"></script>
 <script src="app-assets.js"></script>
 <script src="app-setup.js"></script>
 <script src="app-board.js"></script>
