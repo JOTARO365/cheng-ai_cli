@@ -319,6 +319,7 @@ const _VIEW_LOADERS = {
   "v-inv": function () { if (window.inventoryViews) window.inventoryViews.show(); },
   "v-rep": function () { if (window.reportViews) window.reportViews.show(); },
   "v-hlt": function () { if (window.healthViews) window.healthViews.show(); },
+  "v-zn": function () { if (window.zoneViews) window.zoneViews.show(); },
   // Settings sidebar views
   "v-users":  function () {
     if (window.accountViews && window.accountViews.active()) window.accountViews.users();

@@ -43,3 +43,6 @@ websockets>=12
 # Floor monitor QR codes (work orders, devices)
 segno>=1.6
 cryptography>=42
+
+# Zone and gate settings files (zones.yaml, policy.yaml)
+PyYAML>=6

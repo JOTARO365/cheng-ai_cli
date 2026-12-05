@@ -76,7 +76,7 @@ def test_every_action_in_the_approval_table_has_a_rule():
         assert name in registry.ACTIONS
         assert rule.reach and set(rule.reach.values()) <= {"self", "dept", "any"}
         assert rule.kind == registry.ACTIONS[name].target_kind or name == "workspace.restart_service"
-        assert "owner" not in rule.reach and "dept_member" not in rule.reach or name == "ticket.reassign"
+        assert "owner" not in rule.reach and "dept_member" not in rule.reach or name == "ticket.reassign" or name.startswith("gate.")
         # Whoever may ask must also be somebody the approval table lets ask.
         for role in rule.reach:
             assert role in registry.ACTIONS[name].requesters, (name, role)

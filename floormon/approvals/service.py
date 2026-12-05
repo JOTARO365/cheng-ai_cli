@@ -179,6 +179,17 @@ class Approvals:
                 "needs": [r for r in APPROVERS[row["risk"]]], "missing": "" if good else why,
                 "ai_note": {"text": str(ai_note)[:1000], "verified": False, "binding": False}}
 
+    def status(self, approval_id: str) -> str:
+        """open | approved | used | rejected | expired.  "approved" means enough people have said yes and it is not used yet."""
+        row = self._get(approval_id)
+        if row["rejected_ts"] is not None:
+            return "rejected"
+        if row["used_ts"] is not None:
+            return "used"
+        if row["expires"] <= self._now():
+            return "expired"
+        return "approved" if enough(row)[0] else "open"
+
     def ready(self) -> bool:
         """Whether the tables are there (the migration has been run)."""
         return bool(self._repo.ready())

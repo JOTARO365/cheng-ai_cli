@@ -219,8 +219,26 @@ function setDeviceTypes(map) {
   _safeRender(); // G-A24: use error-bounded render
 }
 
+/**
+ * Zones (T-14): id -> "trusted" | "untrusted".  A device whose zone is untrusted, or names a zone that is not
+ * listed, gets a dashed outer ring (shape as well as colour).  Without zones nothing is drawn.
+ * @param {Object<string,string>} map
+ */
+const _zones = new Map();
+function setZones(map) {
+  _zones.clear();
+  for (const [id, trust] of Object.entries(map || {})) _zones.set(id, trust === "trusted" ? "trusted" : "untrusted");
+  _safeRender();
+}
+
+function _zoneOf(dev) {
+  if (_zones.size === 0 || !dev.zone) return "";
+  return _zones.get(dev.zone) === "trusted" ? "trusted" : "untrusted";
+}
+
 // Expose globally for WebSocket / external callers.
 window.setStatuses   = setStatuses;
+window.setZones      = setZones;
 window.setDeviceTypes = setDeviceTypes;
 window.ownMap = {
   active: () => _ownMode,
@@ -1260,6 +1278,12 @@ function _drawDevices(svg) {
     const tip = document.createElementNS(NS, "title");
     tip.textContent = id + (s !== "ok" ? " — " + s : ""); // textContent — safe
     g.appendChild(tip);
+
+    // Untrusted zone: a dashed ring around the badge (T-14).
+    if (_zoneOf(dev) === "untrusted") {
+      _el("circle", { cx, cy, r: BADGE_R + 4, fill: "none", stroke: "#f59e0b", "stroke-width": 2.5, "stroke-dasharray": "3 2" }, g);
+      tip.textContent += " — " + (dev.zone || "");
+    }
 
     // Badge circle.
     _el("circle", { cx, cy, r: BADGE_R,

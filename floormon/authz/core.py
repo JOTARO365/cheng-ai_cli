@@ -80,6 +80,7 @@ RULES: dict[str, Rule] = {
     "policy.change": Rule("policy", {"it_admin": "any"}),
     "workspace.share_outside": Rule("file", {"it_staff": "dept", "it_admin": "any"}),
     "offboarding.run": Rule("account", {"it_admin": "any"}, _ACCOUNT_GUARD),
+    **{a.action_type: Rule("resource", {r: "any" for r in a.requesters}) for a in registry.GATE_ACTIONS},
 }
 
 
@@ -90,6 +91,7 @@ TARGET_ARG: dict[str, str] = {
     "accounts.reset_password": "account", "workspace.restart_service": "service", "accounts.create": "account",
     "accounts.suspend": "account", "accounts.delete": "account", "accounts.change_role": "account",
     "policy.change": "policy", "workspace.share_outside": "file", "offboarding.run": "account",
+    **{a.action_type: "resource" for a in registry.GATE_ACTIONS},
 }
 NEW_ACCOUNT = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 
@@ -182,9 +184,11 @@ class Authz:
 class AccountsDirectory:
     """People and accounts from the account service; tickets from the work store."""
 
-    def __init__(self, accounts: Any, work: Any = None) -> None:
+    def __init__(self, accounts: Any, work: Any = None, resources: Any = None) -> None:
+        """*resources(ident)* gives the Target of a file, folder or query the Access Gate knows, or None."""
         self._accounts = accounts
         self._work = work
+        self._resources = resources
 
     def person(self, sub: str) -> Person | None:
         user = self._accounts.repo.get_user(sub) if isinstance(sub, str) else None
@@ -200,6 +204,8 @@ class AccountsDirectory:
         if kind == "account":
             user = self._accounts.repo.get_user(ident)
             return self._account(user) if user else None
+        if kind == "resource":
+            return self._resources(ident) if self._resources is not None else None
         if kind == "ticket" and self._work is not None and ident.isdigit():
             ticket = self._work.repo.get_ticket(int(ident))
             if ticket is None:

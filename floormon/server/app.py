@@ -855,6 +855,15 @@ def create_app(
         app.include_router(_create_board_router(
             board=app.state.board, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.filedoctor_api import create_router as _create_doctor_router
+        from floormon.server.zone_api import create_router as _create_zone_router
+        from floormon.zones import envcheck as _envcheck, load_zones as _load_zones
+        from floormon.zones.findings import Findings as _Findings
+        _zone_dir = Path(assets_file).parents[1] / "zones" if assets_file else None
+        app.state.zone_findings = _Findings()
+        app.state.zones = _load_zones(_zone_dir / "zones.yaml") if _zone_dir else _load_zones("")
+        app.include_router(_create_zone_router(
+            zones=app.state.zones, env_file=(_zone_dir / "zone_env.json") if _zone_dir else Path("zone_env.json"),
+            findings=app.state.zone_findings, approvals=getattr(app.state, "approvals", None), verifier=_verifier))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_qr_router(work=app.state.work, verifier=_verifier))

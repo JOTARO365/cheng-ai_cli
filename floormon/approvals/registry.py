@@ -22,6 +22,12 @@ EXECUTORS = ("accounts", "workspace", "notify", "probe")
 IT_ROLES = ("it_staff", "it_admin")
 
 
+GATE_REQUESTERS = ("dept_member", "it_staff", "it_admin")
+GATE_SHOWN = ("account", "resource", "label", "zone", "size_kb")
+GATE_KINDS = {"file_upload": "upload {resource}", "file_download": "download {resource}", "bulk_query": "run the bulk query {resource}",
+              "rag_export": "export {resource} from the knowledge base"}
+
+
 @dataclass(frozen=True)
 class Action:
     action_type: str
@@ -36,6 +42,19 @@ class Action:
 
 # Level by ticket-side runbook level or card tier: L0/A -> R1, L1/B -> R2, L2/C/D and anything done
 # to accounts, policy or data leaving the company -> R3.
+def _gate_actions() -> tuple["Action", ...]:
+    """Access Gate (AF 5.15): a sensitive act from an untrusted zone waits for a person on the web page.
+    data labelled sensitive, and any export from the knowledge base, is R3; the rest is R2."""
+    rows = []
+    for kind, what in GATE_KINDS.items():
+        text = "Let {account}, from the untrusted zone {zone}, " + what + " (data label {label}, about {size_kb} KB)"
+        rows.append(Action(f"gate.{kind}", R3 if kind == "rag_export" else R2, False, "resource", GATE_SHOWN, text, GATE_REQUESTERS, "workspace"))
+        if kind != "rag_export":
+            rows.append(Action(f"gate.{kind}_sensitive", R3, False, "resource", GATE_SHOWN, text, GATE_REQUESTERS, "workspace"))
+    return tuple(rows)
+
+
+GATE_ACTIONS = _gate_actions()
 ACTIONS: dict[str, Action] = {a.action_type: a for a in (
     Action("probe.read_status", R1, True, "device", ("device",), "Read the status of {device}", executor="probe"),
     Action("ticket.reassign", R1, True, "ticket", ("ticket", "to"), "Give ticket {ticket} to {to}",
@@ -55,6 +74,7 @@ ACTIONS: dict[str, Action] = {a.action_type: a for a in (
     Action("workspace.share_outside", R3, False, "file", ("file", "with"),
            "Share {file} with {with} outside the company", executor="workspace"),
     Action("offboarding.run", R3, False, "account", ("account",), "Offboard {account}"),
+    *GATE_ACTIONS,
 )}
 
 # Things the system does by itself and that never need a person each time: reading, opening a

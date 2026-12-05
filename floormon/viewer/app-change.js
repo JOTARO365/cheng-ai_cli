@@ -22,7 +22,7 @@
   let form = null;          // null, or {id} (edit) / {} (new)
   let note = null;
   let busy = false;
-  let askPassword = "";     // change id that wants the password typed again before it can be approved
+  let askAgainFor = "";     // change id that wants the password typed again before it can be approved
 
   function el(tag, props, ...kids) {
     const node = Object.assign(doc.createElement(tag), props || {});
@@ -128,10 +128,10 @@
       try {
         if (password) await global.apiPost("/api/v1/approval-requests/step-up", { password });
         await global.apiPost("/api/v1/changes/" + d.change_id + "/approve", { seen_hash: d.plan_hash });
-        askPassword = "";
+        askAgainFor = "";
         note = { text: () => t("chg.done_approve"), bad: false };
       } catch (err) {
-        if (String(err.code || err.message || "").startsWith("needs_step_up")) askPassword = d.change_id;
+        if (String(err.code || err.message || "").startsWith("needs_step_up")) askAgainFor = d.change_id;
         throw err;
       }
     });
@@ -224,7 +224,7 @@
     box.append(el("b", { textContent: t("chg.approvals") }));
     box.append(d.approvals.length ? el("div", {}, ...d.approvals.map((a) => sub(a.sub + " (" + a.role + ") · " + when(a.ts)))) : sub(t("chg.no_approvals")));
     box.append(actions(d));
-    if (askPassword === d.change_id && canApprove(d)) box.append(sub(t("chg.step_up_note")), passwordRow(d));
+    if (askAgainFor === d.change_id && canApprove(d)) box.append(sub(t("chg.step_up_note")), passwordRow(d));
     box.append(el("b", { textContent: t("chg.history") }),
       ...d.events.slice(-10).reverse().map((e) => sub(when(e.ts) + " · " + e.by + " · " + t("chg.ev_" + e.event) + (e.note ? " · " + e.note : ""))));
     const parts = [box];
@@ -324,7 +324,7 @@
     form = null;
     selected = "";
     detail = null;
-    askPassword = "";
+    askAgainFor = "";
     noteBox = el("textarea", { rows: 2, maxLength: 300 });
     load();
   }
