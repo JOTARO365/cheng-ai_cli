@@ -761,9 +761,14 @@ def create_app(
         from floormon.server.health_api import create_router as _create_health_router
         _root = Path(__file__).resolve().parents[2]
 
+        from floormon.backup.core import Backups as _Backups
+        _backups = _Backups(_root / "data" / "backups")
+        _backup_judge = _backups.judge
+
         def _look_health() -> dict:
             return _health.run_all(paths=[_root / "data", _root, Path(_tempfile.gettempdir())], store=store,
-                                   tasks=list(getattr(app.state, "tasks", [])), switch_state=_switches.state())
+                                   tasks=list(getattr(app.state, "tasks", [])), switch_state=_switches.state(),
+                                   backup_judge=_backup_judge)
 
         def _make_bundle(report: dict) -> bytes:
             config = getattr(app.state, "config", None)

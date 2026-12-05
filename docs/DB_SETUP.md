@@ -340,3 +340,5 @@ The database no longer needs Docker. `cheng` and the `fm_*` roles were exported 
 - That server also holds other databases and its `postgres` password is not `deploy/db/secrets/pg_superuser_password`, so tests that log in as the superuser (`test_approvals_pg.py`, parts of `test_store.py`) cannot run against it; they fail or skip. Everything that logs in as an `fm_*` role works.
 - It listened on `0.0.0.0`: set `listen_addresses = '127.0.0.1'` and the rules in `deploy/db/native/pg_hba.conf`.
 - The container `cheng_pg` (stopped, not removed) and the 5434 cluster (stopped) are the way back until the owner is satisfied.
+
+> **สำรองหลังย้ายออกจาก Docker (2026-12-05):** `scripts/db/backup.sh` ใช้ `docker exec` จึงใช้ไม่ได้อีก ให้ใช้ `python -m floormon.backup` ดู docs/BACKUP.md

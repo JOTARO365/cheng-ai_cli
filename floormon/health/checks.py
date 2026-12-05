@@ -10,6 +10,7 @@ measured limits.
     database  the store answers within a few seconds
     jobs      the background jobs that should be running still are
     switches  the kill switches that have been pulled (on purpose, but IT should know)
+    backup    the last good backup against the RPO, the last restore test against the RTO (floormon/backup)
 """
 from __future__ import annotations
 
@@ -136,8 +137,24 @@ def switches(state: dict[str, str]) -> dict:
     return _result("switches", "warn" if off else "ok", "switch_off" if off else "", off=off)
 
 
+def backups(judge: Callable[[], dict] | None) -> dict:
+    """Backups not set up are 'unknown', never fine."""
+    if judge is None:
+        return _result("backup", "unknown", "not_set_up")
+    try:
+        verdict = judge()
+    except Exception:  # noqa: BLE001 - the kind of failure is the answer, not its text
+        return _result("backup", "unknown", "look_failed")
+    problems = verdict.get("problems") or []
+    state = verdict.get("state", "unknown")
+    if state == "bad" and problems == ["no_backup"]:
+        state = "unknown"                     # nothing was ever taken: the setup is not done, not a failure
+    return _result("backup", state, problems[0] if problems else "", **{k: v for k, v in verdict.items() if k not in ("state", "problems", "policy")})
+
+
 def run_all(*, paths: list[Path], store: Any, tasks: list[Any], switch_state: dict[str, str],
+            backup_judge: Callable[[], dict] | None = None,
             clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> dict:
-    found = [*disks(paths), memory(), database(store), jobs(tasks), switches(switch_state)]
+    found = [*disks(paths), memory(), database(store), jobs(tasks), switches(switch_state), backups(backup_judge)]
     worst = max((c["state"] for c in found), key=lambda s: RANK[s])
     return {"at": clock().isoformat(), "overall": worst, "checks": found}
