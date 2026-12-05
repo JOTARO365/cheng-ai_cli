@@ -747,6 +747,28 @@ def create_app(
                 audit=lambda event, **fields: log.info("changes: %s %s", event, sorted(fields)))
             app.include_router(_create_change_router(changes=app.state.changes, verifier=_verifier,
                                                       allowed_origins=_allowed_origins))
+            from floormon.problem import repo as _problem_repo
+            from floormon.problem.service import Problems as _Problems
+            from floormon.server.problem_api import create_router as _create_problem_router
+
+            def _signals() -> list[dict]:
+                try:
+                    return app.state.insight.signal_list()
+                except Exception:  # noqa: BLE001 - no tickets yet or the store is not ready: no patterns, not a failure
+                    return []
+
+            def _change_of(change_id: str):
+                try:
+                    return app.state.changes.get(change_id)
+                except Exception:  # noqa: BLE001
+                    return None
+
+            app.state.problems = _Problems(
+                _problem_repo.PgRepo(_apool) if _apool is not None else _problem_repo.MemoryRepo(),
+                signals=_signals, change_of=_change_of,
+                audit=lambda event, **fields: log.info("problems: %s %s", event, sorted(fields)))
+            app.include_router(_create_problem_router(problems=app.state.problems, verifier=_verifier,
+                                                       allowed_origins=_allowed_origins))
         from floormon.server.ransom_api import create_router as _create_ransom_router
         from floormon.watch.ransom import RansomWatch as _RansomWatch
         app.state.ransom = _RansomWatch(Path(ransom_dir) if ransom_dir else None, store)

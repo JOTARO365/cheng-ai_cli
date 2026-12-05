@@ -176,6 +176,11 @@ class Insight:
         cut = len(tickets) >= TICKETS_READ or len(incidents) >= INCIDENTS_READ
         return tickets, incidents, cut
 
+    def signal_list(self) -> list[dict]:
+        """The repeated patterns counted right now (what raise_risks looks at), for problem management."""
+        tickets, incidents, _ = self._data()
+        return facts.signals(tickets, incidents, self._departments(), self._work.now())
+
     def view(self, days: int = 30) -> dict:
         if days not in PERIODS:
             raise WorkError("bad_request")
