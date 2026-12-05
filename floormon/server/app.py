@@ -739,6 +739,14 @@ def create_app(
             app.include_router(_create_approval_router(
                 approvals=app.state.approvals, accounts=accounts, verifier=_verifier, authz=_authz,
                 allowed_origins=_allowed_origins))
+            from floormon.change import repo as _change_repo
+            from floormon.change.service import Changes as _Changes
+            from floormon.server.change_api import create_router as _create_change_router
+            app.state.changes = _Changes(
+                _change_repo.PgRepo(_apool) if _apool is not None else _change_repo.MemoryRepo(),
+                audit=lambda event, **fields: log.info("changes: %s %s", event, sorted(fields)))
+            app.include_router(_create_change_router(changes=app.state.changes, verifier=_verifier,
+                                                      allowed_origins=_allowed_origins))
         from floormon.server.ransom_api import create_router as _create_ransom_router
         from floormon.watch.ransom import RansomWatch as _RansomWatch
         app.state.ransom = _RansomWatch(Path(ransom_dir) if ransom_dir else None, store)
