@@ -91,6 +91,7 @@
   }
 
   function label(key) {
+    if (key.startsWith("check_disk:")) return t("rep.k_check_disk") + " " + key.slice(11);
     return t("rep.k_" + key) !== "rep.k_" + key ? t("rep.k_" + key) : key;
   }
 

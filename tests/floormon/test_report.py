@@ -341,3 +341,9 @@ def test_the_router_roles_headers_and_input(tmp_path):
     assert client.get("/api/v1/report").status_code == 403 and client.get("/api/v1/report/view").status_code == 403
     Verifier.who = {"user_id": "admin1", "role": "it_admin"}
     assert client.get("/api/v1/report").status_code == 200
+
+
+def test_a_disk_line_is_named_by_its_drive_in_the_page_and_the_spreadsheet():
+    report = build.build(now=NOW, days=30, health=lambda: {"overall": "warn", "checks": [{"id": "disk:C:\\", "state": "warn", "code": "disk_low"}]})
+    assert "check_disk:C:\\" in lines(report, "health")
+    assert "พื้นที่ดิสก์ C:\\" in render.to_html(report, "th") and "Disk space C:\\" in render.to_csv(report, "en")

@@ -242,3 +242,19 @@ def test_health_and_the_bundle_through_the_whole_app(tmp_path):
     assert download.status_code == 200 and download.headers["content-type"] == "application/zip"
     assert "vissanix-diagnostics-" in download.headers["content-disposition"] and download.headers["cache-control"] == "no-store"
     assert "README.txt" in zipfile.ZipFile(io.BytesIO(download.content)).namelist()
+
+
+def test_the_health_answer_says_who_is_asking_so_the_page_offers_only_what_they_may_do():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import floormon.server.health_api as module
+
+    class Verifier:
+        def verify(self, request):
+            return {"user_id": "it1", "role": "it_staff"}
+
+    module._is_direct_local_browser = lambda request: True
+    app = FastAPI()
+    app.include_router(module.create_router(look=lambda: {"at": "x", "overall": "ok", "checks": []}, bundle=lambda report: b"zip", verifier=Verifier()))
+    data = TestClient(app).get("/api/v1/health").json()["data"]
+    assert data["me"] == {"sub": "it1", "role": "it_staff"} and data["overall"] == "ok"

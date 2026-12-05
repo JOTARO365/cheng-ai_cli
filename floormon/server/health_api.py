@@ -36,11 +36,12 @@ def create_router(*, look: Callable[[], dict], bundle: Callable[[dict], bytes], 
 
     @router.get("")
     async def health(request: Request) -> JSONResponse:
-        _, refused = _session(request, SEE)
+        who, refused = _session(request, SEE)
         if refused:
             return refused
         try:
-            return _ok(await asyncio.to_thread(look))
+            report = await asyncio.to_thread(look)
+            return _ok({**report, "me": {"sub": who.get("user_id"), "role": who.get("role")}})
         except Exception as exc:  # noqa: BLE001
             log.warning("health: failed: %s", type(exc).__name__)
             return _err("store_error", "the look failed", 500)

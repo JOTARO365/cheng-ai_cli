@@ -192,6 +192,10 @@
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>
           <span data-i18n="feat.rep">รายงานผู้บริหาร</span>
         </button>
+        <button class="feat" data-view="v-hlt" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span data-i18n="feat.hlt">สุขภาพระบบ</span>
+        </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -458,6 +462,11 @@
       <section class="view" id="v-rep" hidden>
         <div class="title"><h1 data-i18n="view.rep_title">รายงานสำหรับผู้บริหาร</h1><span class="code">FM-REP</span></div>
         <div class="list" id="repCards"></div>
+      </section>
+
+      <section class="view" id="v-hlt" hidden>
+        <div class="title"><h1 data-i18n="view.hlt_title">สุขภาพของระบบ</h1><span class="code">FM-HLT</span></div>
+        <div class="list" id="hltCards"></div>
       </section>
 
       <section class="view" id="v-files" hidden>
@@ -870,6 +879,7 @@
 <script src="app-problem.js"></script>
 <script src="app-inventory.js"></script>
 <script src="app-report.js"></script>
+<script src="app-health.js"></script>
 <script src="app-assets.js"></script>
 <script src="app-setup.js"></script>
 <script src="app-board.js"></script>

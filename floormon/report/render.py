@@ -61,6 +61,8 @@ def _words(lang: str) -> dict:
 
 
 def label(words: dict, key: str) -> str:
+    if key.startswith("check_disk:"):                       # one line per drive: "Disk space C:\\"
+        return f"{words['key']['check_disk']} {key[len('check_disk:'):]}"
     return words["key"].get(key, key)
 
 
