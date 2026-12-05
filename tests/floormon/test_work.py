@@ -763,7 +763,7 @@ def _secret(name):
 def _reachable():
     with socket.socket() as probe:
         probe.settimeout(1)
-        return probe.connect_ex(("127.0.0.1", 5434)) == 0
+        return probe.connect_ex(("127.0.0.1", 5432)) == 0
 
 
 @pytest.fixture(scope="module")
@@ -776,7 +776,7 @@ def databases():
     from psycopg.conninfo import make_conninfo
 
     def dsn(user, password, name):
-        return make_conninfo(host="127.0.0.1", port=5434, user=user, password=password, dbname=name)
+        return make_conninfo(host="127.0.0.1", port=5432, user=user, password=password, dbname=name)
 
     names = [f"fm_test_{uuid.uuid4().hex[:12]}" for _ in range(3)]
     files = sorted((ROOT / "floormon" / "store" / "migrations").glob("*.sql"))

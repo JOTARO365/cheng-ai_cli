@@ -14,7 +14,7 @@
 #
 # Environment overrides:
 #   FM_PG_HOST   (default 127.0.0.1)
-#   FM_PG_PORT   (default 5434)
+#   FM_PG_PORT   (default 5432)
 #   FM_PG_DB     (default cheng)
 #   FM_PYTHON    (default: python3; set to .venv/bin/python inside a venv)
 
@@ -24,7 +24,7 @@ SECRETS_DIR="$(cd "$(dirname "$0")/../../deploy/db/secrets" && pwd)"
 MIGRATIONS_DIR="$(cd "$(dirname "$0")/../../floormon/store/migrations" && pwd)"
 
 PG_HOST="${FM_PG_HOST:-127.0.0.1}"
-PG_PORT="${FM_PG_PORT:-5434}"
+PG_PORT="${FM_PG_PORT:-5432}"
 PG_DB="${FM_PG_DB:-cheng}"
 
 SUPERUSER_PW_FILE="$SECRETS_DIR/pg_superuser_password"

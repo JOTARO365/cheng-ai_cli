@@ -136,7 +136,7 @@ def check_database(env: dict) -> list[str]:
         raise LaunchError(f"cannot read the database password file {secret} (docs/DB_SETUP.md)") from None
     try:
         with psycopg.connect(host=env.get("FM_PG_HOST", "127.0.0.1"),
-                             port=env.get("FM_PG_PORT", "5434"), dbname=env.get("FM_PG_DB", "cheng"),
+                             port=env.get("FM_PG_PORT", "5432"), dbname=env.get("FM_PG_DB", "cheng"),
                              user=user, password=password, connect_timeout=8) as conn:
             tables = {row[0] for row in conn.execute(
                 "select tablename from pg_tables where schemaname = current_schema()")}

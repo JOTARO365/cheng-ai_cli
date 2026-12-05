@@ -4,7 +4,7 @@ T-02 acceptance tests: fm_status, fm_status_history, fm_incident, fm_lease,
 fm_audit hash chain, migration idempotency, checksum tamper detection.
 
 Requires:
-  - cheng_pg running on 127.0.0.1:5434  (T-65 container)
+  - PostgreSQL on 127.0.0.1:5432
   - psycopg[binary,pool] installed       (T-02 dependency)
   - FM_TEST_DSN set to superuser DSN     (see conftest or env)
 
@@ -12,7 +12,7 @@ Skip policy: all tests skip cleanly when cheng_pg is unreachable OR psycopg3
 is not installed, so the test suite remains green on machines without Docker.
 
 FM_TEST_DSN format:
-    postgresql://postgres:<pw>@127.0.0.1:5434/cheng
+    postgresql://postgres:<pw>@127.0.0.1:5432/cheng
 
 Each test module run creates a temporary database (from template0), applies
 the T-02 migration, runs tests, then drops the temp DB.
@@ -31,7 +31,7 @@ import pytest
 
 SECRETS_DIR = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "db" / "secrets"
 PG_HOST = "127.0.0.1"
-PG_PORT = 5434
+PG_PORT = 5432
 PG_DB   = "cheng"
 UTC     = timezone.utc
 
@@ -72,7 +72,7 @@ def _container_reachable() -> bool:
 
 SKIP_NO_CONTAINER = pytest.mark.skipif(
     not _container_reachable(),
-    reason="cheng_pg not running on 127.0.0.1:5434 — skipped",
+    reason="cheng_pg not running on 127.0.0.1:5432 — skipped",
 )
 SKIP_NO_PSYCOPG3 = pytest.mark.skipif(
     not _psycopg3_available(),

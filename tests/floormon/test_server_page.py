@@ -519,14 +519,14 @@ def database():
     superuser, app_role = _secret("pg_superuser_password"), _secret("fm_control_password")
     with socket.socket() as probe:
         probe.settimeout(1)
-        up = probe.connect_ex(("127.0.0.1", 5434)) == 0
+        up = probe.connect_ex(("127.0.0.1", 5432)) == 0
     if not (up and superuser and app_role):
         pytest.skip("cheng_pg not available")
     import psycopg
     from psycopg.conninfo import make_conninfo
 
     def dsn(user, password, name):
-        return make_conninfo(host="127.0.0.1", port=5434, user=user, password=password, dbname=name)
+        return make_conninfo(host="127.0.0.1", port=5432, user=user, password=password, dbname=name)
 
     name = f"fm_test_{uuid.uuid4().hex[:12]}"
     try:

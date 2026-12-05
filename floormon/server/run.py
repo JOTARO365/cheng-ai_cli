@@ -23,7 +23,7 @@ Environment variables:
     FM_IRC_PASS_FILE        Path to file containing the IRC password
     FM_STORE                memory (default; lost on exit) | postgres
     FM_PG_HOST / FM_PG_PORT / FM_PG_DB / FM_PG_USER
-                            default 127.0.0.1 / 5434 / cheng / fm_control
+                            default 127.0.0.1 / 5432 / cheng / fm_control
     FM_PG_PASS_FILE         password file of that user
                             (default deploy/db/secrets/<user>_password)
 
@@ -308,7 +308,7 @@ def _make_store() -> Any:
         raise SystemExit(f"refusing to start: FM_STORE must be memory or postgres, not {kind!r}")
 
     host = os.getenv("FM_PG_HOST", "127.0.0.1")
-    port = os.getenv("FM_PG_PORT", "5434")
+    port = os.getenv("FM_PG_PORT", "5432")
     dbname = os.getenv("FM_PG_DB", "cheng")
     user = os.getenv("FM_PG_USER", "fm_control")
     secrets_dir = Path(__file__).resolve().parents[2] / "deploy" / "db" / "secrets"

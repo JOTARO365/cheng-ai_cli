@@ -32,7 +32,7 @@ SCRATCH = "t61_scratch_test"
 
 def _reachable() -> bool:
     try:
-        with socket.create_connection(("127.0.0.1", 5434), timeout=1):
+        with socket.create_connection(("127.0.0.1", 5432), timeout=1):
             return SECRET.is_file()
     except OSError:
         return False
@@ -43,7 +43,7 @@ pytestmark = pytest.mark.skipif(not _reachable(), reason="the database container
 
 def test_the_postgres_store_does_what_the_memory_one_does():
     pw = SECRET.read_text().splitlines()[0].strip()
-    base = dict(host="127.0.0.1", port=5434, password=pw)
+    base = dict(host="127.0.0.1", port=5432, password=pw)
 
     def admin():
         return psycopg.connect(dbname="postgres", user="postgres", autocommit=True, **base)

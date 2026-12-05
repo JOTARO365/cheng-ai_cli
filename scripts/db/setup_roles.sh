@@ -12,7 +12,7 @@ set -euo pipefail
 
 SECRETS_DIR="$(cd "$(dirname "$0")/../../deploy/db/secrets" && pwd)"
 PG_HOST="127.0.0.1"
-PG_PORT="${FM_PG_PORT:-5434}"
+PG_PORT="${FM_PG_PORT:-5432}"
 SUPERUSER_PW_FILE="$SECRETS_DIR/pg_superuser_password"
 
 if [[ ! -f "$SUPERUSER_PW_FILE" ]]; then

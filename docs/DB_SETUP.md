@@ -334,3 +334,9 @@ With `FM_STORE=postgres` the server also reads `deploy/db/secrets/fm_audit_write
 ## Accounts (2026-12-01)
 Migration `202612010002_accounts.sql` (applied to cheng 2026-12-01, owner approved) adds `fm_user` and `fm_session`. The migration grants them to `fm_control` only; `fm_migrator` also has full rights through the T-65 default privileges, like every new table. `fm_analyst_ro` and `fm_audit_writer` cannot read them (checked). See docs/ACCOUNTS.md.
 Migration `202612010003_google_login.sql` adds `email` and `google_sub` to `fm_user` (applied to cheng 2026-12-01, owner approved).
+
+## Moved to the Windows PostgreSQL service on port 5432 (2026-12-05, T-97)
+The database no longer needs Docker. `cheng` and the `fm_*` roles were exported from the container, tried in a separate Windows cluster (port 5434, data in D:\claude_workspace\pgdata\vissanic, rules in `deploy/db/native/pg_hba.conf`) and then loaded into the existing PostgreSQL 15 service on 127.0.0.1:5432 with `scripts/db/restore_into_existing.ps1` (dry run by default; asks for that server's `postgres` password). Role passwords are unchanged. Default port in the app, scripts and tests is now 5432.
+- That server also holds other databases and its `postgres` password is not `deploy/db/secrets/pg_superuser_password`, so tests that log in as the superuser (`test_approvals_pg.py`, parts of `test_store.py`) cannot run against it; they fail or skip. Everything that logs in as an `fm_*` role works.
+- It listened on `0.0.0.0`: set `listen_addresses = '127.0.0.1'` and the rules in `deploy/db/native/pg_hba.conf`.
+- The container `cheng_pg` (stopped, not removed) and the 5434 cluster (stopped) are the way back until the owner is satisfied.

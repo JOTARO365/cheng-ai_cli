@@ -182,7 +182,7 @@ def _main(argv: Optional[list[str]] = None) -> int:
     import os
     p.add_argument("--host", default=os.environ.get("FM_PG_HOST", "127.0.0.1"))
     p.add_argument("--port", type=int,
-                   default=int(os.environ.get("FM_PG_PORT", "5434")))
+                   default=int(os.environ.get("FM_PG_PORT", "5432")))
     p.add_argument("--db", default=os.environ.get("FM_PG_DB", "cheng"))
     p.add_argument("--user", default="postgres")
     p.add_argument("--password-file",

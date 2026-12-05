@@ -4,7 +4,7 @@ T-65 acceptance tests: roles, grants, RLS, audit append-only, pg_trgm.
 FX-51: file-permission tests for deploy/db/secrets/ (Windows/icacls).
 
 Skip policy: all tests skip cleanly when cheng_pg is not reachable on
-127.0.0.1:5434. This lets CI on machines without Docker pass.
+127.0.0.1:5432. This lets CI on machines without Docker pass.
 
 Credentials: read from deploy/db/secrets/*.  T-74 will transfer file
 ownership to OS users; until then, files are developer-owned (0600).
@@ -23,7 +23,7 @@ import pytest
 SECRETS_DIR = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "db" / "secrets"
 
 PG_HOST = "127.0.0.1"
-PG_PORT = 5434
+PG_PORT = 5432
 PG_DB   = "cheng"
 
 
@@ -55,7 +55,7 @@ def _container_reachable() -> bool:
 
 SKIP_IF_NO_CONTAINER = pytest.mark.skipif(
     not _container_reachable(),
-    reason="cheng_pg not running on 127.0.0.1:5434 — skipped (T-65 container required)"
+    reason="cheng_pg not running on 127.0.0.1:5432 — skipped (T-65 container required)"
 )
 
 
