@@ -598,7 +598,8 @@ def main() -> None:
                 return create_lan_app(
                     repo=accounts.repo, work=work, remote=getattr(app.state, "remote", None),
                     base_url=url, parts=parts, audit=getattr(app.state, "audit", None),
-                    state=app.state, board=getattr(app.state, "board", None))
+                    state=app.state, board=getattr(app.state, "board", None),
+                    location=getattr(app.state, "location", None))
 
             made = here.parent / "data" / "lan"
             controller = Controller(

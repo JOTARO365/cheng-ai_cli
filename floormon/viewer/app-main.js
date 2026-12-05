@@ -321,6 +321,7 @@ const _VIEW_LOADERS = {
   "v-hlt": function () { if (window.healthViews) window.healthViews.show(); },
   "v-zn": function () { if (window.zoneViews) window.zoneViews.show(); },
   "v-au": function () { if (window.auditViews) window.auditViews.show(); },
+  "v-loc": function () { if (window.locationViews) window.locationViews.show(); },
   // Settings sidebar views
   "v-users":  function () {
     if (window.accountViews && window.accountViews.active()) window.accountViews.users();

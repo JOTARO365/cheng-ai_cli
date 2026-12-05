@@ -56,7 +56,7 @@ FILE_SEC = 90.0                     # to send one
 _UPLOAD = re.compile(r"^/api/tickets/[0-9]{1,9}/files$")
 WEB = Path(__file__).parent / "web"
 PAGES = {"/": "staff.html", "/join": "staff.html", "/staff.js": "staff.js", "/staff.css": "staff.css",
-         "/tech": "tech.html", "/tech.js": "tech.js"}
+         "/tech": "tech.html", "/tech.js": "tech.js", "/loc.js": "loc.js"}
 _TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8"}
 _FORWARDED = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip", "cf-ray",
@@ -67,7 +67,7 @@ PER_ADDRESS = 20
 ALL_ADDRESSES = 200
 ADDRESSES_MAX = 1000
 GUARDED = ("/api/login", "/api/invite/check", "/api/invite/accept", "/api/password",
-           "/agent/enroll", "/api/tech/login")
+           "/agent/enroll", "/api/tech/login", "/api/loc")
 
 SECURITY_HEADERS = (
     (b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
@@ -220,6 +220,7 @@ def create_lan_app(
     remote: Any = None,
     parts: Callable[[], dict] | None = None,
     board: Any = None,
+    location: Any = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> FastAPI:
     """*repo* is the account storage, *work* the WorkService, *state* has the notice channels,
@@ -228,6 +229,8 @@ def create_lan_app(
     announcements."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     accounts = AccountService(MemberOnly(repo))
+    from floormon.devices.location.limits import RateLimit
+    loc_limit = RateLimit()
 
     def shown_parts() -> dict:
         return chosen(parts()) if parts is not None else {name: True for name in PARTS}
@@ -280,6 +283,25 @@ def create_lan_app(
 
     for route, file_name in PAGES.items():
         app.add_api_route(route, _page(file_name), methods=["GET"])
+
+    @app.get("/loc/{outlet}")
+    async def loc_page(outlet: str) -> Response:
+        if location is None:
+            return _err("not_found", "not found", 404)
+        return FileResponse(WEB / "loc.html", media_type=_TYPES[".html"])
+
+    @app.post("/api/loc")
+    async def loc_report(request: Request) -> JSONResponse:
+        """No sign-in.  The answer is one of three words and never names a device."""
+        if location is None:
+            return _err("not_found", "not found", 404)
+        body = await read(request)
+        peer = (request.client.host if request.client else "") or ""
+        outlet = body.get("outlet") if isinstance(body.get("outlet"), str) else ""
+        if not loc_limit.allow(peer, outlet[:64]):
+            return _err("too_many_attempts", "wait and try again", 429)
+        word = await asyncio.to_thread(location.scan, outlet, code=body.get("code", ""), waiting=body.get("waiting") is True)
+        return _ok({"result": word})
 
     @app.get("/health")
     async def health() -> JSONResponse:

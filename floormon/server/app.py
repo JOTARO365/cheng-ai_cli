@@ -872,6 +872,23 @@ def create_app(
             scope_file=(_audit_dir / "audit_scope.yaml") if _audit_dir else Path("audit_scope.yaml"), store=app.state.audit_store,
             registered=lambda: _device_rows(_floor, user_floors, store), work=app.state.work, verifier=_verifier,
             allowed_origins=_allowed_origins, zone_of=lambda ip: app.state.zones.zone_of(ip).id))
+        import json as _json
+        from floormon.devices.location import LocationBook as _LocationBook
+        from floormon.server.location import create_router as _create_location_router
+        _loc_dir = Path(assets_file).parents[1] / "location" if assets_file else None
+
+        def _outlets() -> dict:
+            try:
+                data = _json.loads((_loc_dir / "outlets.json").read_text(encoding="utf-8")) if _loc_dir else {}
+                return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+            except (OSError, ValueError):
+                return {}
+
+        app.state.location = _LocationBook(
+            (_loc_dir / "location.json") if _loc_dir else None, outlets=_outlets(),
+            rooms=lambda: {r.get("id") for r in _floor.get("rooms", []) if r.get("id")} | {d.get("room") for d in _device_rows(_floor, user_floors, store) if d.get("room")},
+            audit=lambda event, **fields: log.info("location: %s %s", event, sorted(fields)))
+        app.include_router(_create_location_router(book=app.state.location, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))
         app.include_router(_create_qr_router(work=app.state.work, verifier=_verifier))
