@@ -275,7 +275,7 @@ class Database:
         nxt = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM sessions)"
         with self._conn() as conn:
             conn.execute(
-                f"""INSERT INTO sessions (id, created_at, updated_at, label, history, seq)
+                f"""INSERT INTO sessions (id, created_at, updated_at, label, history, seq)  # secgate: ok - {nxt} is a constant sub-select defined above; the values are bound parameters
                    VALUES (?, ?, ?, ?, ?, {nxt})
                    ON CONFLICT(id) DO UPDATE SET
                        updated_at = excluded.updated_at,

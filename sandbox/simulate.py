@@ -82,7 +82,7 @@ def main() -> None:
     # fresh slate each run
     for tbl in ("events", "alerts", "nodes"):
         with db._conn() as c:  # noqa: SLF001  (sandbox only)
-            c.execute(f"DELETE FROM {tbl}")
+            c.execute(f"DELETE FROM {tbl}")  # secgate: ok - the name comes from a fixed tuple on the line above, never from input
 
     on_alert, on_ai = make_callbacks(load_config(), db)
     engine = RuleEngine(db, thresholds=Thresholds(), on_alert=on_alert, on_ai=on_ai)

@@ -43,6 +43,8 @@ SUMMARY_MAX, CAUSE_MAX, ITEM_MAX, ITEMS_MAX, REPLY_MAX = 400, 600, 300, 12, 2000
 DEVICES_LISTED = 80
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f  ‪-‮⁦-⁩]+")
+# Characters that show nothing: they hide words from a person and from the checks, and they can spell a command around a filter.
+_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]")
 _SPACES = re.compile(r"[ \t\r\n]+")
 _EMAIL = re.compile(r"[^\s@<>()]+@[^\s@<>()]+\.[A-Za-z]{2,}")
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
@@ -89,7 +91,8 @@ def clean(value: object, limit: int, *, lines: bool = False) -> str:
     """Printable text of at most *limit* characters; one line unless *lines*."""
     if not isinstance(value, str):
         return ""
-    text = _CONTROL.sub(" ", value.encode("utf-8", "replace").decode("utf-8"))
+    text = _INVISIBLE.sub("", value.encode("utf-8", "replace").decode("utf-8"))      # zero width and bidi marks: taken out, not turned into a space
+    text = _CONTROL.sub(" ", text)
     if not lines:
         text = _SPACES.sub(" ", text)
     return text.strip()[:limit]

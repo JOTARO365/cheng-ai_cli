@@ -34,7 +34,7 @@ def main() -> None:
     db = Database(cfg.db_path)
     with db._conn() as c:  # noqa: SLF001 — demo seeder only
         for tbl in ("events", "alerts", "nodes"):
-            c.execute(f"DELETE FROM {tbl}")
+            c.execute(f"DELETE FROM {tbl}")  # secgate: ok - the name comes from a fixed tuple on the line above, never from input
 
     # nodes: 3 up, 2 down (one down a long time)
     db.upsert_node("PC01-RECEPTION", "up", 1.1, 0, last_seen=_iso(0))
