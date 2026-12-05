@@ -27,7 +27,7 @@ def test_defaults_level_2_confidential_closes_the_tunnel_and_others_leave_it_ope
     c = config()
     assert c.get("it").isolation == 2 and c.get("it").tunnel == "allowed"
     assert c.get("accounting").tunnel == "denied" and c.get("accounting").llm == "local"
-    explicit = parse_departments([{"id": "hr", "data_class": "confidential", "channels": {"tunnel": "allowed"}}])
+    explicit = parse_departments([{"id": "hr", "data_class": "confidential", "llm_policy": {"provider": "local"}, "channels": {"tunnel": "allowed"}}])
     assert explicit.get("hr").tunnel == "allowed"                          # a person said so
 
 
@@ -35,7 +35,7 @@ def test_defaults_level_2_confidential_closes_the_tunnel_and_others_leave_it_ope
     {"isolation": 1, "data_class": "confidential"},                       # level 1 is not for confidential data
     {"data_class": "confidential", "tools": ["shell"]},
     {"data_class": "confidential", "tools": ["web_search"]},
-    {"data_class": "confidential", "llm_policy": {"provider": "cloud"}},
+    {"data_class": "confidential", "llm_policy": {"provider": "cloud"}}, {"data_class": "confidential"}, {"data_class": "confidential", "llm_policy": {"provider": "any"}},
     {"isolation": 3}, {"isolation": True}, {"data_class": "secret"}, {"tools": "all"}, {"tools": ["Bad Tool"]}, {"persona": "x" * 5000},
     {"llm_policy": {"provider": "moon"}}, {"channels": {"tunnel": "maybe"}}, {"accepts_handoff_from": ["nobody"]}, {"accepts_handoff_from": ["x"]}, {"name": ""},
 ])
@@ -51,7 +51,7 @@ def test_a_department_cannot_accept_from_itself_and_ids_must_be_new_and_plain():
 
 
 def test_level_1_for_a_confidential_department_is_only_for_development():
-    row = [{"id": "hr", "data_class": "confidential", "isolation": 1}]
+    row = [{"id": "hr", "data_class": "confidential", "isolation": 1, "llm_policy": {"provider": "local"}}]
     with pytest.raises(DeptError):
         parse_departments(row)
     assert parse_departments(row, dev_mode=True).get("hr").isolation == 1

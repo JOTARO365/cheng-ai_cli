@@ -75,8 +75,8 @@ def parse_departments(data: object, *, dev_mode: bool = False) -> DeptConfig:
         llm = row.get("llm_policy", {}).get("provider", "any") if isinstance(row.get("llm_policy", {}), dict) else None
         if llm not in LLM:
             raise DeptError("llm_policy_bad")
-        if data_class == "confidential" and llm == "cloud":
-            raise DeptError("confidential_cannot_use_cloud_only")
+        if data_class == "confidential" and llm != "local":
+            raise DeptError("confidential_needs_a_local_model")
         channels = row.get("channels", {})
         tunnel = channels.get("tunnel", "denied" if data_class == "confidential" else "allowed") if isinstance(channels, dict) else None
         if tunnel not in ("allowed", "denied"):

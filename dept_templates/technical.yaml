@@ -1,0 +1,8 @@
+# Template for a technical department (IT-like).  Read-only tools only; changes go through approvals.
+kind: technical
+data_class: internal
+isolation: 2
+tools: [kb.search, tickets.read, runbook.read, probe.read_status]
+persona: "You help technical staff read status and runbooks. You never run changes; you propose them for a person to approve."
+llm_policy: {provider: any}
+channels: {tunnel: denied}

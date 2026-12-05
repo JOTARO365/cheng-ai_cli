@@ -74,6 +74,8 @@ ACTIONS: dict[str, Action] = {a.action_type: a for a in (
     Action("workspace.share_outside", R3, False, "file", ("file", "with"),
            "Share {file} with {with} outside the company", executor="workspace"),
     Action("offboarding.run", R3, False, "account", ("account",), "Offboard {account}"),
+    Action("departments.add", R3, False, "department", ("department", "kind", "name", "data_class", "isolation"),
+           "Add the department {department} ({name}), from the {kind} template, data class {data_class}, isolation level {isolation}", ("it_admin",), "workspace"),
     *GATE_ACTIONS,
 )}
 

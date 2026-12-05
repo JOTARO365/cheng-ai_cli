@@ -80,6 +80,7 @@ RULES: dict[str, Rule] = {
     "policy.change": Rule("policy", {"it_admin": "any"}),
     "workspace.share_outside": Rule("file", {"it_staff": "dept", "it_admin": "any"}),
     "offboarding.run": Rule("account", {"it_admin": "any"}, _ACCOUNT_GUARD),
+    "departments.add": Rule("department", {"it_admin": "any"}),
     **{a.action_type: Rule("resource", {r: "any" for r in a.requesters}) for a in registry.GATE_ACTIONS},
 }
 
@@ -90,10 +91,11 @@ TARGET_ARG: dict[str, str] = {
     "probe.read_status": "device", "ticket.reassign": "ticket", "accounts.unlock": "account",
     "accounts.reset_password": "account", "workspace.restart_service": "service", "accounts.create": "account",
     "accounts.suspend": "account", "accounts.delete": "account", "accounts.change_role": "account",
-    "policy.change": "policy", "workspace.share_outside": "file", "offboarding.run": "account",
+    "policy.change": "policy", "workspace.share_outside": "file", "offboarding.run": "account", "departments.add": "department",
     **{a.action_type: "resource" for a in registry.GATE_ACTIONS},
 }
 NEW_ACCOUNT = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
+NEW_DEPT = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
 
 
 def rule_gaps() -> list[str]:
@@ -139,6 +141,12 @@ class Authz:
         match = REF.match(ref) if isinstance(ref, str) else None
         if match is None or match.group(1) != rule.kind:
             raise AuthzError("bad_target")
+        if action_type == "departments.add":                       # the department does not exist yet
+            if not NEW_DEPT.match(match.group(2)):
+                raise AuthzError("bad_target")
+            if self._dir.get("department", match.group(2)) is not None:
+                raise AuthzError("already_exists", 409)
+            return rule, Target("department", match.group(2))
         if action_type == "accounts.create":                       # the account does not exist yet
             if not NEW_ACCOUNT.match(match.group(2)):
                 raise AuthzError("bad_target")
@@ -184,11 +192,12 @@ class Authz:
 class AccountsDirectory:
     """People and accounts from the account service; tickets from the work store."""
 
-    def __init__(self, accounts: Any, work: Any = None, resources: Any = None) -> None:
+    def __init__(self, accounts: Any, work: Any = None, resources: Any = None, departments: Any = None) -> None:
         """*resources(ident)* gives the Target of a file, folder or query the Access Gate knows, or None."""
         self._accounts = accounts
         self._work = work
         self._resources = resources
+        self._departments = departments                       # departments(ident) -> True when the department exists
 
     def person(self, sub: str) -> Person | None:
         user = self._accounts.repo.get_user(sub) if isinstance(sub, str) else None
@@ -204,6 +213,9 @@ class AccountsDirectory:
         if kind == "account":
             user = self._accounts.repo.get_user(ident)
             return self._account(user) if user else None
+        if kind == "department":
+            found = self._departments(ident) if self._departments is not None else None
+            return Target("department", ident) if found else None
         if kind == "resource":
             return self._resources(ident) if self._resources is not None else None
         if kind == "ticket" and self._work is not None and ident.isdigit():

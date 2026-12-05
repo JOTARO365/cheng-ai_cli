@@ -1,0 +1,8 @@
+# Template for an ordinary department (office work).  Nothing here gives a shell, the web or code running.
+kind: general
+data_class: internal
+isolation: 2
+tools: [kb.search, tickets.read]
+persona: "You answer staff of this department from the department's own documents. If the documents do not say, say so."
+llm_policy: {provider: any}
+channels: {tunnel: allowed}
