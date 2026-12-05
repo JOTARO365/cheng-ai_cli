@@ -83,7 +83,8 @@ class MemoryRepo:
 
     def update_proposal(self, triage_id: int, was: str, changes: dict) -> dict | None:
         """None unless the proposal still has the status *was*."""
-        assert set(changes) <= PROPOSAL_CHANGES
+        if not set(changes) <= PROPOSAL_CHANGES:
+            raise ValueError("columns_not_allowed")
         with self._lock:
             row = self._proposals.get(triage_id)
             if row is None or row["status"] != was:
@@ -138,7 +139,8 @@ class MemoryRepo:
 
     def update_approval(self, approval_id: int, was: str, changes: dict) -> dict | None:
         """None unless the approval still has the status *was*."""
-        assert set(changes) <= APPROVAL_CHANGES
+        if not set(changes) <= APPROVAL_CHANGES:
+            raise ValueError("columns_not_allowed")
         with self._lock:
             row = self._approvals.get(approval_id)
             if row is None or row["status"] != was:
@@ -177,7 +179,8 @@ class MemoryRepo:
         return rows[:limit]
 
     def update_ticket(self, ticket_id: int, changes: dict) -> dict | None:
-        assert set(changes) <= TICKET_CHANGES
+        if not set(changes) <= TICKET_CHANGES:
+            raise ValueError("columns_not_allowed")
         with self._lock:
             row = self._tickets.get(ticket_id)
             if row is None:
@@ -211,7 +214,8 @@ class MemoryRepo:
 
     def update_order(self, wo_id: int, version: int, changes: dict) -> dict | None:
         """None if someone else changed it since *version*."""
-        assert set(changes) <= ORDER_CHANGES
+        if not set(changes) <= ORDER_CHANGES:
+            raise ValueError("columns_not_allowed")
         with self._lock:
             row = self._orders.get(wo_id)
             if row is None or row["version"] != version:
@@ -256,10 +260,11 @@ class PgRepo:
                    (ticket_id,))
 
     def update_proposal(self, triage_id: int, was: str, changes: dict) -> dict | None:
-        assert changes and set(changes) <= PROPOSAL_CHANGES
+        if not changes or not set(changes) <= PROPOSAL_CHANGES:
+            raise ValueError("columns_not_allowed")
         sets = ", ".join(f"{name} = %s" for name in changes)
         rows = self._rows(
-            f"UPDATE fm_ticket_triage SET {sets} WHERE triage_id = %s AND status = %s"
+            f"UPDATE fm_ticket_triage SET {sets} WHERE triage_id = %s AND status = %s"  # column names are checked against a fixed set just above; values are parameters  # nosec B608
             " RETURNING *", (*changes.values(), triage_id, was))
         return rows[0] if rows else None
 
@@ -308,10 +313,11 @@ class PgRepo:
             (wo_id, wo_id, limit))
 
     def update_approval(self, approval_id: int, was: str, changes: dict) -> dict | None:
-        assert changes and set(changes) <= APPROVAL_CHANGES
+        if not changes or not set(changes) <= APPROVAL_CHANGES:
+            raise ValueError("columns_not_allowed")
         sets = ", ".join(f"{name} = %s" for name in changes)
         rows = self._rows(
-            f"UPDATE fm_work_approval SET {sets} WHERE approval_id = %s AND status = %s"
+            f"UPDATE fm_work_approval SET {sets} WHERE approval_id = %s AND status = %s"  # column names are checked against a fixed set just above; values are parameters  # nosec B608
             " RETURNING *", (*changes.values(), approval_id, was))
         return rows[0] if rows else None
 
@@ -320,7 +326,7 @@ class PgRepo:
         names = ", ".join(fields)                       # our own constants only
         marks = ", ".join(["%s"] * len(fields))
         try:
-            return self._rows(f"INSERT INTO {table} ({names}) VALUES ({marks}) RETURNING *",
+            return self._rows(f"INSERT INTO {table} ({names}) VALUES ({marks}) RETURNING *",  # column names are checked against a fixed set just above; values are parameters  # nosec B608
                               tuple(_adapt(values[f]) for f in fields))[0]
         except UniqueViolation:
             raise Duplicate() from None
@@ -344,10 +350,11 @@ class PgRepo:
 
     def update_ticket(self, ticket_id: int, changes: dict) -> dict | None:
         from psycopg.errors import UniqueViolation
-        assert changes and set(changes) <= TICKET_CHANGES
+        if not changes or not set(changes) <= TICKET_CHANGES:
+            raise ValueError("columns_not_allowed")
         sets = ", ".join(f"{name} = %s" for name in changes)
         try:
-            rows = self._rows(f"UPDATE fm_ticket SET {sets} WHERE ticket_id = %s RETURNING *",
+            rows = self._rows(f"UPDATE fm_ticket SET {sets} WHERE ticket_id = %s RETURNING *",  # column names are checked against a fixed set just above; values are parameters  # nosec B608
                               (*changes.values(), ticket_id))
         except UniqueViolation:
             raise Duplicate() from None
@@ -367,10 +374,11 @@ class PgRepo:
             (ticket_id, ticket_id, limit))
 
     def update_order(self, wo_id: int, version: int, changes: dict) -> dict | None:
-        assert changes and set(changes) <= ORDER_CHANGES
+        if not changes or not set(changes) <= ORDER_CHANGES:
+            raise ValueError("columns_not_allowed")
         sets = ", ".join(f"{name} = %s" for name in changes)
         rows = self._rows(
-            f"UPDATE fm_work_order SET {sets}, version = version + 1"
+            f"UPDATE fm_work_order SET {sets}, version = version + 1"  # column names are checked against a fixed set just above; values are parameters  # nosec B608
             " WHERE wo_id = %s AND version = %s RETURNING *",
             (*(_adapt(v) for v in changes.values()), wo_id, version))
         return rows[0] if rows else None

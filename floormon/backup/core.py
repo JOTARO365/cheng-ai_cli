@@ -126,7 +126,7 @@ class Backups:
     def _counts(self, db: str, tables: list[str]) -> dict[str, int]:
         out = {}
         for table in tables:
-            rows = self._sql(db, f'select count(*) from public."{table}"')
+            rows = self._sql(db, f'select count(*) from public."{table}"')  # the table name is checked against TABLE_OK (letters, digits, underscore) before it is used  # nosec B608
             out[table] = int(rows[0]) if rows else -1
         return out
 

@@ -68,7 +68,8 @@ class MemoryRepo:
     def update_computer(self, computer_id: int, changes: dict,
                         code_was: str | None = None) -> dict | None:
         """With *code_was*, only while that registration code is still the one."""
-        assert set(changes) <= COMPUTER_CHANGES
+        if not set(changes) <= COMPUTER_CHANGES:
+            raise ValueError("columns_not_allowed")
         with self._lock:
             row = self._computers.get(computer_id)
             if row is None or (code_was is not None and row["code_hash"] != code_was):
@@ -108,7 +109,8 @@ class MemoryRepo:
 
     def update_job(self, job_id: int, was: str, changes: dict) -> dict | None:
         """None unless the job still has the status *was*."""
-        assert set(changes) <= JOB_CHANGES
+        if not set(changes) <= JOB_CHANGES:
+            raise ValueError("columns_not_allowed")
         with self._lock:
             row = self._jobs.get(job_id)
             if row is None or row["status"] != was:
@@ -141,7 +143,7 @@ class PgRepo:
         names = ", ".join(fields)                       # our own constants only
         marks = ", ".join(["%s"] * len(fields))
         try:
-            return self._rows(f"INSERT INTO {table} ({names}) VALUES ({marks}) RETURNING *",
+            return self._rows(f"INSERT INTO {table} ({names}) VALUES ({marks}) RETURNING *",  # column names are checked against a fixed set just above; values are parameters  # nosec B608
                               tuple(values[f] for f in fields))[0]
         except UniqueViolation:
             raise Duplicate() from None
@@ -169,10 +171,11 @@ class PgRepo:
 
     def update_computer(self, computer_id: int, changes: dict,
                         code_was: str | None = None) -> dict | None:
-        assert changes and set(changes) <= COMPUTER_CHANGES
+        if not changes or not set(changes) <= COMPUTER_CHANGES:
+            raise ValueError("columns_not_allowed")
         sets = ", ".join(f"{name} = %s" for name in changes)
         guard, extra = (" AND code_hash = %s", (code_was,)) if code_was is not None else ("", ())
-        return self._one(f"UPDATE fm_computer SET {sets} WHERE computer_id = %s{guard}"
+        return self._one(f"UPDATE fm_computer SET {sets} WHERE computer_id = %s{guard}"  # column names are checked against a fixed set just above; values are parameters  # nosec B608
                          " RETURNING *", (*changes.values(), computer_id, *extra))
 
     def add_job(self, fields: dict) -> dict:
@@ -191,7 +194,8 @@ class PgRepo:
             (ticket_id, ticket_id, computer_id, computer_id, open_only, limit))
 
     def update_job(self, job_id: int, was: str, changes: dict) -> dict | None:
-        assert changes and set(changes) <= JOB_CHANGES
+        if not changes or not set(changes) <= JOB_CHANGES:
+            raise ValueError("columns_not_allowed")
         sets = ", ".join(f"{name} = %s" for name in changes)
-        return self._one(f"UPDATE fm_job SET {sets} WHERE job_id = %s AND status = %s RETURNING *",
+        return self._one(f"UPDATE fm_job SET {sets} WHERE job_id = %s AND status = %s RETURNING *",  # column names are checked against a fixed set just above; values are parameters  # nosec B608
                          (*changes.values(), job_id, was))

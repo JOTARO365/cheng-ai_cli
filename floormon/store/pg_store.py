@@ -400,7 +400,7 @@ class PgStore:
         if not sets:
             return
         params.append(str(incident_id))
-        sql = f"UPDATE fm_incident SET {', '.join(sets)} WHERE incident_id = %s"
+        sql = f"UPDATE fm_incident SET {', '.join(sets)} WHERE incident_id = %s"  # the SET fragments are fixed text built in this function; values are parameters  # nosec B608
         with self._pool.connection() as conn:
             conn.execute(sql, params)
 

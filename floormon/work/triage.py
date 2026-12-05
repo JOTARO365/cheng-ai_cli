@@ -42,7 +42,7 @@ VERDICTS = ("ai", "human")
 SUMMARY_MAX, CAUSE_MAX, ITEM_MAX, ITEMS_MAX, REPLY_MAX = 400, 600, 300, 12, 2000
 DEVICES_LISTED = 80
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f  ‪-‮⁦-⁩]+")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u2028\u2029\u202a-\u202e\u2066-\u2069]+")
 # Characters that show nothing: they hide words from a person and from the checks, and they can spell a command around a filter.
 _INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]")
 _SPACES = re.compile(r"[ \t\r\n]+")

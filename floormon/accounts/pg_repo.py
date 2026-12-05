@@ -68,12 +68,12 @@ class PgRepo:
 
     def check(self) -> None:
         """Raise if the tables are missing or not granted to this role."""
-        self._rows(f"SELECT {', '.join(USER_FIELDS)} FROM fm_user LIMIT 0")
-        self._rows(f"SELECT {_SESSION_COLUMNS} FROM fm_session LIMIT 0")
+        self._rows(f"SELECT {', '.join(USER_FIELDS)} FROM fm_user LIMIT 0")  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
+        self._rows(f"SELECT {_SESSION_COLUMNS} FROM fm_session LIMIT 0")  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
 
     def get_user(self, username: str) -> dict | None:
         rows = self._rows(
-            f"SELECT {', '.join(self._fields())} FROM fm_user WHERE username = %s", (username,))
+            f"SELECT {', '.join(self._fields())} FROM fm_user WHERE username = %s", (username,))  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
         return rows[0] if rows else None
 
     def find_user(self, field: str, value: str) -> dict | None:
@@ -83,18 +83,18 @@ class PgRepo:
         if not value or not self.google_ready:
             return None
         rows = self._rows(
-            f"SELECT {', '.join(self._fields())} FROM fm_user WHERE {field} = %s", (value,))
+            f"SELECT {', '.join(self._fields())} FROM fm_user WHERE {field} = %s", (value,))  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
         return rows[0] if rows else None
 
     def list_users(self) -> list[dict]:
-        return self._rows(f"SELECT {', '.join(self._fields())} FROM fm_user ORDER BY username")
+        return self._rows(f"SELECT {', '.join(self._fields())} FROM fm_user ORDER BY username")  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
 
     def insert_user(self, user: dict) -> None:
         fields = self._fields()
         marks = ", ".join(["%s"] * len(fields))
         try:
             rows = self._rows(
-                f"INSERT INTO fm_user ({', '.join(fields)}) VALUES ({marks})"
+                f"INSERT INTO fm_user ({', '.join(fields)}) VALUES ({marks})"  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
                 " ON CONFLICT (username) DO NOTHING RETURNING username",
                 tuple(user.get(k) for k in fields))
         except UniqueViolation:
@@ -110,18 +110,18 @@ class PgRepo:
         # Column names come from USER_CHANGES only; values are parameters.
         sets = ", ".join(f"{name} = %s" for name in changes)
         try:
-            self._run(f"UPDATE fm_user SET {sets} WHERE username = %s",
+            self._run(f"UPDATE fm_user SET {sets} WHERE username = %s",  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
                       (*changes.values(), username))
         except UniqueViolation:
             raise DuplicateEmail(username) from None
 
     def insert_session(self, session: dict) -> None:
         marks = ", ".join(["%s"] * len(SESSION_FIELDS))
-        self._run(f"INSERT INTO fm_session ({_SESSION_COLUMNS}) VALUES ({marks})",
+        self._run(f"INSERT INTO fm_session ({_SESSION_COLUMNS}) VALUES ({marks})",  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
                   tuple(session[k] for k in SESSION_FIELDS))
 
     def get_session(self, token_hash: str) -> dict | None:
-        rows = self._rows(f"SELECT {_SESSION_COLUMNS} FROM fm_session WHERE token_hash = %s",
+        rows = self._rows(f"SELECT {_SESSION_COLUMNS} FROM fm_session WHERE token_hash = %s",  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
                           (token_hash,))
         return rows[0] if rows else None
 
@@ -137,7 +137,7 @@ class PgRepo:
                   (username, keep))
 
     def user_sessions(self, username: str) -> list[dict]:
-        return self._rows(f"SELECT {_SESSION_COLUMNS} FROM fm_session WHERE username = %s"
+        return self._rows(f"SELECT {_SESSION_COLUMNS} FROM fm_session WHERE username = %s"  # column names come from fixed field tuples and a checked field name; values are parameters  # nosec B608
                           " ORDER BY created_at", (username,))
 
     def delete_expired(self, now: datetime) -> None:

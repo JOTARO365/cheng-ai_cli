@@ -37,7 +37,7 @@ R2_PER_HOUR = 10
 STALE_SEC = 600                  # "executing" for longer than this means nobody knows how it ended
 ARG_KEY = re.compile(r"^[a-z][a-z_]{0,39}$")
 ARG_TEXT_MAX = 500
-_BAD_TEXT = re.compile("[\x00-\x1f\x7f​-‏ -‮⁠-⁩﻿]")
+_BAD_TEXT = re.compile("[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
 APPROVERS = {registry.R1: ("it_admin",), registry.R2: ("it_admin",), registry.R3: ("it_admin", "owner")}
 KINDS = ("human", "human-anon", "system")
 

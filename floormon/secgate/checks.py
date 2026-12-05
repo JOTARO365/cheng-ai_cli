@@ -25,7 +25,8 @@ FILE_MAX = 1024 * 1024
 KNOWN_FAKE = ("EXAMPLE", "example", "fake", "dummy", "0123456789", "Tr0ub4dor", "Sunflower2026", "hunter2", "Passw0rd", "xxxx", "XXXX", "\u2026")
 # Where made-up secrets are the point (the planted canaries) or the files are test data and prose: only the patterns that
 # need a real-looking body are applied there, and the loose "password = value" pattern is not.
-PLANTED = ("floormon/hardening/canary.py", "eval/floormon_security/cases.py", "floormon/secgate/checks.py")
+PLANTED = ("floormon/hardening/canary.py", "eval/floormon_security/cases.py", "floormon/secgate/checks.py", "tests/floormon/security/test_secgate.py")
+DESCRIBES = ("docs/SECGATE.md", "docs/REDTEAM.md", "docs/SECURITY.md", "docs/AUDIT.md")
 LOOSE = ("password in an assignment", "JSON web token", "OpenAI-style key")
 TEST_AND_PROSE = ("tests/", "docs/", "eval/")
 
@@ -222,7 +223,7 @@ def overclaims(root: Path, files: list[str]) -> dict:
     pattern = re.compile(r"ปลอดภัย\s*100\s*%|กัน(?:ได้)?\s*100\s*%|ไม่มีทางถูกหลอก|100% secure|completely secure|unhackable", re.I)
     found = []
     for name in files:
-        if not name.endswith((".md", ".html", ".js")):
+        if not name.endswith((".md", ".html", ".js")) or name in DESCRIBES:           # these quote the words in order to explain the check
             continue
         text = _text(root / name)
         for number, line in enumerate((text or "").splitlines(), 1):

@@ -112,7 +112,7 @@ class PgRepo:
         marks = ", ".join(["%s"] * len(FIELDS))
         values = tuple(json.dumps(row[f]) if f == "approvers" else row[f] for f in FIELDS)
         try:
-            return self._rows(f"INSERT INTO fm_approval ({names}) VALUES ({marks}) RETURNING *", values)[0]
+            return self._rows(f"INSERT INTO fm_approval ({names}) VALUES ({marks}) RETURNING *", values)[0]  # column names are the FIELDS constants; values are parameters  # nosec B608
         except UniqueViolation:
             raise Duplicate() from None
 

@@ -170,7 +170,7 @@ def wait_until_up(port: int, processes: list, timeout: float = START_TIMEOUT_SEC
         if any(p.poll() is not None for p in processes):
             break
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2):  # a fixed http address on this computer, only the port number varies  # nosec B310
                 return
         except OSError:
             time.sleep(0.5)
