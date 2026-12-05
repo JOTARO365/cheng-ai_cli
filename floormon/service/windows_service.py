@@ -21,6 +21,7 @@ import win32serviceutil
 
 from floormon.service import host
 from floormon.service.supervisor import Supervisor
+from floormon.update.apply import UpdateGuard, Updater
 
 NAME = "VISSANIC"
 
@@ -60,7 +61,7 @@ class VissanicService(win32serviceutil.ServiceFramework):
             servicemanager.LogErrorMsg(f"VISSANIC: the service settings are not valid ({exc}); not started")
             self.ReportServiceStatus(win32service.SERVICE_STOPPED, win32ExitCode=1)
             return
-        worker = threading.Thread(target=lambda: Supervisor(lambda: host.LauncherChild(args)).run(self._stopping), name="supervisor")
+        worker = threading.Thread(target=lambda: Supervisor(lambda: host.LauncherChild(args), guard=UpdateGuard(Updater(host.REPO))).run(self._stopping), name="supervisor")
         worker.start()
         win32event.WaitForSingleObject(self._halt, win32event.INFINITE)
         worker.join(60)

@@ -42,3 +42,4 @@ websockets>=12
 
 # Floor monitor QR codes (work orders, devices)
 segno>=1.6
+cryptography>=42

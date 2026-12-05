@@ -13,11 +13,12 @@ import threading
 
 from floormon.service import host
 from floormon.service.supervisor import Supervisor
+from floormon.update.apply import UpdateGuard, Updater
 
 
 def run(stop: threading.Event, args: list[str] | None = None) -> None:
     chosen = host.read_args() if args is None else args
-    Supervisor(lambda: host.LauncherChild(chosen)).run(stop)
+    Supervisor(lambda: host.LauncherChild(chosen), guard=UpdateGuard(Updater(host.REPO))).run(stop)
 
 
 def main() -> int:
