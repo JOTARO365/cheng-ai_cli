@@ -544,6 +544,13 @@ def main() -> None:
                 insight, lambda: has_channel(app.state),
                 lambda kind, params: deliver_notice(app.state, kind, params)), name="daily-digest"))
             irc_tasks.append(asyncio.create_task(watch_risks(insight), name="risk-signals"))
+        reports = getattr(app.state, "reports", None) if hasattr(app, "state") else None
+        if reports is not None:
+            from floormon.report.service import watch_report
+            from floormon.work.notices import deliver as deliver_report, has_channel as has_report_channel
+            irc_tasks.append(asyncio.create_task(watch_report(
+                reports, lambda: has_report_channel(app.state),
+                lambda kind, params: deliver_report(app.state, kind, params)), name="executive-report"))
         health_watch = getattr(app.state, "health_watch", None) if hasattr(app, "state") else None
         if health_watch is not None:
             from floormon.health.watch import watch_health

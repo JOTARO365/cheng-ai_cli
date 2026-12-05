@@ -40,6 +40,8 @@ _TEXT = {
         "runbooks": {"win_check_basics": "ตรวจสภาพเครื่อง", "win_flush_dns": "ล้างแคช DNS",
                      "win_restart_spooler": "รีสตาร์ตบริการพิมพ์", "win_clear_print_queue": "ล้างคิวพิมพ์",
                      "win_restart_computer": "รีสตาร์ตเครื่อง"},
+        "exec_report": ("รายงานผู้บริหาร {date}", "สถานะรวม: {overall} · ต้องดู {attention} เรื่อง ({days} วัน) · เปิดดูที่หน้ารายงาน"),
+        "report_states": {"ok": "ปกติ", "warn": "ควรดู", "bad": "ต้องแก้", "unknown": "ไม่ทราบ"},
         "nobody": "ยังไม่มี",
         "steps": {"restart": "รีสตาร์ตอุปกรณ์"},
     },
@@ -67,6 +69,8 @@ _TEXT = {
         "runbooks": {"win_check_basics": "check the computer", "win_flush_dns": "clear the DNS cache",
                      "win_restart_spooler": "restart the print service", "win_clear_print_queue": "clear the print queue",
                      "win_restart_computer": "restart the computer"},
+        "exec_report": ("Executive report {date}", "overall: {overall} · {attention} item(s) to look at ({days} days) · see the Report page"),
+        "report_states": {"ok": "OK", "warn": "look at", "bad": "fix", "unknown": "unknown"},
         "nobody": "nobody yet",
         "steps": {"restart": "restart the device"},
     },
@@ -80,13 +84,15 @@ def _clean(value: Any, limit: int = 200) -> str:
 def render(kind: str, params: dict, language: str = "th") -> tuple[str, str]:
     """(subject, one line of detail) of a notice."""
     text = _TEXT.get(language, _TEXT["th"])
-    if kind not in text or kind in ("nobody", "steps", "runbooks", "codes"):
+    if kind not in text or kind in ("nobody", "steps", "runbooks", "codes", "report_states"):
         return _clean(kind) or "?", ""
     values = {key: _clean(value) for key, value in params.items()}
     if "ticket" in params:
         values["ticket"] = f"TKT-{int(params['ticket']):04d}"
     if "wo" in params:
         values["wo"] = f"WO-{int(params['wo']):04d}"
+    if kind == "exec_report":
+        values["overall"] = text["report_states"].get(str(params.get("overall")), values.get("overall", ""))
     if "step" in values:
         values["step"] = text["steps"].get(values["step"], values["step"])
     if "codes" in values:

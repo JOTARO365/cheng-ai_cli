@@ -827,6 +827,18 @@ def create_app(
 
         app.state.health_watch = _HealthWatch(store, _look_health)
         app.include_router(_create_health_router(look=_look_health, bundle=_make_bundle, verifier=_verifier))
+        from floormon.report.service import Reports as _Reports
+        from floormon.server.report_api import create_router as _create_report_router
+        _live = lambda name: getattr(app.state, name, None)       # noqa: E731 - some parts exist only when accounts do
+        app.state.reports = _Reports(
+            _root / "data" / "report" / "settings.json", _root / "data" / "report" / "saved",
+            {"health": lambda days: _look_health(),
+             "insight": lambda days: _live("insight").view(days),
+             "changes": lambda days: _live("changes").statistics(),
+             "problems": lambda days: _live("problems").statistics(),
+             "inventory": lambda days: _live("inventory").fleet(),
+             "backup": lambda days: _backups.judge()})
+        app.include_router(_create_report_router(reports=app.state.reports, verifier=_verifier, allowed_origins=_allowed_origins))
         if accounts is not None:
             from floormon.server.hardening_api import create_router as _create_hardening_router
             app.include_router(_create_hardening_router(accounts=accounts, verifier=_verifier))
