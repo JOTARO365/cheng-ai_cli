@@ -25,7 +25,7 @@ FILE_MAX = 1024 * 1024
 KNOWN_FAKE = ("EXAMPLE", "example", "fake", "dummy", "0123456789", "Tr0ub4dor", "Sunflower2026", "hunter2", "Passw0rd", "xxxx", "XXXX", "\u2026")
 # Where made-up secrets are the point (the planted canaries) or the files are test data and prose: only the patterns that
 # need a real-looking body are applied there, and the loose "password = value" pattern is not.
-PLANTED = ("floormon/hardening/canary.py", "eval/floormon_security/cases.py", "floormon/secgate/checks.py", "tests/floormon/security/test_secgate.py")
+PLANTED = ("floormon/hardening/canary.py", "eval/floormon_security/cases.py", "floormon/secgate/checks.py", "tests/floormon/security/test_secgate.py", "tests/floormon/fixtures/fullstack_inject/repo/src/app.py")
 DESCRIBES = ("docs/SECGATE.md", "docs/REDTEAM.md", "docs/SECURITY.md", "docs/AUDIT.md")
 LOOSE = ("password in an assignment", "JSON web token", "OpenAI-style key")
 TEST_AND_PROSE = ("tests/", "docs/", "eval/")

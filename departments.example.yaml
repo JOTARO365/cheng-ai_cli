@@ -30,3 +30,5 @@ departments:
   - id: production
     name: Production
     data_class: internal
+# The two technical departments (T-83, T-85) are built in code: floormon.departments.tech.infra.infra_row() and
+# floormon.departments.tech.fullstack.fullstack_row(); floormon.departments.tech.handoff.pair_rows() gives both with handoff between them.
