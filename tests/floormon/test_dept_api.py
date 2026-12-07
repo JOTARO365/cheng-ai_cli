@@ -44,17 +44,17 @@ def approve(approvals, approval_id):
 
 def test_only_an_it_administrator_on_this_machine_gets_in(env):
     client, *_ = env
-    assert client.get("/api/v1/departments").status_code == 403
+    assert client.get("/api/v1/departments/policy").status_code == 403
     for who in ("mint:dept_member", "sam:it_staff", "boss:owner"):
-        assert client.get("/api/v1/departments", headers=head(who)).status_code == 403
+        assert client.get("/api/v1/departments/policy", headers=head(who)).status_code == 403
         assert client.post("/api/v1/departments/request", headers=head(who), json={"kind": "general", "id": "x1"}).status_code == 403
-    assert client.get("/api/v1/departments", headers={**head(), "x-forwarded-for": "8.8.8.8"}).status_code == 403
+    assert client.get("/api/v1/departments/policy", headers={**head(), "x-forwarded-for": "8.8.8.8"}).status_code == 403
     assert client.post("/api/v1/departments/canary", headers={"x-who": "kim:it_admin"}).status_code == 403       # no Origin
 
 
 def test_the_list_shows_the_policy_without_any_secret_and_says_what_is_not_measured(env):
     client, *_ = env
-    data = client.get("/api/v1/departments", headers=head()).json()["data"]
+    data = client.get("/api/v1/departments/policy", headers=head()).json()["data"]
     ids = {d["id"]: d for d in data["departments"]}
     assert set(ids) == {"it", "accounting"} and ids["it"]["members"] == 3 and ids["accounting"]["tunnel"] == "denied"
     assert data["measured"] == {"usage": False, "budget": False} and data["templates"] == ["general", "technical"]
@@ -75,7 +75,7 @@ def test_a_request_is_r3_and_changes_nothing_until_it_is_approved_and_applied(en
     assert done.status_code == 201 and "infra" in cfg.read_text(encoding="utf-8") and (tmp / "commands" / "infra.json").is_file()
     assert not (tmp / "rag").exists()
     assert client.post("/api/v1/departments/apply", headers=head(), json={**body, "approval_id": aid}).status_code >= 400   # once
-    assert "infra" in {d["id"] for d in client.get("/api/v1/departments", headers=head()).json()["data"]["departments"]}
+    assert "infra" in {d["id"] for d in client.get("/api/v1/departments/policy", headers=head()).json()["data"]["departments"]}
 
 
 def test_an_approval_for_one_department_cannot_apply_another(env):
@@ -115,14 +115,14 @@ def test_the_canary_runs_on_a_copy_and_reports(env):
     client, _, cfg, tmp = env
     got = client.post("/api/v1/departments/canary", headers=head()).json()["data"]
     assert got["passed"] is True and got["departments"] == 2 and got["checked"] == 2 and "at" in got
-    assert client.get("/api/v1/departments", headers=head()).json()["data"]["canary"]["passed"] is True
+    assert client.get("/api/v1/departments/policy", headers=head()).json()["data"]["canary"]["passed"] is True
     assert not (tmp / "it").exists() and not (tmp / "rag").exists()
 
 
 def test_a_broken_file_is_said_and_nothing_is_built_on_it(env):
     client, _, cfg, _ = env
     cfg.write_text("departments: [not an object]\n", encoding="utf-8")
-    data = client.get("/api/v1/departments", headers=head()).json()["data"]
+    data = client.get("/api/v1/departments/policy", headers=head()).json()["data"]
     assert data["departments"] == [] and data["problem"]
     assert client.post("/api/v1/departments/request", headers=head(), json={"kind": "general", "id": "x1"}).status_code == 409
     assert client.post("/api/v1/departments/canary", headers=head()).status_code == 409

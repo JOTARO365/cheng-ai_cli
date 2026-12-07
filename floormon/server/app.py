@@ -884,6 +884,20 @@ def create_app(
         app.include_router(_create_dept_router(
             config_file=_dept_dir / "departments.yaml", commands=_dept_dir / "commands", approvals=getattr(app.state, "approvals", None),
             verifier=_verifier, allowed_origins=_allowed_origins, members=_dept_members))
+        from floormon.server.fieldorder_api import create_router as _create_fieldorder_router
+        from floormon.workorder.service import WorkOrders as _WorkOrders
+        _wo_file = Path(assets_file).parents[1] / "workorders" / "fieldorders.json" if assets_file else None
+        app.state.fieldorders = _WorkOrders(_wo_file, audit=lambda event, **fields: log.info("fieldorders: %s %s", event, sorted(fields)))
+
+        def _guide_row(number: int):
+            try:
+                row = app.state.knowledge._guide(number)
+            except Exception:  # noqa: BLE001 - no such guide
+                return None
+            return {**row, "id": number}
+
+        app.include_router(_create_fieldorder_router(orders=app.state.fieldorders, floor=lambda: _floor, guide=_guide_row,
+                                                     verifier=_verifier, allowed_origins=_allowed_origins))
         import json as _json
         from floormon.devices.location import LocationBook as _LocationBook
         from floormon.server.location import create_router as _create_location_router

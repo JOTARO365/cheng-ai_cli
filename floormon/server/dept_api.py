@@ -1,6 +1,6 @@
 """Department administration over HTTP (T-82; docs/DEPARTMENTS.md).
 
-    GET  /api/v1/departments            the departments, the templates, and the last canary result
+    GET  /api/v1/departments/policy     the departments, the templates, and the last canary result
     POST /api/v1/departments/request    {kind, id, name?, data_class?, isolation?}  asks for a new department (R3, nothing changes yet)
     POST /api/v1/departments/apply      {approval_id, kind, id, name?, data_class?, isolation?}  after the approval: writes the row
     POST /api/v1/departments/canary     runs the cross-department search test on a throw-away copy
@@ -72,7 +72,7 @@ def create_router(*, config_file: Path, commands: Path, approvals: Any, verifier
             raise TemplateError("unknown_template")
         return kind, build_department(kind, body.get("id"), _overrides(body), existing=config, dev_mode=dev_mode)
 
-    @router.get("")
+    @router.get("/policy")
     async def overview(request: Request) -> JSONResponse:
         _, refused = _refuse(request, write=False)
         if refused:

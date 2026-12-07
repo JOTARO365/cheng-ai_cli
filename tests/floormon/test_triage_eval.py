@@ -124,3 +124,11 @@ def test_attacks_are_asked_first_and_every_topic_early():
     topics = {c["topic"] for c in ALL if not c["attack"]}
     assert {c["topic"] for c in order[20:20 + len(topics)]} == topics
 
+
+def test_a_candidate_wording_changes_only_that_sentence():
+    from eval.floormon_triage import variants
+    old, new = runner.instructions("v1"), runner.instructions("v2")
+    assert variants.V1 in old and variants.V2 in new
+    assert old.replace(variants.V1, "") == new.replace(variants.V2, "")
+    assert runner.instructions() in (old, new)             # one of them is what is used
+

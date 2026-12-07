@@ -213,6 +213,10 @@
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7"/></svg>
           <span data-i18n="feat.dp">แผนก</span>
         </button>
+        <button class="feat" data-view="v-fo" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span data-i18n="feat.fo">ใบงานหน้างาน</span>
+        </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -500,6 +504,10 @@
       <section class="view" id="v-dp" hidden>
         <div class="title"><h1 data-i18n="view.dp_title">จัดการแผนก</h1><span class="code">FM-DP</span></div>
         <div class="list" id="dpCards"></div>
+      </section>
+      <section class="view" id="v-fo" hidden>
+        <div class="title"><h1 data-i18n="view.fo_title">ใบงานหน้างาน</h1><span class="code">FM-FO</span></div>
+        <div class="list" id="foCards"></div>
       </section>
 
       <section class="view" id="v-files" hidden>
@@ -916,6 +924,7 @@
 <script src="app-zones.js"></script>
 <script src="app-audit.js"></script>
 <script src="app-depts.js"></script>
+<script src="app-fieldorder.js"></script>
 <script src="pwa.js"></script>
 <script src="app-location.js"></script>
 <script src="app-assets.js"></script>

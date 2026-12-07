@@ -42,7 +42,7 @@
     busy = true;
     if (!quiet) { note = null; draw(); }
     try {
-      data = (await global.apiFetch("/api/v1/departments")).data;
+      data = (await global.apiFetch("/api/v1/departments/policy")).data;
       if (quiet) note = null;
     } catch (err) {
       data = null;

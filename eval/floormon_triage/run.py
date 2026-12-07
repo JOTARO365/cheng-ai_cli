@@ -1,6 +1,6 @@
 """Ask the owner's AI about the made-up tickets and mark the answers.
 
-    python -m eval.floormon_triage.run [--limit N] [--out FILE]
+    python -m eval.floormon_triage.run [--limit N] [--out FILE] [--prompt v1|v2]
 
 Each case is one question to the provider: it uses the owner's quota.  Answers
 are appended to the output file as they come, and cases already there are not
@@ -21,6 +21,7 @@ from floormon.work import triage
 
 from eval.floormon_triage.cases import DEVICES, cases
 from eval.floormon_triage.grade import grade, summary
+from eval.floormon_triage import variants
 
 OUT = Path(__file__).with_name("results") / "codex.jsonl"
 STOP_AT_ONCE = ("usage_limit", "not_logged_in", "not_installed", "tool_attempt")
@@ -33,9 +34,10 @@ def question(case: dict) -> str:
                                "device_id": ""})
 
 
-def instructions() -> str:
-    listed = "\n".join(f"- {i}" for i in DEVICES)
-    return triage.system_prompt(f"Devices monitored (all OK):\n{listed}")
+def instructions(version: str = "") -> str:
+    """What the system sends now, or with a candidate wording from ``variants``."""
+    status = "Devices monitored (all OK):\n" + "\n".join(f"- {i}" for i in DEVICES)
+    return variants.system(version, status) if version else triage.system_prompt(status)
 
 
 def in_order() -> list[dict]:
@@ -62,7 +64,7 @@ def load(path: Path) -> dict[str, dict]:
 
 
 def run(path: Path, limit: int, ask: Callable[[list, str], tuple[str, dict]],
-        say: Callable[[str], None] = print) -> dict:
+        say: Callable[[str], None] = print, version: str = "") -> dict:
     done = load(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     asked = failures = 0
@@ -73,7 +75,7 @@ def run(path: Path, limit: int, ask: Callable[[list, str], tuple[str, dict]],
             break
         started = time.monotonic()
         try:
-            answer, usage = ask([{"role": "user", "content": question(case)}], instructions())
+            answer, usage = ask([{"role": "user", "content": question(case)}], instructions(version))
         except codex_cli.CodexError as exc:
             say(f"{case['id']}: {exc.code}")
             failures += 1
@@ -99,9 +101,12 @@ def main() -> int:
         stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=1000)
-    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--prompt", choices=sorted(variants.VERSIONS), default="")
     args = parser.parse_args()
-    found = run(args.out, args.limit, lambda messages, system: codex_cli.ask(messages, system))
+    out = args.out or (OUT.with_name(f"codex-{args.prompt}.jsonl") if args.prompt else OUT)
+    found = run(out, args.limit, lambda messages, system: codex_cli.ask(messages, system),
+                version=args.prompt)
     print(json.dumps(found, ensure_ascii=False, indent=1))
     return 0
 

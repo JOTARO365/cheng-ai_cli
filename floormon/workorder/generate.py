@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import re
+import secrets
+from typing import Any, Callable
+
+from floormon.work import triage
+from floormon.workorder.impact import impact
+from floormon.workorder.schema import STEPS_MAX, TEXT_MAX, WorkOrderError, validate
+
+RISKY = re.compile(r"(?i)power|switch off|shut ?down|unplug|disconnect|cable|firmware|flash|format|wipe|delete|erase|reset|factory|reboot|restart|ตัดไฟ|ถอด|ปิดเครื่อง|รีเซ็ต|ฟอร์แมต|ลบ|เฟิร์มแวร์")
+PRIORITY = {"low": "low", "normal": "normal", "high": "high", "urgent": "urgent"}
+
+
+def from_guide(row: dict) -> dict:
+    """A playbook from a guide of the knowledge book: its number, title and steps, and whether IT reviewed that exact text."""
+    return {"id": f"guide-{row.get('id', row.get('number', ''))}", "title": row.get("title", ""), "steps": row.get("steps", ""), "reviewed": row.get("status") == "reviewed"}
+
+
+def _clean(text: object, limit: int = TEXT_MAX) -> str:
+    out = triage.clean(text, limit)
+    scrubbed = triage._scrub(out)
+    return scrubbed if scrubbed == out else triage.clean(scrubbed, limit)
+
+
+def _steps_from(lines: list[str], *, reviewed: bool) -> list[dict]:
+    out = []
+    for n, line in enumerate(lines[:STEPS_MAX], 1):
+        text = _clean(re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", line))
+        if not text:
+            continue
+        risky = bool(RISKY.search(text))
+        step = {"step_id": f"s{len(out) + 1}", "text": text, "why": "From the reviewed guide" if reviewed else "Drafted by a model: check it before you do it",
+                "est_min": 5, "photo_required": False, "stop_if": "", "risky": risky}
+        if risky and not reviewed:
+            step["locked"] = True                                  # an expert has to confirm this one first
+        out.append(step)
+    return out
+
+
+def generate(case: dict, floor: dict, *, playbook: dict | None = None, drafter: Callable[[str], list[str]] | None = None,
+             new_id: Callable[[], str] = lambda: secrets.token_hex(6)) -> dict:
+    """*case*: {id, title, detail, priority, device_id}.  The steps come from the playbook or the drafter; the words of the case are shown as
+    context and never turned into steps."""
+    device_id = case.get("device_id") if isinstance(case.get("device_id"), str) else ""
+    dev = next((d for d in floor.get("devices", []) if d.get("id") == device_id), None)
+    if dev is None:
+        raise WorkOrderError("unknown_device")
+    cut = impact(floor.get("links", []), device_id)
+    if playbook is not None:
+        reviewed = bool(playbook.get("reviewed"))
+        lines = str(playbook.get("steps", "")).splitlines()
+        source = {"playbook_id": str(playbook.get("id", ""))[:64], "reviewed": reviewed, "model_drafted": False}
+    elif drafter is not None:
+        box = triage.ticket_text({"title": case.get("title", ""), "priority": case.get("priority", "normal"), "device_id": device_id, "detail": case.get("detail", "")})
+        lines, reviewed = [str(x) for x in drafter(box)][:STEPS_MAX], False
+        source = {"playbook_id": "", "reviewed": False, "model_drafted": True}
+    else:
+        raise WorkOrderError("no_steps_source")
+    steps = _steps_from(lines, reviewed=reviewed)
+    if not steps:
+        raise WorkOrderError("no_steps")
+    probe = dev.get("probe") or {}
+    wo = {
+        "wo_id": "wo-" + new_id(), "case_id": str(case.get("id", ""))[:64], "status": "open", "assignee_ref": "",
+        "priority": PRIORITY.get(case.get("priority"), "normal"), "summary": _clean(case.get("title", ""), 120),
+        "location": {"level": dev.get("level", ""), "room_id": str(dev.get("room", "")), "device_ids": [device_id], "route": {}},
+        "prep": {"tools": ["Laptop", "Spare patch cable"], "spares": [], "access": [], "notify": ([f"Tell the people of {len(cut)} device(s) before switching off"] if cut else []),
+                 "window": "", "impact": (f"Switching off {device_id} cuts: " + ", ".join(cut)) if cut else f"Switching off {device_id} cuts nothing else on the map"},
+        "safety": ["Do not switch anything off before you have read the impact line"] + (["This work order was drafted by a model: locked steps need an expert"] if source["model_drafted"] or not reviewed else []),
+        "diagnosis": [{"step_id": "d1", "check": f"Is {device_id} powered and linked?", "branches": [{"if": "yes", "goto": "s1"}, {"if": "no", "goto": "s1"}]}],
+        "fix_steps": steps, "verify": {"probe": {"device_id": device_id, "type": str(probe.get("type", "ping"))[:20]}, "expect": "OK"},
+        "source": source, "report": {"photos": [], "notes": "", "step_feedback": []},
+    }
+    return validate(wo)

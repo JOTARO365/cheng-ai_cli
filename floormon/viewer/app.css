@@ -967,3 +967,10 @@ button.fe-found.used { cursor: default; opacity: .55; }
 /* kiosk mode (T-76): a wall display shows the content only */
 :root[data-kiosk="1"] aside.settings, :root[data-kiosk="1"] .slidebar, :root[data-kiosk="1"] #whoMenu { display: none !important; }
 :root[data-kiosk="1"] .app { grid-template-columns: 1fr; }
+
+/* field work orders (T-26): a phone is 360 px wide */
+.fo-row { width: 100%; text-align: left; }
+.fo-step { display: flex; gap: 8px; align-items: flex-start; }
+.fo-step input { width: 24px; height: 24px; flex: none; }
+#foCards .btn, #foCards .input { min-height: 44px; }
+#foCards .card { max-width: 100%; overflow-wrap: anywhere; }
