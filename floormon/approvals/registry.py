@@ -76,6 +76,10 @@ ACTIONS: dict[str, Action] = {a.action_type: a for a in (
     Action("offboarding.run", R3, False, "account", ("account",), "Offboard {account}"),
     Action("departments.add", R3, False, "department", ("department", "kind", "name", "data_class", "isolation"),
            "Add the department {department} ({name}), from the {kind} template, data class {data_class}, isolation level {isolation}", ("it_admin",), "workspace"),
+    Action("workflow.activate", R3, False, "department", ("department", "version", "digest"),
+           "Make version {version} (digest {digest}) the workflow of the department {department}", ("it_admin",), "workspace"),
+    Action("workflow.rollback", R3, False, "department", ("department", "version", "digest"),
+           "Put the workflow of the department {department} back to version {version} (digest {digest})", ("it_admin",), "workspace"),
     *GATE_ACTIONS,
 )}
 

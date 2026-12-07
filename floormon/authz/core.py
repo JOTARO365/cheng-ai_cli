@@ -81,6 +81,8 @@ RULES: dict[str, Rule] = {
     "workspace.share_outside": Rule("file", {"it_staff": "dept", "it_admin": "any"}),
     "offboarding.run": Rule("account", {"it_admin": "any"}, _ACCOUNT_GUARD),
     "departments.add": Rule("department", {"it_admin": "any"}),
+    "workflow.activate": Rule("department", {"it_admin": "any"}),
+    "workflow.rollback": Rule("department", {"it_admin": "any"}),
     **{a.action_type: Rule("resource", {r: "any" for r in a.requesters}) for a in registry.GATE_ACTIONS},
 }
 
@@ -92,6 +94,7 @@ TARGET_ARG: dict[str, str] = {
     "accounts.reset_password": "account", "workspace.restart_service": "service", "accounts.create": "account",
     "accounts.suspend": "account", "accounts.delete": "account", "accounts.change_role": "account",
     "policy.change": "policy", "workspace.share_outside": "file", "offboarding.run": "account", "departments.add": "department",
+    "workflow.activate": "department", "workflow.rollback": "department",
     **{a.action_type: "resource" for a in registry.GATE_ACTIONS},
 }
 NEW_ACCOUNT = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
