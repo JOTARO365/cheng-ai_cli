@@ -208,6 +208,10 @@
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
           <span data-i18n="feat.loc">อุปกรณ์ย้ายที่</span>
         </button>
+        <button class="feat" data-view="v-dp" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7"/></svg>
+          <span data-i18n="feat.dp">แผนก</span>
+        </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -491,6 +495,10 @@
       <section class="view" id="v-loc" hidden>
         <div class="title"><h1 data-i18n="view.loc_title">อุปกรณ์ย้ายที่</h1><span class="code">FM-LOC</span></div>
         <div class="list" id="locCards"></div>
+      </section>
+      <section class="view" id="v-dp" hidden>
+        <div class="title"><h1 data-i18n="view.dp_title">จัดการแผนก</h1><span class="code">FM-DP</span></div>
+        <div class="list" id="dpCards"></div>
       </section>
 
       <section class="view" id="v-files" hidden>
@@ -906,6 +914,7 @@
 <script src="app-health.js"></script>
 <script src="app-zones.js"></script>
 <script src="app-audit.js"></script>
+<script src="app-depts.js"></script>
 <script src="app-location.js"></script>
 <script src="app-assets.js"></script>
 <script src="app-setup.js"></script>

@@ -872,6 +872,18 @@ def create_app(
             scope_file=(_audit_dir / "audit_scope.yaml") if _audit_dir else Path("audit_scope.yaml"), store=app.state.audit_store,
             registered=lambda: _device_rows(_floor, user_floors, store), work=app.state.work, verifier=_verifier,
             allowed_origins=_allowed_origins, zone_of=lambda ip: app.state.zones.zone_of(ip).id))
+        from floormon.server.dept_api import create_router as _create_dept_router
+        _dept_dir = Path(assets_file).parents[1] / "departments" if assets_file else Path("departments")
+
+        def _dept_members() -> dict[str, int]:
+            counts: dict[str, int] = {}
+            for dept in _departments().values():
+                counts[dept] = counts.get(dept, 0) + 1
+            return counts
+
+        app.include_router(_create_dept_router(
+            config_file=_dept_dir / "departments.yaml", commands=_dept_dir / "commands", approvals=getattr(app.state, "approvals", None),
+            verifier=_verifier, allowed_origins=_allowed_origins, members=_dept_members))
         import json as _json
         from floormon.devices.location import LocationBook as _LocationBook
         from floormon.server.location import create_router as _create_location_router
