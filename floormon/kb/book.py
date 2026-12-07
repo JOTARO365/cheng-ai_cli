@@ -111,12 +111,13 @@ class KnowledgeBook:
             if isinstance(data, dict) and isinstance(data.get("guides"), list) \
                     and isinstance(data.get("cases"), list):
                 self._data = {"guides": [g for g in data["guides"] if _is_guide(g)],
-                              "cases": [c for c in data["cases"] if _is_case(c)]}
+                              "cases": [c for c in data["cases"] if _is_case(c)],
+                              "step_feedback": [f for f in data.get("step_feedback", []) if _is_feedback(f)]}
             else:
                 if data is not None:
                     self._keep_aside()
                 stamp = self._clock().isoformat()
-                self._data = {"cases": [], "guides": [
+                self._data = {"cases": [], "step_feedback": [], "guides": [
                     {"id": n, **starter, "status": "draft", "edited_by": "system",
                      "edited_at": stamp, "reviewed_by": "", "reviewed_at": ""}
                     for n, starter in enumerate(STARTERS, 1)]}
@@ -239,6 +240,34 @@ class KnowledgeBook:
             self._save()
             return number
 
+    def add_step_feedback(self, actor: str, *, wo_id: str, case_id: str, guide_id: int, device_id: str,
+                          step_id: str, verdict: str, note: object) -> int:
+        """A person on site said a step of a guide was wrong or missing.  Only added; it never changes a guide (a change goes through review)."""
+        if verdict not in ("wrong", "missing"):
+            raise KnowledgeError("bad_request")
+        with self._lock:
+            rows = self._book().setdefault("step_feedback", [])
+            if len(rows) >= CASES_MAX:
+                raise KnowledgeError("too_many", 409)
+            number = max((f["id"] for f in rows), default=0) + 1
+            rows.append({"id": number, "wo_id": triage.clean(wo_id, 64), "case_id": triage.clean(case_id, 64),
+                         "guide_id": guide_id if type(guide_id) is int else 0, "device_id": triage.clean(device_id, 64),
+                         "step_id": triage.clean(step_id, 16), "verdict": verdict, "note": scrub(note, 200),
+                         "by": actor, "at": self._clock().isoformat()})
+            self._save()
+            return number
+
+    def device_history(self, device_id: str, limit: int = 10) -> dict:
+        """Past cases and step feedback of one device, newest first, and the guides those cases used."""
+        with self._lock:
+            book = self._book()
+            cases = [c for c in book["cases"] if c["device_id"] == device_id][-limit:][::-1]
+            feedback = [f for f in book.get("step_feedback", []) if f["device_id"] == device_id][-limit:][::-1]
+            used = {c["guide_id"] for c in cases if c.get("guide_id")}
+            guides = [{"id": g["id"], "title": g["title"]} for g in book["guides"] if g["id"] in used and g["status"] == "reviewed"]
+            return {"cases": [{k: c.get(k) for k in ("id", "ticket_id", "title", "minutes", "resolution", "status", "at")} for c in cases],
+                    "feedback": [dict(f) for f in feedback], "guides": guides}
+
     def review_case(self, actor: str, number: int, use: bool) -> str:
         """Let a note go to the AI, or stop it.  Returns the ticket's title.  The note
         itself never changes, so what is reviewed is what was read."""
@@ -338,3 +367,8 @@ def _is_case(row: object) -> bool:
     return isinstance(row, dict) and type(row.get("id")) is int \
         and type(row.get("ticket_id")) is int and all(
             isinstance(row.get(k), str) for k in ("title", "resolution", "at", "by"))
+
+
+def _is_feedback(row: object) -> bool:
+    return isinstance(row, dict) and type(row.get("id")) is int and row.get("verdict") in ("wrong", "missing") and all(
+        isinstance(row.get(k), str) for k in ("wo_id", "case_id", "device_id", "step_id", "note", "by", "at"))

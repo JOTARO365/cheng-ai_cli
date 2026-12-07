@@ -2616,5 +2616,22 @@
   "fo.err_bad_note": "บันทึกไม่ถูกต้อง (หรือมีรหัสลับ)",
   "fo.err_bad_photo": "ชื่อรูปไม่ถูกต้อง",
   "fo.err_unauthorized": "ต้องล็อกอินใหม่",
-  "fo.err_forbidden": "ไม่มีสิทธิ์"
+  "fo.err_forbidden": "ไม่มีสิทธิ์",
+  "view.dv_title": "หน้าอุปกรณ์",
+  "dv.room": "ห้อง",
+  "dv.critical": "อุปกรณ์สำคัญ",
+  "dv.qr_alt": "QR ของอุปกรณ์นี้",
+  "dv.qr_note": "QR นี้เก็บแค่ที่อยู่หน้านี้ ไม่ใช่กุญแจ ต้องล็อกอินและมีสิทธิ์ IT จึงเห็นข้อมูล",
+  "dv.orders": "ใบงาน",
+  "dv.history": "ประวัติที่เคยแก้",
+  "dv.guides": "คู่มือที่เคยใช้",
+  "dv.feedback": "บันทึกว่าขั้นตอนผิด/ขาด",
+  "dv.none": "ยังไม่มี",
+  "dv.not_reviewed": "ยังไม่มีคนตรวจ",
+  "dv.err_not_found": "ไม่พบอุปกรณ์นี้",
+  "dv.err_forbidden": "หน้านี้สำหรับ IT",
+  "dv.err_unauthorized": "ต้องล็อกอินใหม่",
+  "fo.fb_note": "หมายเหตุ (ไม่ใส่รหัสผ่าน)",
+  "fo.fb_wrong": "ขั้นนี้ผิด",
+  "fo.fb_missing": "ขาดขั้นตอน"
 }

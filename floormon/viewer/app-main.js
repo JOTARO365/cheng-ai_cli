@@ -323,6 +323,7 @@ const _VIEW_LOADERS = {
   "v-au": function () { if (window.auditViews) window.auditViews.show(); },
   "v-loc": function () { if (window.locationViews) window.locationViews.show(); },
   "v-dp": function () { if (window.deptViews) window.deptViews.show(); },
+  "v-dvp": function () { if (window.deviceViews) window.deviceViews.show(); },
   "v-fo": function () { if (window.fieldOrderViews) window.fieldOrderViews.show(); },
   // Settings sidebar views
   "v-users":  function () {

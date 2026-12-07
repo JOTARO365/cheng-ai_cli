@@ -50,7 +50,7 @@ PUBLIC = frozenset({
     "/api/v1/auth/me", "/api/v1/auth/password",
     "/api/v1/setup/state", "/api/v1/setup/claim",       # first run only; this computer only; refuse once an owner exists
 })
-PUBLIC_PREFIXES = ("/viewer/",)
+PUBLIC_PREFIXES = ("/viewer/", "/d/")           # /d/<device_id> only redirects to the viewer (a scanned QR); it holds no data
 # Any signed-in user.
 ANY_USER = frozenset({"/api/v1/teamchat", "/api/v1/my/tickets"})   # each checks the role itself
 

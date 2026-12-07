@@ -143,6 +143,10 @@
     const kids = [el("label", { className: "fo-step" }, box, el("span", { textContent: s.text }))];
     kids.push(sub(t("fo.why") + ": " + s.why + " · ~" + s.est_min + " " + t("fo.min")));
     if (locked) kids.push(el("div", { className: "fe-msg bad", textContent: t("fo.locked") }));
+    const why = el("input", { className: "input", type: "text", maxLength: 200, placeholder: t("fo.fb_note") });
+    const say = (verdict) => { queueOp(id, { type: "feedback", step_id: s.step_id, verdict, note: why.value.trim() }); };
+    kids.push(why, el("div", { className: "mon-actions" }, el("button", { className: "btn", type: "button", textContent: t("fo.fb_wrong"), onclick: () => say("wrong") }),
+      el("button", { className: "btn", type: "button", textContent: t("fo.fb_missing"), onclick: () => say("missing") })));
     if (s.stop_if) {
       kids.push(sub(t("fo.stop_if") + ": " + s.stop_if), el("button", { className: "btn", type: "button", textContent: t("fo.stop_now"), onclick: () => queueOp(id, { type: "stop_if", step_id: s.step_id }) }));
     }

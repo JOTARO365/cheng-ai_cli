@@ -887,7 +887,14 @@ def create_app(
         from floormon.server.fieldorder_api import create_router as _create_fieldorder_router
         from floormon.workorder.service import WorkOrders as _WorkOrders
         _wo_file = Path(assets_file).parents[1] / "workorders" / "fieldorders.json" if assets_file else None
-        app.state.fieldorders = _WorkOrders(_wo_file, audit=lambda event, **fields: log.info("fieldorders: %s %s", event, sorted(fields)))
+        def _feedback_to_case_log(entry: dict) -> None:
+            tail = str(entry["playbook_id"]).removeprefix("guide-")
+            app.state.knowledge.add_step_feedback(
+                entry["by"], wo_id=entry["wo_id"], case_id=entry["case_id"], guide_id=int(tail) if tail.isdigit() else 0,
+                device_id=entry["device_id"], step_id=entry["step_id"], verdict=entry["verdict"], note=entry["note"])
+
+        app.state.fieldorders = _WorkOrders(_wo_file, audit=lambda event, **fields: log.info("fieldorders: %s %s", event, sorted(fields)),
+                                            on_feedback=_feedback_to_case_log)
 
         def _guide_row(number: int):
             try:
@@ -897,7 +904,8 @@ def create_app(
             return {**row, "id": number}
 
         app.include_router(_create_fieldorder_router(orders=app.state.fieldorders, floor=lambda: _floor, guide=_guide_row,
-                                                     verifier=_verifier, allowed_origins=_allowed_origins))
+                                                     verifier=_verifier, allowed_origins=_allowed_origins,
+                                                     history=app.state.knowledge.device_history))
         import json as _json
         from floormon.devices.location import LocationBook as _LocationBook
         from floormon.server.location import create_router as _create_location_router

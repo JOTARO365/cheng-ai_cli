@@ -83,7 +83,13 @@
       const reply = await fetch("/api/v1/auth/me", { cache: "no-store" });
       if (reply.ok) me = (await reply.json()).data;
     } catch (e) { /* server unreachable: treated as signed out */ }
-    if (!me || me.must_change) { location.replace(LOGIN); return; }
+    if (!me || me.must_change) {
+      // A scanned QR code: remember which device it was, so signing in leads there (the address holds no data).
+      const scan = /^#d=[A-Za-z0-9_.:-]{1,64}$/.exec(location.hash || "");
+      try { if (scan) sessionStorage.setItem("vissanix-scan", scan[0]); } catch (e) { /* storage blocked: sign in leads to the map */ }
+      location.replace(LOGIN);
+      return;
+    }
 
     const logout = async () => {
       try {

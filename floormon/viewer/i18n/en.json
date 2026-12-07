@@ -2616,5 +2616,22 @@
   "fo.err_bad_note": "The note is not valid (or holds a secret)",
   "fo.err_bad_photo": "The photo name is not valid",
   "fo.err_unauthorized": "Sign in again",
-  "fo.err_forbidden": "Not allowed"
+  "fo.err_forbidden": "Not allowed",
+  "view.dv_title": "Device page",
+  "dv.room": "Room",
+  "dv.critical": "critical device",
+  "dv.qr_alt": "QR code of this device",
+  "dv.qr_note": "This QR holds only the address of this page. It is not a key: you must sign in with an IT role to see anything.",
+  "dv.orders": "Work orders",
+  "dv.history": "What fixed it before",
+  "dv.guides": "Guides used",
+  "dv.feedback": "Notes: step wrong / missing",
+  "dv.none": "None yet",
+  "dv.not_reviewed": "not reviewed",
+  "dv.err_not_found": "No such device",
+  "dv.err_forbidden": "This page is for IT",
+  "dv.err_unauthorized": "Sign in again",
+  "fo.fb_note": "Note (no passwords)",
+  "fo.fb_wrong": "Step is wrong",
+  "fo.fb_missing": "Step missing"
 }

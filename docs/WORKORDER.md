@@ -16,3 +16,15 @@
 Not done / not claimed: photos are only file names (no upload); the route (§S1d) is empty; the verify probe is not run automatically; no
 analyst loop on `step_feedback`; no mobile install test; the offline copy is in localStorage, not in the service worker cache.
 `GET /api/v1/departments/policy` is the department admin overview (the plain `/api/v1/departments` list belongs to the accounts page).
+
+## QR and the device page (T-27)
+- `floormon/workorder/qr/`: the QR (SVG by `segno`) holds only `<base>/d/<device_id>`; the base must be an address this server allows. It is not a key.
+- `GET /d/<id>` is public but only redirects to `/viewer/app.html#d=<id>`; the viewer then asks for the sign-in (the id is kept through the login in
+  sessionStorage). `GET /api/v1/devices/<id>/page` and `/qr.svg` need a sign-in and an IT role (checked on the server; a department member gets 403).
+- The page shows open orders for the device, past cases of that device, the reviewed guides those cases used, and step feedback.
+- `wrong`/`missing` step feedback is added to the knowledge book (`step_feedback`) with the case id, guide id, device and work order, once per
+  distinct note (a repeated offline batch adds nothing); it never edits a guide — a change still goes through review.
+
+Limits: the people on site must have an IT role (a `dept_member` is locked to its own page by the viewer). The feedback form is on each step of the
+work order, not on the device page. A QR printed with the wrong address (for example 127.0.0.1) will not open from a phone; nothing scans or prints
+the code for the person yet. Not tested with a real phone camera.

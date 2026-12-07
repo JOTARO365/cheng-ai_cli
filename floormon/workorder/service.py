@@ -29,8 +29,10 @@ class Conflict(Exception):
 
 
 class WorkOrders:
-    def __init__(self, path: Path | None, *, audit: Callable[..., None] = lambda event, **f: None) -> None:
+    def __init__(self, path: Path | None, *, audit: Callable[..., None] = lambda event, **f: None,
+                 on_feedback: Callable[[dict], None] | None = None) -> None:
         self._path, self._audit, self._lock = path, audit, threading.RLock()
+        self._on_feedback = on_feedback
         self._rows: dict[str, dict] = {}
         if path is not None and Path(path).is_file():
             try:
@@ -117,7 +119,10 @@ class WorkOrders:
         elif kind == "feedback":
             if step_id not in steps or op.get("verdict") not in VERDICTS:
                 raise WorkOrderError("bad_feedback")
-            wo["report"]["step_feedback"].append({"step_id": step_id, "verdict": op["verdict"], "note": triage.clean(op.get("note"), 200)})
+            entry = {"step_id": step_id, "verdict": op["verdict"], "note": triage.clean(op.get("note"), 200)}
+            if entry not in wo["report"]["step_feedback"]:                     # the same batch twice adds nothing
+                wo["report"]["step_feedback"].append(entry)
+                row.setdefault("fresh_feedback", []).append(entry)
         elif kind in ("stop_if", "help"):
             if kind == "stop_if":
                 if step_id not in steps or not steps[step_id].get("stop_if"):
@@ -161,10 +166,19 @@ class WorkOrders:
                 row.clear()
                 row.update(trial)
                 applied += 1
+            fresh = row.pop("fresh_feedback", []) if applied else []
             if applied:
                 row["rev"] += 1
                 self._save()
             elif row != before:
                 row.clear(); row.update(before)
+        for entry in fresh:
+            if entry["verdict"] in ("wrong", "missing") and self._on_feedback is not None:
+                wo = row["wo"]
+                try:
+                    self._on_feedback({**entry, "wo_id": wo_id, "case_id": wo.get("case_id", ""), "device_id": (wo["location"]["device_ids"] or [""])[0],
+                                       "playbook_id": wo["source"].get("playbook_id", ""), "by": user})
+                except Exception:  # noqa: BLE001 - the work order is kept even if the case log is not
+                    self._audit("workorder_feedback_lost", wo=wo_id)
         self._audit("workorder_sync", wo=wo_id, applied=applied, refused=len(refused))
         return {"applied": applied, "refused": refused, **self.view(wo_id, user, role)}

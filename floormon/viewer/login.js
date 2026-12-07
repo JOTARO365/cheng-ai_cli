@@ -367,7 +367,11 @@ async function authCall(path, payload) {
   if (!reply.ok) throw new Error((body && body.error && body.error.code) || "generic");
   return body.data;
 }
-const openApp = () => { location.href = "app.html"; };
+const openApp = () => {
+  let scan = "";
+  try { scan = sessionStorage.getItem("vissanix-scan") || ""; sessionStorage.removeItem("vissanix-scan"); } catch (e) { /* none */ }
+  location.href = "app.html" + (/^#d=[A-Za-z0-9_.:-]{1,64}$/.test(scan) ? scan : "");
+};
 function askNewPassword() {
   $("signForm").hidden = true; $("newForm").hidden = false; $("loginSub").hidden = true;
   retitle("t", "pw.changeTitle");
