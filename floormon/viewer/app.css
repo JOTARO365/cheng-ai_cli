@@ -963,3 +963,7 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .job-card > .mon-actions > input[type="text"] { flex: 1 1 220px; min-width: 160px; }
 /* The executive report holds risk and cost: owner and IT administrators only (the server refuses the others too) */
 :root[data-role="it_staff"] .feat[data-view="v-rep"] { display: none; }
+
+/* kiosk mode (T-76): a wall display shows the content only */
+:root[data-kiosk="1"] aside.settings, :root[data-kiosk="1"] .slidebar, :root[data-kiosk="1"] #whoMenu { display: none !important; }
+:root[data-kiosk="1"] .app { grid-template-columns: 1fr; }

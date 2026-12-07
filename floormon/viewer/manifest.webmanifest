@@ -1,0 +1,11 @@
+{
+  "name": "VISSANIX",
+  "short_name": "VISSANIX",
+  "description": "IT monitoring for a small company",
+  "start_url": "app.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f9fc",
+  "theme_color": "#1e4fa8",
+  "icons": [{ "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
