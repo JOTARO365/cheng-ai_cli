@@ -409,13 +409,17 @@ Gate B = **PASSED / ผ่าน**. ไม่บล็อกที่ยัง�
 
 พึ่งพา: T-04c (เส้นทาง), T-16 (playbook), T-18 (case log), T-19 (analyst) · ข้อมูลอุปกรณ์ (รุ่น/พอร์ต/รูป) ต้องมีทะเบียนสินทรัพย์ขั้นต่ำ (ยังไม่มี — ดูช่องว่างเรื่อง asset)
 
-- [ ] **T-25** · Work order generator: incident/case → ใบงานตามสคีมา AF §5.17; ดึง playbook ที่ทบทวนแล้ว; ไม่มี → ให้ LLM ร่างติดป้าย `model_drafted`; ตัวคำนวณ prep/impact จากผังและ `links` (ปิดอุปกรณ์นี้กระทบอะไรบ้าง) · agent: workorder-worker · scope: `floormon/workorder/**`, `tests/floormon/test_workorder.py`
+- [x] **T-25** · Work order generator: incident/case → ใบงานตามสคีมา AF §5.17; ดึง playbook ที่ทบทวนแล้ว; ไม่มี → ให้ LLM ร่างติดป้าย `model_drafted`; ตัวคำนวณ prep/impact จากผังและ `links` (ปิดอุปกรณ์นี้กระทบอะไรบ้าง) · agent: workorder-worker · scope: `floormon/workorder/**`, `tests/floormon/test_workorder.py`
+  - **สถานะ 2026-12-08:** ทำแล้ว `floormon/workorder/` + `docs/WORKORDER.md` (เทส 23 ข้อ) · ขั้นตอนมาจากคู่มือ/ตัวร่างเท่านั้น, ขั้นเสี่ยงของใบที่ไม่ตรวจถูกล็อก, impact คำนวณจาก links · ยังไม่ได้ใช้ตัวร่างจากโมเดลจริง (drafter เป็น callback)
   - acceptance: สคีมาผ่าน validator; ใบงานจาก playbook ที่ `reviewed:false` ถูกติดป้ายและขั้นเสี่ยงถูกล็อก (test); ใบงานไม่มีรหัสผ่าน/โทเคน (test สแกน canary); ผลกระทบที่คำนวณจาก `links` ตรงกับที่คำนวณมือบนผังตัวอย่าง; ข้อความจาก log/ผู้ใช้ที่แฝงคำสั่งไม่เปลี่ยนขั้นตอนในใบงาน
 - [ ] **T-26** · หน้าใบงานบนมือถือ/แท็บเล็ต (PWA ออฟไลน์ — ข้อยกเว้นของกฎ SW "ไม่แคช API" ตาม SECURITY §3 (แคชเฉพาะใบงานของผู้ใช้นั้น ล้างเมื่อออกจากระบบ)): แผนที่+เส้นทาง, เช็กลิสต์เตรียมของ, ต้นไม้วินิจฉัยทีละขั้น, โหมดมือใหม่ (ศัพท์/เหตุผล/เวลา), ถ่ายรูป, ปุ่มเรียกคนช่วย, ซิงก์ภายหลัง · agent: viewer-worker · scope: `floormon/viewer/workorder/**`
+  - **สถานะ 2026-12-08:** ทำบางส่วน: API + sync + หน้า `app-fieldorder.js` (ทดสอบใน Chromium ด้วย API จำลอง, ออฟไลน์เก็บใน localStorage) · ยังไม่ทำ: อัปโหลดรูป (เก็บแค่ชื่อไฟล์), แคชใบงานใน service worker, เส้นทางไปที่เกิดเหตุ, probe ตรวจผลอัตโนมัติ, ทดสอบบนมือถือจริง · ผู้ปฏิบัติต้องเป็นบทบาท IT
   - acceptance: เปิดใบงานที่แคชไว้ตอนไม่มีเน็ตได้และทำเช็กลิสต์ต่อได้; ซิงก์แล้วไม่ทับสถานะ server ผิด (test ขัดแย้ง); ทดสอบหน้าจอเล็ก 360px; `stop_if` ถูกกระตุ้นแล้วเปลี่ยนเป็น `escalated`
-- [ ] **T-27** · QR ต่ออุปกรณ์/ห้อง + หน้าอุปกรณ์ (ประวัติจาก case log, วิธีแก้ที่เกี่ยวข้อง) + ฟอร์ม `step_feedback` ส่งเข้า case log · agent: workorder-worker · scope: `floormon/workorder/qr/**`
+- [x] **T-27** · QR ต่ออุปกรณ์/ห้อง + หน้าอุปกรณ์ (ประวัติจาก case log, วิธีแก้ที่เกี่ยวข้อง) + ฟอร์ม `step_feedback` ส่งเข้า case log · agent: workorder-worker · scope: `floormon/workorder/qr/**`
+  - **สถานะ 2026-12-08:** ทำแล้ว: QR (segno) ชี้ `/d/<id>` → redirect ไปไวเออร์, หน้าอุปกรณ์ต้องล็อกอิน+IT, feedback ผิด/ขาดเข้า case log (เทส 9 ข้อ + Chromium) · ยังไม่ทดสอบสแกนด้วยกล้องมือถือจริง; ฟอร์ม feedback อยู่ที่ขั้นตอนในใบงาน
   - acceptance: QR ที่สร้างชี้ `/d/<device_id>` ที่ต้องล็อกอิน (ไม่ล็อกอิน = ไม่เห็นข้อมูล); feedback ผิด/ขาดเข้า case log ตรงเคส
 - [ ] **T-28** · ตัววัดผล: ใบงานที่เสร็จโดย IT ใหม่ vs มีประสบการณ์ (เวลา, ต้องเรียกคนช่วยกี่ครั้ง, ขั้นที่ถูกแจ้งผิด) · agent: test-worker · scope: `eval/floormon_workorder/**`, `docs/MEASUREMENTS.md`
+  - **สถานะ 2026-12-08:** รอบแรกเท่านั้น: `eval/floormon_workorder/completeness.py` วัดความครบของใบงานบน lab (72 ใบ) · ข้อมูลคนจริง = 0 ยังไม่มีสิทธิ์อ้างผล
   - acceptance: วัดจากการทดลองจริงกับคนจริงเท่านั้น — **ยังไม่มีข้อมูลใด ห้ามอ้างว่า "IT ใหม่ทำได้" จนกว่าจะวัด**; ผลรอบแรกบน lab จำลองบอกได้แค่ว่าใบงานครบ/ไม่ครบ ไม่ใช่ว่าคนทำตามได้
 
 ## รอบ 3 (ร่าง ต่อ) — File Doctor (S16) และ Device Audit (S17) · แตกละเอียดหลังผ่าน Gate B
