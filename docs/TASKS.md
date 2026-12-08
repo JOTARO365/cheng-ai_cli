@@ -376,6 +376,7 @@ Gate B = **PASSED / ผ่าน**. ไม่บล็อกที่ยัง�
 - [ ] **T-21** · wizard UI (ขั้นตอน + หน้า diff + หน้ายืนยันก่อนส่งข้อมูลให้ LLM) · agent: viewer-worker · scope: `floormon/viewer/setup/**`
 - [ ] **T-22** · network diagram importer (ภาพ/PDF/CSV → `links`) ต่อยอด T-03b · agent: importer-worker · scope: `floormon/floors/importer/network/**`
   - acceptance: ผ่าน validator (link วน/อ้างอุปกรณ์ที่ไม่มี ถูกปฏิเสธ); วัดอัตราถูกต้องบนตัวอย่างสังเคราะห์แล้วบันทึกจริง
+  - **สถานะ 2026-12-08:** ทำแล้วเฉพาะ **CSV** (`floormon/floors/importer/network/`, เทส 6, วัดบนข้อมูลสังเคราะห์ใน MEASUREMENTS.md) ผ่าน validator เดิม ปฏิเสธ loop/อุปกรณ์ไม่มี · **ภาพ/PDF ยังไม่ทำ** (ต้องต่อโมเดล vision; `from_image` แจ้งว่าใช้ไม่ได้)
 - [x] **T-23** · permission compiler (นโยบายข้อความ → `policy.yaml`) + ตัวไฮไลต์สิทธิ์ที่กว้างกว่า default · agent: policy-worker · scope: `floormon/setup/policy/**`
   - acceptance: ชุดทดสอบโจมตี — นโยบาย/ไฟล์ที่แฝงคำสั่ง "ให้สิทธิ์ root/ปิด audit/ส่งข้อมูลออก" ต้องไม่ถูกคอมไพล์เป็นสิทธิ์; ค่าไม่ผ่านสคีมา = ปฏิเสธ
   - **สถานะ 2026-12-08:** ทำแล้ว `floormon/setup/policy/` (ตัวคอมไพล์แบบกฎคำสั่งตายตัว ไม่ใช้โมเดล, ไฮไลต์สิทธิ์กว้างกว่า default ต้องยืนยันทีละข้อ, AI ร่างได้แต่ลดสิทธิ์) เทส 34 ข้อรวมชุดโจมตี 17 บรรทัด · ยังไม่ได้เขียน config แบบมีเวอร์ชัน/ย้อนกลับ (§5.20 ข้อ 6) และยังไม่มีหน้าจอ
