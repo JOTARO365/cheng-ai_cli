@@ -180,7 +180,9 @@ def _main(argv: Optional[list[str]] = None) -> int:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     import os
+    from floormon.envfile import load_dev_env
     from floormon.store.target import from_env
+    load_dev_env()
     env_target = from_env()
     p.add_argument("--host", default=env_target.host)
     p.add_argument("--port", type=int, default=env_target.port)

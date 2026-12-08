@@ -31,6 +31,8 @@ def make() -> Backups:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from floormon.envfile import load_dev_env
+    load_dev_env()
     parser = argparse.ArgumentParser(prog="floormon.backup")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("backup")

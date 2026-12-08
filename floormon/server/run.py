@@ -377,6 +377,8 @@ def _make_accounts(store: Any) -> Any:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
+    from floormon.envfile import load_dev_env
+    load_dev_env()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     from floormon.health.diagnostics import install_ring
     install_ring()                                   # the last log lines are kept for the diagnostics bundle

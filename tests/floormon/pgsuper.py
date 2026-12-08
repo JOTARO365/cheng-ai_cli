@@ -14,6 +14,8 @@ DEFAULT = ROOT / "deploy" / "db" / "secrets" / "pg_superuser_password"
 
 
 def secret_file() -> Path:
+    from floormon.envfile import load_dev_env
+    load_dev_env()                                   # FM_TEST_PG_SUPERUSER_FILE may be set in .env
     given = os.environ.get("FM_TEST_PG_SUPERUSER_FILE", "").strip()
     return Path(given) if given else DEFAULT
 

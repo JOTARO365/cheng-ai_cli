@@ -261,6 +261,8 @@ def parse(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from floormon.envfile import load_dev_env
+    load_dev_env()                                  # a developer's .env (FM_* only) wins over the machine's variables; never in production
     options = parse(argv)
     try:
         asyncio.run(run(options))
