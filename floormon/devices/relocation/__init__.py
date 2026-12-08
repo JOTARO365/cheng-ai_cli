@@ -121,7 +121,7 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
             return Outcome(base)                                              # a declared move hides the outage
         if fails >= FAILS_TO_LOST and obs.mac_seen is not True:
             why = "moving_expired" if known.state == "moving" else "no_answer"
-            return Outcome(replace(base, state="lost", lost_since=now, moving_until=None), _event("lost", known, why=why, since=now.isoformat(), last_ip=known.last_seen_ip, last_room=known.last_seen_room))
+            return Outcome(replace(base, state="lost", lost_since=now, moving_until=None), _event("lost", known, why=why, since=now.isoformat(), last_ip=known.last_seen_ip, last_room=known.last_seen_room, expected_room=known.expected_room))
         return Outcome(base)
 
     # it answers
@@ -153,7 +153,7 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
             return Outcome(replace(base, state="zone_breach", lost_since=None, moving_until=None, expected_room=room), _event("zone_breach", known, room=room, was=known.expected_room))
         state = "relocated_ok" if fits else "relocated_stale_ip"
         return Outcome(replace(base, state=state, lost_since=None, moving_until=None, expected_room=room, expected_ip=obs.ip if fits else known.expected_ip, stale_told=not fits),
-                       _event("relocated", known, was=known.expected_room, room=room, old_ip=known.expected_ip, ip=obs.ip, ok=fits, ot=known.ot, ip_unknown=not ip_ok,
+                       _event("relocated", known, was=known.expected_room, room=room, old_ip=known.expected_ip, ip=obs.ip, ok=fits, range_known=_has_range(plan, room), ot=known.ot, ip_unknown=not ip_ok,
                               should_be=[] if (fits or known.ot) else _ranges_of(plan, room)))
     # in the remembered room (or no room was remembered yet)
     base = replace(base, expected_room=known.expected_room or room)
@@ -168,7 +168,7 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
         return Outcome(replace(base, state=back, expected_ip=obs.ip if fits else known.expected_ip, stale_told=not fits), _event("zone_cleared", known, room=room, ip=obs.ip, ok=fits, ot=known.ot, should_be=[] if (fits or known.ot) else _ranges_of(plan, room)))
     if known.state == "relocated_stale_ip":
         if fits:
-            return Outcome(replace(base, state="resolved", expected_ip=obs.ip, stale_told=False), _event("resolved", known, ip=obs.ip))
+            return Outcome(replace(base, state="resolved", expected_ip=obs.ip, stale_told=False), _event("resolved", known, ip=obs.ip, via="stale_ip"))
         return Outcome(base)
     if ip_ok and not fits:                                                    # the address does not belong to this room (any state but a stale one already told)
         told = known.stale_told
@@ -177,7 +177,7 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
     if known.state in ("lost", "moving", "found_unlocated"):
         return Outcome(replace(base, state="normal", lost_since=None, moving_until=None, expected_ip=obs.ip if ip_ok else known.expected_ip, stale_told=False), _event("returned", known, ip=obs.ip))
     if cleared:
-        return Outcome(replace(base, state="resolved"), _event("resolved", known, ip=obs.ip))
+        return Outcome(replace(base, state="resolved"), _event("resolved", known, ip=obs.ip, via="conflict"))
     if known.state in ("resolved", "relocated_ok"):
         return Outcome(replace(base, state="normal", expected_ip=obs.ip if ip_ok else known.expected_ip))      # quiet: this move was already told once
     return Outcome(base)
@@ -185,6 +185,11 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
 
 def _ranges_of(plan: IpPlan | None, room: str) -> list[str]:
     return [str(r.net) for r in plan.ranges if r.room == room] if plan else []
+
+
+def _has_range(plan: IpPlan | None, room: str) -> bool:
+    """Does the plan say which addresses belong to this room?  When it does not, "the address fits" only means nothing contradicts it."""
+    return bool(plan and any(r.room == room for r in plan.ranges))
 
 
 def _fits_room(plan: IpPlan | None, ip: str, room: str) -> bool:

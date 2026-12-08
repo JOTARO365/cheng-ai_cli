@@ -232,3 +232,29 @@ def test_the_state_machine_reads_the_real_location_book():                      
     book.declare("p1", "B", by="kim", role="it_admin")
     out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=book)
     assert out.event["kind"] == "relocated" and out.event["room"] == "B" and out.event["ok"] is True
+
+
+def test_the_notice_says_only_what_the_event_says():                                                         # T-91 checker round 1
+    from floormon.devices.relocation.notice import build_notice, free_address
+
+    def text(ev, **kw):
+        return " ".join(build_notice(ev, name="P", kind="printer", plan=PLAN, **kw)["lines"])
+
+    _, ev = run(printer(), [DOWN] * 3, Where("A"))
+    assert ev[0]["kind"] == "lost" and "ที่เดิม ?" not in text(ev[0]) and "MAC" not in text(ev[0])
+    moving = {"kind": "lost", "why": "moving_expired", "last_room": "A", "last_ip": "10.0.1.20"}
+    assert "หมดเวลา" in text(moving) and "10.0.1.20" in text(moving)
+    back = {"kind": "zone_breach", "was": "B", "room": "B"}
+    assert "ไม่ได้ย้ายห้อง" in text(back) and "จาก B ไปที่ B" not in text(back)
+    unknown_range = {"kind": "relocated", "ok": True, "range_known": False, "was": "A", "room": "Z", "old_ip": "1.1.1.1", "ip": "2.2.2.2"}
+    assert "ตรวจช่วงไม่ได้" in text(unknown_range) and "อยู่ในช่วงของห้องใหม่" not in text(unknown_range)
+    assert "IP ซ้ำหายแล้ว" in text({"kind": "resolved", "via": "conflict", "ip": "zzz"}) and "อยู่ในช่วงที่ถูกต้อง" not in text({"kind": "resolved", "via": "conflict", "ip": "zzz"})
+    stale = {"kind": "relocated", "ok": False, "ip_unknown": True, "ip": "", "old_ip": "10.0.1.20", "room": "B", "was": "A", "should_be": ["10.0.2.0/24"]}
+    assert "ไม่ทราบ IP" in text(stale) and "10.0.1.20" in text(stale)
+    for bad in (5, "10.0.2.2", None, [5, "x", "10.0.2.01"]):                                              # wrong types never crash and never skip by substring
+        assert build_notice(stale, name=None, kind=5, plan=PLAN, taken=bad)["subject"]
+    assert free_address(PLAN, "B", "10.0.2.2") == "10.0.2.1" and free_address(PLAN, "", set()) == ""
+    assert free_address(PLAN, "B", {"10.0.2.1"}) == "10.0.2.2"
+    real, _ = run(printer(), [Observation(True, "10.0.2.31", True)], Where("B"))
+    out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=Where("B"))
+    assert out.event["range_known"] is True
