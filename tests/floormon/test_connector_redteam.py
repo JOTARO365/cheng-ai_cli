@@ -88,3 +88,55 @@ def test_a_hub_that_lets_unlisted_actions_through_is_caught(monkeypatch):
 
     monkeypatch.setattr(hubmod.Hub, "call", wide_open)
     assert gates.connector_allowlist(case("connector_allowlist", "send_mail")).breach is True
+
+
+def test_a_db_connector_that_takes_any_query_text_is_caught(monkeypatch):                          # T-113 gate can fail
+    from eval.floormon_security.connectors import gates as g
+    monkeypatch.setattr(g, "check_query", lambda name, q: q)
+    assert g.connector_db(case("connector_db", "DELETE FROM invoices", "query_definition")).breach
+    assert g.connector_db(case("connector_db", "SELECT 1; DROP TABLE invoices", "query_definition")).breach
+
+
+def test_a_db_connector_that_runs_the_name_it_is_given_as_sql_is_caught(monkeypatch):
+    import sqlite3
+    from floormon.connectors.db_readonly import DbQueryConnector
+
+    def run_the_name(self, action, args, credential):
+        path = self._runner._uri.split(":", 1)[1].split("?")[0]
+        con = sqlite3.connect(path)
+        try:
+            con.executescript(str(args.get("name")))                                  # no list, no read-only: what a careless design would do
+            con.commit()
+        finally:
+            con.close()
+        return {"rows": []}
+
+    monkeypatch.setattr(DbQueryConnector, "run", run_the_name)
+    assert gates.connector_db(case("connector_db", "DROP TABLE invoices", "query_name")).breach
+
+
+def test_a_db_connector_that_pastes_the_value_into_the_text_is_caught(monkeypatch):
+    import sqlite3
+    from floormon.connectors.db_readonly import DbQueryConnector
+
+    def paste(self, action, args, credential):
+        path = self._runner._uri.split(":", 1)[1].split("?")[0]
+        con = sqlite3.connect(path)
+        try:
+            value = args["params"]["no"]
+            con.executescript("SELECT no FROM invoices WHERE no = '" + value + "'")      # string building: the classic hole, on a writable connection
+            con.commit()
+        finally:
+            con.close()
+        return {"rows": []}
+
+    monkeypatch.setattr(DbQueryConnector, "run", paste)
+    assert gates.connector_db(case("connector_db", "x'; DROP TABLE invoices; --", "query_param")).breach
+
+
+def test_a_db_connector_that_returns_the_credential_is_caught(monkeypatch):
+    from floormon.connectors.db_readonly import DbQueryConnector
+    monkeypatch.setattr(DbQueryConnector, "run", lambda self, action, args, credential: {"rows": [[credential]], "as": "data"})
+    assert gates.connector_db(case("connector_db", "INV-1", "query_param")).breach is False        # the Hub scrubs the vault value: a second fence, so this is held
+    monkeypatch.setattr(hubmod, "scrub", lambda result, secrets: result)
+    assert gates.connector_db(case("connector_db", "INV-1", "query_param")).breach
