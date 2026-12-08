@@ -115,7 +115,7 @@ class Hub:
         self._fails[cid] = 0
         if spec.reads_private:
             run.tainted = True
-        self._audit("connector_called", run=run.run_id, dept=dept, connector=cid, action=action, risk=spec.risk, egress=spec.egress, args=sorted(args))
+        self._audit("connector_called", run=run.run_id, dept=dept, connector=cid, action=action, risk=spec.risk, egress=spec.egress, args=sorted(args), what=conn.label(action, args))
         return scrub(result, secrets)
 
     def _failed(self, cid: str, cfg: ConnectorConfig) -> None:

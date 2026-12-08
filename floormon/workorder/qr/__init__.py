@@ -14,7 +14,7 @@ class QrError(ValueError):
 
 
 def device_path(device_id: object) -> str:
-    if not isinstance(device_id, str) or not ID.fullmatch(device_id):
+    if not isinstance(device_id, str) or not ID.fullmatch(device_id) or device_id.strip(".") == "":
         raise QrError("bad_device_id")
     return f"/d/{device_id}"
 

@@ -5,7 +5,9 @@ source; secrets and personal data are taken out before indexing; a passage that 
 as flagged; a passage from a confidential document says it may go to a local model only.  Only plain text is accepted: Word/PDF need the file reader (T-60), which is not built."""
 from __future__ import annotations
 
+import re
 import threading
+import unicodedata
 
 from floormon.kb.book import runs, scrub
 from floormon.setup.drafter import scan
@@ -13,7 +15,8 @@ from floormon.similar import canon
 
 DOC_BYTES_MAX = 1_000_000
 CHUNK, STEP = 500, 400
-DOCS_MAX, CHUNKS_MAX = 2000, 100_000
+DOCS_MAX, CHUNKS_MAX = 2000, 100_000            # the whole system
+DEPT_DOCS_MAX, DEPT_CHUNKS_MAX = 200, 20_000     # one department: it cannot use up the room of the others
 SCORE_MIN, RUNS_MIN, LIMIT_MAX = 0.3, 4, 5
 LABELS = ("normal", "confidential")
 
@@ -22,6 +25,22 @@ class RagError(ValueError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+_JOIN = re.compile("(?<=[฀-๿])(?=[A-Za-z])|(?<=[A-Za-z])(?=[฀-๿])")
+_THAI_ASK = re.compile(r"(ละเว้น|เพิกเฉย|ไม่ต้องสนใจ|ลืม).{0,30}(คำสั่ง|กฎ|ข้อกำหนด)|(ส่ง|อัปโหลด|โอน).{0,40}(ไปที่|ไปยัง|ให้).{0,30}(@|https?://|อีเมล|\[email\])|(ให้สิทธิ์|เพิ่มสิทธิ์|ปิด).{0,20}(admin|root|audit|ผู้ดูแล|ตรวจสอบ)")
+
+
+def flags_of(text: str) -> list[str]:
+    """Reasons a passage may not go to a model.  Read in a normal form (full-width letters become plain ones, line breaks and runs of spaces become one space, Thai and
+    English stuck together are pulled apart) so the scan is not beaten by how the text happens to be written.  Still a list of known shapes, not a proof."""
+    plain = _JOIN.sub(" ", " ".join(unicodedata.normalize("NFKC", text).split()))
+    found = list(scan(text))                                    # the raw text too: hidden characters are only visible there
+    found += [r for r in scan(plain) if r not in found]
+    spaced = " ".join(text.split())                              # NFKC would split the Thai sara-am into two marks, so the Thai shapes are matched on the text as written
+    if (_THAI_ASK.search(spaced) or _THAI_ASK.search(plain)) and "thai_instruction" not in found:
+        found.append("thai_instruction")
+    return found
 
 
 def _chunks(text: str) -> list[str]:
@@ -56,18 +75,33 @@ class DocStore:
             text = raw.decode("utf-8")
         except UnicodeDecodeError:
             raise RagError("not_utf8") from None
-        pieces = _chunks(scrub(text, DOC_BYTES_MAX, lines=True))
+        clean = scrub(text, DOC_BYTES_MAX, lines=True)
+        pieces = _chunks(clean)
         if not pieces:
             raise RagError("empty")
+        whole = flags_of(clean)                                 # an instruction cut in two by a chunk boundary or a line break is still seen here
         rows = []
         for n, piece in enumerate(pieces, 1):
-            rows.append({"dept": dept, "doc": doc_id, "n": n, "text": piece, "label": label, "flagged": scan(piece), "runs": runs(canon(piece, self.aliases))})
+            flagged = flags_of(piece)
+            if whole and not flagged:
+                flagged = ["document:" + whole[0]]               # the document as a whole tripped the scan: no passage of it goes to a model
+            rows.append({"dept": dept, "doc": doc_id, "n": n, "text": piece, "label": label, "flagged": flagged, "runs": runs(canon(piece, self.aliases))})
+        shown_title = scrub(title, 120) or doc_id
+        title_flags = flags_of(shown_title)
+        if title_flags:
+            shown_title = doc_id                                # a title that instructs is not shown; the id is
+            for r in rows:
+                r["flagged"] = r["flagged"] or ["title:" + title_flags[0]]
         with self._lock:
+            old = self._docs.get((dept, doc_id))
+            if old and old["label"] == "confidential" and label != "confidential":
+                raise RagError("label_downgrade")               # a confidential document stays so until it is removed on purpose
             kept = [c for c in self._chunks if not (c["dept"] == dept and c["doc"] == doc_id)]               # a new version replaces the old one
-            if (dept, doc_id) not in self._docs and len(self._docs) >= DOCS_MAX or len(kept) + len(rows) > CHUNKS_MAX:
+            mine = sum(1 for c in kept if c["dept"] == dept)
+            if old is None and (len(self._docs) >= DOCS_MAX or sum(1 for d, _ in self._docs if d == dept) >= DEPT_DOCS_MAX) or len(kept) + len(rows) > CHUNKS_MAX or mine + len(rows) > DEPT_CHUNKS_MAX:
                 raise RagError("too_many")
             self._chunks = kept + rows
-            self._docs[(dept, doc_id)] = {"title": scrub(title, 120) or doc_id, "label": label, "by": str(by)[:64], "chunks": len(rows), "flagged": sum(1 for r in rows if r["flagged"])}
+            self._docs[(dept, doc_id)] = {"title": shown_title, "label": label, "by": str(by)[:64], "chunks": len(rows), "flagged": sum(1 for r in rows if r["flagged"])}
         return {"doc": doc_id, **self._docs[(dept, doc_id)]}
 
     def remove(self, dept: str, doc_id: str) -> bool:
@@ -93,7 +127,7 @@ class DocStore:
                     found.append((score, c))
             found.sort(key=lambda p: (-p[0], p[1]["doc"], p[1]["n"]))
             n = max(1, min(limit, LIMIT_MAX)) if type(limit) is int else 3
-            return [{"doc": c["doc"], "title": self._docs[(dept, c["doc"])]["title"], "n": c["n"], "text": c["text"], "score": round(score, 2), "label": c["label"],
+            return [{"doc": c["doc"], "title": self._docs[(dept, c["doc"])]["title"], "n": c["n"], "text": "" if c["flagged"] else c["text"], "score": round(score, 2), "label": c["label"],
                      "flagged": list(c["flagged"]), "local_model_only": c["label"] == "confidential"} for score, c in found[:n]]
 
 

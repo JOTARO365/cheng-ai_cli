@@ -85,3 +85,14 @@ def test_an_ai_draft_can_only_narrow_what_the_written_policy_gives():
     assert got == {"tools": ["kb_search"], "allowed_clis": [], "runbook_level": "L1", "provider": "any"}
     assert limit_to_policy(draft, policy, "unknown_dept") == {"tools": [], "allowed_clis": [], "runbook_level": "L0", "provider": "any"}
     assert limit_to_policy({"tools": [], "provider": "local", "runbook_level": "L0"}, policy, "sales")["provider"] == "local"         # narrowing is fine
+
+
+@pytest.mark.parametrize("bad", [{"departments": {"it": {"tools": "abc", "allowed_clis": [], "runbook_level": "L0", "provider": "any"}}}, {"departments": []}, {"labels": []},
+                                 {"departments": {"it": {"tools": [""], "allowed_clis": [], "runbook_level": "L0", "provider": "any"}}}, {"labels": {"a/../../etc": "normal"}}])
+def test_a_string_where_a_list_belongs_and_a_path_that_climbs_are_refused(bad):                         # found by task-checker
+    with pytest.raises(ValueError):
+        validate(bad)
+
+
+def test_a_label_that_climbs_out_of_its_folder_is_refused_in_the_text():
+    assert comp("label ../../etc as normal").rejected and not comp("label ../../etc as normal").labels

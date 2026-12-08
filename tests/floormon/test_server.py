@@ -15,6 +15,7 @@ No real DB, no real network.  All tests run in-process.
 from __future__ import annotations
 
 import asyncio
+import pathlib
 import json
 import threading
 import time

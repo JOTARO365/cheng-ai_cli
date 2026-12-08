@@ -22,6 +22,12 @@ class AliasError(ValueError):
     pass
 
 
+def _who(actor: object) -> str:
+    if not isinstance(actor, str) or not actor.strip():
+        raise AliasError("bad_actor")
+    return " ".join(actor.split()).casefold()
+
+
 class AliasBook:
     def __init__(self) -> None:
         self.approved: dict[str, str] = {}               # shared with SimilarCases.aliases
@@ -57,7 +63,7 @@ class AliasBook:
                     continue
                 if any(p["alias"] == alias and p["status"] == "proposed" for p in self._proposals.values()) or len(self._proposals) >= PROPOSALS_MAX:
                     continue
-                row = {"id": self._next, "alias": alias, "word": canonical, "by": str(by)[:64], "status": "proposed"}
+                row = {"id": self._next, "alias": alias, "word": canonical, "by": str(by)[:64], "who": _who(by), "status": "proposed"}
                 self._proposals[self._next] = row
                 self._next += 1
                 made.append(dict(row))
@@ -68,23 +74,25 @@ class AliasBook:
             return [dict(p) for p in self._proposals.values() if p["status"] == "proposed"]
 
     def approve(self, number: int, actor: str) -> dict:
+        _who(actor)
         with self._lock:
             row = self._proposals.get(number)
             if row is None or row["status"] != "proposed":
                 raise AliasError("not_found")
-            if row["by"] == actor:
-                raise AliasError("not_by_the_proposer")           # a second person
+            if row["who"] == _who(actor):
+                raise AliasError("not_by_the_proposer")           # a second person, whatever the capital letters or spaces
             if len(self.approved) >= APPROVED_MAX:
                 raise AliasError("too_many")
             alias, word = self._check(row["alias"], row["word"])  # checked again: the table may have changed
             self.approved[alias] = word
-            row.update(status="approved", decided_by=actor)
+            row.update(status="approved", decided_by=str(actor)[:64])
             return dict(row)
 
     def reject(self, number: int, actor: str) -> dict:
+        _who(actor)
         with self._lock:
             row = self._proposals.get(number)
             if row is None or row["status"] != "proposed":
                 raise AliasError("not_found")
-            row.update(status="rejected", decided_by=actor)
+            row.update(status="rejected", decided_by=str(actor)[:64])
             return dict(row)

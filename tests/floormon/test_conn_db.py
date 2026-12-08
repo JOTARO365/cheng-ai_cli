@@ -124,3 +124,20 @@ def test_another_department_is_refused_and_a_failing_database_gives_only_a_code(
     assert code(call, hub, "invoice_by_no", {"no": "INV-1"}, dept="sales") == "action_not_allowed"
     broken = DbQueryConnector(SqliteRunner(str(tmp_path / "missing.db")), QUERIES)
     assert code(broken.run, "query", {"name": "by_id", "params": {"id": 1}}, "c") == "query_failed"
+
+
+def test_the_audit_row_says_which_query_ran_and_never_the_values(env):
+    hub, _, _, log = env
+    call(hub, "invoice_by_no", {"no": "INV-1"})
+    row = next(f for e, f in log if e == "connector_called")
+    assert row["what"] == "invoice_by_no" and "INV-1" not in json.dumps(row)
+
+
+def test_rows_are_cleaned_of_secrets_and_personal_data_but_amounts_stay(env):
+    hub, _, path, _ = env
+    con = sqlite3.connect(path)
+    con.execute("INSERT INTO invoices (no, customer, amount, status, due) VALUES ('INV-99', 'somying@company.example 081-234-5678 password: Sup3rSecretValue-9981-real', 12345, 'unpaid', '2026-01-01')")
+    con.commit(); con.close()
+    out = call(hub, "invoice_by_no", {"no": "INV-99"})
+    text = json.dumps(out)
+    assert "somying@" not in text and "081-234-5678" not in text and "Sup3rSecretValue" not in text and out["rows"][0][2] == "12345"

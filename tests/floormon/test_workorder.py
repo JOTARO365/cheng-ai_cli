@@ -126,3 +126,17 @@ def test_the_validator_refuses_a_work_order_that_is_not_in_the_schema(good, edit
     for junk in (None, [], "x", 5):
         with pytest.raises(WorkOrderError):
             validate(junk)
+
+
+@pytest.mark.parametrize("step", ["Pull the plug of the switch", "Remove the module", "Kill the breaker", "Replace the PSU", "R e b o o t the router", "ถอดปลั๊กสวิตช์", "Do the thing"])
+def test_an_unreviewed_step_that_does_not_start_like_looking_or_asking_is_locked(step):                     # found by task-checker
+    from floormon.workorder.generate import _steps_from
+    got = _steps_from([step], reviewed=False)
+    assert got[0]["risky"] and got[0].get("locked")
+
+
+@pytest.mark.parametrize("step", ["Check the power light", "Look at the cable", "ตรวจไฟที่เครื่อง", "Ask the user what changed"])
+def test_looking_and_asking_steps_are_not_locked(step):
+    from floormon.workorder.generate import _steps_from
+    got = _steps_from([step], reviewed=False)
+    assert not got[0].get("locked")

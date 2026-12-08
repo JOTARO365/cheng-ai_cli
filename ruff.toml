@@ -1,0 +1,14 @@
+# dev-only (T-69).  A small set that finds real mistakes (syntax, unused/undefined names, common bug patterns), not style.  Style rules were NOT turned on: 596 findings
+# under a broad default set, 493 of them only style that a tool could rewrite across the whole code; that is a separate, owner-approved change.
+line-length = 200
+target-version = "py311"
+extend-exclude = ["vendor", "data", "backups", "workspace", "ollama-models", "storage", "sandbox", "mcp_servers", "webtools", "native"]
+
+[lint]
+select = ["E9", "F", "B", "S102", "S307", "S602", "S604", "S605", "S606", "S607"]
+# B007/B023/B018/F841: findings read one by one on 2026-12-08 were intentional (a call kept for its side effect, a function run inside the loop that made it, an unused name that documents a value);
+# S607: starting "git"/"powershell" by name is how this tool is meant to work; S602/S604/S605/S606 (a shell, or a command built from text) stay on.
+ignore = ["B008", "B904", "B905", "F401", "B007", "B023", "B018", "F841", "S607", "F541", "B034"]
+
+[lint.per-file-ignores]
+"tests/**" = ["S", "B011", "B017"]

@@ -166,3 +166,12 @@ def test_the_new_settings_are_read_from_the_environment_and_masked_in_logs(monke
     assert c.alert_line_to == "U1" and c.alert_email_security == "starttls" and c.alert_email_to == "it@corp.example"
     masked = str(c.masked())
     assert "CHANNELTOKEN12345" not in masked and "MAILPASS-7788" not in masked and "GKEY1234567" not in masked
+
+
+@pytest.mark.parametrize("raw,secret", [("Authorization: Bearer abc.def.ghijkl", "abc.def.ghijkl"), ("pw=hunter2hunter2", "hunter2hunter2"), ("รหัสผ่าน: hunter2hunter2", "hunter2hunter2"),
+                                         ("db at postgres://user:Sup3rpass9981@host/x", "Sup3rpass9981"), ('PASSWORD : "hunter two three"', "two three"), ("token='abc 123 xyz'", "123 xyz")])
+def test_more_shapes_of_a_secret_are_hidden_before_a_message_is_sent(raw, secret):                          # found by task-checker
+    from alert.dispatch import _SECRETISH, _BEARER, _USERINFO
+    text = _SECRETISH.sub(lambda m: f"{m.group(1)}{m.group(2)}[secret]", raw)
+    text = _USERINFO.sub(lambda m: f"{m.group(1)}[secret]@", _BEARER.sub("Bearer [secret]", text))
+    assert secret not in text

@@ -61,6 +61,13 @@ def check_query(name: object, q: object) -> dict:
     return {"sql": flat, "params": dict(declared), "max_rows": rows}
 
 
+def _cell(value: Any) -> str:
+    """A cell as text with secrets, mail addresses, phone and ID numbers and addresses taken out (the same cleaning as text sent to a model).  Money amounts and plain numbers stay."""
+    from floormon.hardening.redaction import scrub as hide_secrets
+    from floormon.work.triage import redact
+    return "" if value is None else redact(hide_secrets(str(value)[:CELL_MAX]), CELL_MAX)
+
+
 def _value(kind: str, v: Any) -> Any:
     if kind == "int":
         if type(v) is not int or abs(v) > 2**53:
@@ -85,6 +92,10 @@ class DbQueryConnector(Connector):
             raise ConnectorError("bad_query")
         self._runner, self._queries = runner, {n: check_query(n, q) for n, q in queries.items()}
 
+    def label(self, action: str, args: dict[str, Any]) -> str:
+        name = args.get("name")
+        return name if isinstance(name, str) and name in self._queries else "(not listed)"
+
     def names(self) -> list[str]:
         return sorted(self._queries)
 
@@ -103,4 +114,4 @@ class DbQueryConnector(Connector):
         except Exception:  # noqa: BLE001 - the database's own message may hold data or a path; the caller gets a code
             raise ConnectorError("query_failed") from None
         cut = len(rows) > q["max_rows"]
-        return {"columns": cols, "rows": [[str(c)[:CELL_MAX] if c is not None else "" for c in r] for r in rows[:q["max_rows"]]], "truncated": cut, "as": "data"}
+        return {"columns": [str(c)[:64] for c in cols], "rows": [[_cell(c) for c in r] for r in rows[:q["max_rows"]]], "truncated": cut, "as": "data"}

@@ -42,3 +42,7 @@ class Connector:
 
     def health(self, credential: str) -> bool:
         return True
+
+    def label(self, action: str, args: dict[str, Any]) -> str:
+        """A short fixed word for the audit row that says WHICH thing was asked (a query name).  Never text from a person: only a name the connector itself knows."""
+        return ""

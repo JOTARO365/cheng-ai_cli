@@ -9,6 +9,12 @@ from floormon.workorder.impact import impact
 from floormon.workorder.schema import STEPS_MAX, TEXT_MAX, WorkOrderError, validate
 
 RISKY = re.compile(r"(?i)power|switch off|shut ?down|unplug|disconnect|cable|firmware|flash|format|wipe|delete|erase|reset|factory|reboot|restart|ตัดไฟ|ถอด|ปิดเครื่อง|รีเซ็ต|ฟอร์แมต|ลบ|เฟิร์มแวร์")
+# A step is treated as safe only when it STARTS like looking, asking or noting.  Anything else - including a way of saying "switch it off" that no list thought of
+# ("pull the plug", "R e b o o t") - counts as risky, and an unreviewed risky step is locked until an expert confirms it.
+SAFE_START = re.compile(r"(?i)^\W*(check|look|inspect|verify|note|write down|photograph|take a (photo|picture)|read|ask|observe|count|confirm|see if|find out|listen|note down|"
+                        r"ตรวจ|ดู|ถ่าย|จด|สังเกต|สอบถาม|ถาม|ยืนยัน|นับ|อ่าน|เช็ค|เช็ก|บันทึก)")
+ACTION = re.compile(r"(?i)(unplug|disconnect|power (it )?(off|down|cycle)|switch (it )?off|turn (it )?off|shut ?down|reboot|restart|reset|format|wipe|delete|erase|flash|replace|remove|pull|kill|cut|swap|install|uninstall|"
+                    r"re-?seat|move|drain|short)|ตัดไฟ|ถอด|ปิดเครื่อ|รีเซ็ต|รีสตาร์ท|ลบ|ฟอร์แมต|เปลี่ยน|ย้าย|ดึง|เสียบ")
 PRIORITY = {"low": "low", "normal": "normal", "high": "high", "urgent": "urgent"}
 
 
@@ -29,7 +35,7 @@ def _steps_from(lines: list[str], *, reviewed: bool) -> list[dict]:
         text = _clean(re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", line))
         if not text:
             continue
-        risky = bool(RISKY.search(text))
+        risky = bool(ACTION.search(text)) or not SAFE_START.match(text)
         step = {"step_id": f"s{len(out) + 1}", "text": text, "why": "From the reviewed guide" if reviewed else "Drafted by a model: check it before you do it",
                 "est_min": 5, "photo_required": False, "stop_if": "", "risky": risky}
         if risky and not reviewed:

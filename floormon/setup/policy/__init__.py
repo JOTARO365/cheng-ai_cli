@@ -48,6 +48,9 @@ def compile_policy(text: object, *, known_tools: frozenset[str], known_clis: fro
             continue
         kind, m = match
         if kind == "label":
+            if ".." in m.group(1).replace("\\", "/").split("/"):
+                reject("not_a_known_sentence")                     # a label path cannot climb out of its folder
+                continue
             out.labels[m.group(1).replace("\\", "/").lower().strip()] = m.group(2)
             if m.group(2) == "normal":
                 out.wider.append({"id": f"label:{m.group(1).strip().lower()}", "what": f"data under '{m.group(1).strip()}' is treated as normal (less protected)"})
@@ -99,16 +102,20 @@ def to_policy(compiled: Compiled, confirmed: set[str]) -> dict:
 
 
 def validate(policy: object) -> dict:
-    """The schema of the compiled policy.  A value outside it is refused; a confidential department keeps a local model and no outside CLI."""
+    """The schema of the compiled policy.  A value outside it is refused: lists must be lists of names, departments an object, levels and providers from the lists."""
     if not isinstance(policy, dict) or set(policy) - {"departments", "labels"}:
         raise ValueError("policy_bad")
-    for dept, dp in (policy.get("departments") or {}).items():
-        if not isinstance(dp, dict) or set(dp) != {"tools", "allowed_clis", "runbook_level", "provider"} or dp["runbook_level"] not in LEVELS or dp["provider"] not in PROVIDERS:
+    depts, labels = policy.get("departments", {}), policy.get("labels", {})
+    if not isinstance(depts, dict) or not isinstance(labels, dict):
+        raise ValueError("policy_bad")
+    for dept, dp in depts.items():
+        if not isinstance(dept, str) or not isinstance(dp, dict) or set(dp) != {"tools", "allowed_clis", "runbook_level", "provider"} or dp["runbook_level"] not in LEVELS or dp["provider"] not in PROVIDERS:
             raise ValueError("policy_bad")
-        if not all(isinstance(x, str) for x in (*dp["tools"], *dp["allowed_clis"])):
-            raise ValueError("policy_bad")
-    for path, label in (policy.get("labels") or {}).items():
-        if not isinstance(path, str) or label not in ("sensitive", "normal"):
+        for key in ("tools", "allowed_clis"):
+            if not isinstance(dp[key], list) or not all(isinstance(x, str) and x for x in dp[key]):
+                raise ValueError("policy_bad")
+    for path, label in labels.items():
+        if not isinstance(path, str) or ".." in path.replace("\\", "/").split("/") or label not in ("sensitive", "normal"):
             raise ValueError("policy_bad")
     return policy
 

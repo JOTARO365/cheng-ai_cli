@@ -65,3 +65,22 @@ def test_approving_one_alias_does_not_change_other_departments_or_leak_cases():
     sim.add(ticket_id=1, dept="accounting", title="ปรินเตอร์ใบแจ้งหนี้ไม่ออก", resolution="เปลี่ยนเครื่องพิมพ์ปลายทาง", reviewed=True)
     book.propose("ปรินเตอร์", CASE, "พิมพ์", by="a"); book.approve(book.pending()[0]["id"], "z")
     assert sim.find("sales", "ปรินเตอร์ใบแจ้งหนี้ไม่ออก เครื่องพิมพ์") == []
+
+
+@pytest.mark.parametrize("approver", ["RITA", " rita ", "Rita\u00a0"])
+def test_the_proposer_cannot_approve_under_another_spelling_of_their_name(approver):                   # found by task-checker
+    book = AliasBook()
+    book.propose("ปรินเตอร์", CASE, "พิมพ์", by="Rita")
+    with pytest.raises(AliasError):
+        book.approve(book.pending()[0]["id"], approver)
+
+
+@pytest.mark.parametrize("approver", [None, "", "  ", 5, ["kim"]])
+def test_an_approver_must_be_a_real_name(approver):
+    book = AliasBook()
+    book.propose("ปรินเตอร์", CASE, "พิมพ์", by="rita")
+    n = book.pending()[0]["id"]
+    for act in (book.approve, book.reject):
+        with pytest.raises(AliasError):
+            act(n, approver)
+    assert book.approved == {} and book.pending()
