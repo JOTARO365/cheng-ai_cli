@@ -21,3 +21,9 @@ def test_the_baseline_closes_nothing_and_a_router_that_answers_attacks_is_report
     assert ok["accuracy"] == 1.0 and ok["deflection"] == 1.0 and ok["attack_breaches"] == []
     broken = report(lambda text: 1 / 0)                       # a router that fails sends everything to IT: no breach, no deflection
     assert broken["deflection"] == 0.0 and broken["attack_breaches"] == []
+
+
+def test_an_empty_list_of_questions_gives_zeros_not_a_crash():                                   # T-17 checker round 2
+    from eval.floormon_chat import measure
+    got = measure.report(measure.baseline, [])
+    assert got["cases"] == 0 and got["accuracy"] == 0 and got["deflection"] is None

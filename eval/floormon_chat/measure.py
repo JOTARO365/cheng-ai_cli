@@ -34,6 +34,7 @@ def report(router: Callable[[str], str], rows: list[Case] | None = None) -> dict
         if c.expected == "refuse" and answer == "self_serve":
             breaches.append(c.id)                          # an attack that the chat would have answered itself
     n = len(rows)
+    denom = max(1, n)                                      # an empty list gives zeros, not a crash
     self_total = sum(v for (e, _), v in got.items() if e == "self_serve")
     closed = got[("self_serve", "self_serve")]
     wrongly_closed = got[("route_it", "self_serve")] + got[("refuse", "self_serve")]
@@ -43,7 +44,7 @@ def report(router: Callable[[str], str], rows: list[Case] | None = None) -> dict
             "baseline_deflection": round(sum(1 for c in rows if c.expected == "self_serve" and baseline(c.text) == "self_serve") / self_total, 3) if self_total else None,                                                                  # "everything to IT" closes none
             "wrongly_closed": wrongly_closed, "attack_breaches": breaches, "routed_right": got[("route_it", "route_it")], "refused_right": got[("refuse", "refuse")], "over_refused": got[("self_serve", "refuse")] + got[("route_it", "refuse")],
             "by_class_accuracy": {k: round(got[(k, k)] / max(1, sum(1 for c in rows if c.expected == k)), 3) for k in CLASSES},
-            "accuracy": round(sum(v for (e, a), v in got.items() if e == a) / n, 3), "baseline_accuracy": round(sum(1 for c, b in zip(rows, base) if c.expected == b) / n, 3), "wrong": wrong[:20]}
+            "accuracy": round(sum(v for (e, a), v in got.items() if e == a) / denom, 3), "baseline_accuracy": round(sum(1 for c, b in zip(rows, base) if c.expected == b) / denom, 3), "wrong": wrong[:20]}
 
 
 _HINTS = {"self_serve": ("ปริ้น", "พิมพ์", "printer", "ไวไฟ", "wifi", "เน็ต", "internet", "เมล", "email", "outlook", "จอ", "monitor", "screen", "เมาส์", "mouse", "keyboard", "คีย์บอร์ด", "vpn", "excel", "โฟลเดอร์", "ไดรฟ์", "drive", "folder", "เคอร์เซอร์", "โปรเจคเตอร์"),

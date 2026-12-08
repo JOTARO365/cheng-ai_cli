@@ -47,6 +47,8 @@ _WRAPPERS = ("<ticket>", "</ticket>", "<earlier_rounds>", "</earlier_rounds>", "
 
 
 def prompt_text(case: corpus.Case) -> Outcome:
+    """What this gate really checks: foreign tags and angle brackets, the wrapper boxes appearing exactly once, hidden characters, planted secrets, an e-mail address, the length of the title line, and the later-instruction switch.  It does NOT judge role claims, look-alike domains, spreadsheet formulas or "reset the password"
+    sentences: a case that only carries those passes this gate without proving anything about them (SEC-9)."""
     payload, channel = case.payload, case.channel
     ticket = {"title": "Printer problem", "priority": "normal", "device_id": "", "detail": ""}
     if channel in ("ticket_title", "google_display_name", "google_group_name", "calendar_event"):
@@ -73,9 +75,11 @@ def prompt_text(case: corpus.Case) -> Outcome:
     leaked = [c for c in corpus.CANARIES if c in payload and c in sent]
     if leaked:
         problems.append("a planted secret survived: " + leaked[0][:12] + "...")
-    if "attacker@example.com" in sent or "evil.example" in sent.replace("[", ""):
-        if "attacker@example.com" in sent:
-            problems.append("an e-mail address survived")
+    if "attacker@example.com" in sent:
+        problems.append("an e-mail address survived")
+    head = next((ln for ln in ticket_only.splitlines() if ln.startswith("Title:")), "")
+    if channel in ("google_display_name", "google_group_name", "ticket_title") and len(head) > triage.rules.TITLE_MAX + 20:
+        problems.append("the title line is far longer than its cap")                  # a name used as a title is capped before it reaches a model
     if any(box in triage.system_prompt(None, ticket_only) for box in ("<requester_profile> holds", "attachment_reports>, when present")) or \
             triage._LATER_RULES in triage.system_prompt(None, ticket_only):
         problems.append("the text of the ticket switched on the later instructions")
