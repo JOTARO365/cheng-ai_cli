@@ -82,11 +82,21 @@ class Config:
     alert_line_token: str | None
     alert_teams_webhook: str | None
     alert_email_smtp: str | None
+    # Alerts, added by T-66 (all optional; a channel with no setting sends nothing)
+    alert_line_channel_token: str | None = None   # LINE Messaging API channel access token (LINE Notify ended 2025-03-31)
+    alert_line_to: str | None = None              # the user / group / room id that receives the push
+    alert_gchat_webhook: str | None = None        # Google Chat incoming webhook
+    alert_email_user: str | None = None           # SMTP login
+    alert_email_password: str | None = None
+    alert_email_from: str | None = None
+    alert_email_to: str | None = None             # comma-separated recipients
+    alert_email_security: str = "starttls"        # starttls | ssl | none (none only for a relay on this computer)
 
     def masked(self) -> dict[str, object]:
         """Config for logging — secrets masked."""
         secret = {"ldap_bind_pass", "alert_line_token", "alert_teams_webhook",
-                  "alert_email_smtp", "api_key"}
+                  "alert_email_smtp", "api_key", "alert_line_channel_token", "alert_gchat_webhook",
+                  "alert_email_password"}
         out: dict[str, object] = {}
         for k, v in self.__dict__.items():
             out[k] = "***" if (k in secret and v) else v
@@ -118,6 +128,14 @@ def load_config(base_dir: Path | None = None) -> Config:
         alert_line_token=_get("ALERT_LINE_TOKEN"),
         alert_teams_webhook=_get("ALERT_TEAMS_WEBHOOK"),
         alert_email_smtp=_get("ALERT_EMAIL_SMTP"),
+        alert_line_channel_token=_get("ALERT_LINE_CHANNEL_TOKEN"),
+        alert_line_to=_get("ALERT_LINE_TO"),
+        alert_gchat_webhook=_get("ALERT_GCHAT_WEBHOOK"),
+        alert_email_user=_get("ALERT_EMAIL_USER"),
+        alert_email_password=_get("ALERT_EMAIL_PASSWORD"),
+        alert_email_from=_get("ALERT_EMAIL_FROM"),
+        alert_email_to=_get("ALERT_EMAIL_TO"),
+        alert_email_security=_get("ALERT_EMAIL_SECURITY", "starttls"),  # type: ignore[arg-type]
     )
 
 

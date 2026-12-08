@@ -54,7 +54,10 @@ LDAP_BIND_USER=CORP\svc-itagent
 LDAP_BIND_PASS=...           # use a least-privilege, read-only service account
 PING_INTERVAL_SEC=45
 DB_PATH=./data/itagent.db
-ALERT_LINE_TOKEN=...         # optional
+ALERT_LINE_CHANNEL_TOKEN=... # optional (LINE Messaging API; LINE Notify ended 2025-03-31)
+ALERT_LINE_TO=...            # optional
+ALERT_GCHAT_WEBHOOK=...      # optional
+ALERT_EMAIL_TO=...           # optional, comma-separated (also ALERT_EMAIL_USER/PASSWORD/FROM/SECURITY)
 ALERT_TEAMS_WEBHOOK=...      # optional
 ALERT_EMAIL_SMTP=...         # optional
 ```
