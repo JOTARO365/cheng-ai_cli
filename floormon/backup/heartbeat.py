@@ -26,7 +26,7 @@ class Job:
 
 
 class Heartbeats:
-    def __init__(self, jobs: list[Job], *, restore_test_every: timedelta = timedelta(days=90), clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
+    def __init__(self, jobs: list[Job], *, restore_test_every: timedelta = timedelta(days=90), clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), store: object | None = None) -> None:
         if (not jobs or not all(isinstance(j, Job) and isinstance(j.name, str) and isinstance(j.every, timedelta) and isinstance(j.grace, timedelta) for j in jobs)
                 or len({j.name for j in jobs}) != len(jobs) or any(j.every <= timedelta(0) or j.grace < timedelta(0) for j in jobs)
                 or not isinstance(restore_test_every, timedelta) or restore_test_every <= timedelta(0)):
@@ -36,6 +36,11 @@ class Heartbeats:
         self._runs: dict[str, list[tuple[datetime, int, bool]]] = {j.name: [] for j in jobs}
         self._restore_tests: list[tuple[datetime, bool]] = []
         self.restore_test_every = restore_test_every
+        self._store = store                                         # None = memory only; a store (heartbeat_pg) keeps the history across restarts
+        if store is not None:
+            for name in self._jobs:
+                self._runs[name] = store.load_runs(name)
+            self._restore_tests = store.load_restores()
 
     def report(self, name: object, at: datetime, size: object, ok: object) -> None:
         if not isinstance(name, str) or name not in self._jobs:
@@ -44,6 +49,8 @@ class Heartbeats:
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")             # a wrong clock or a forged report must not hide a backup that stopped
+        if self._store is not None:
+            self._store.save_run(name, at, size, ok)                # written before it is remembered: a failed write is an error, not a silent gap
         self._runs[name] = sorted([r for r in self._runs[name] if r[0] != at] + [(at, size, ok)], key=lambda r: r[0])[-50:]          # the newest 50 by time, not by the order they arrived
 
     def restore_test(self, at: datetime, passed: bool) -> None:
@@ -51,6 +58,8 @@ class Heartbeats:
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")
+        if self._store is not None:
+            self._store.save_restore(at, passed)
         self._restore_tests = sorted([r for r in self._restore_tests if r[0] != at] + [(at, passed)], key=lambda r: r[0])[-50:]       # newest 50 by time; one report per moment (a repeat replaces, it does not count twice)
 
     def findings(self, now: datetime) -> list[dict]:
