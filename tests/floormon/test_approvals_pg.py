@@ -26,19 +26,12 @@ from floormon.approvals.repo import PgRepo  # noqa: E402
 from floormon.approvals.service import ApprovalError, Approvals  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SECRET = ROOT / "deploy" / "db" / "secrets" / "pg_superuser_password"
+from tests.floormon import pgsuper  # noqa: E402
+
+SECRET = pgsuper.secret_file()
 SCRATCH = "t61_scratch_test"
 
-
-def _reachable() -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", 5432), timeout=1):
-            return SECRET.is_file()
-    except OSError:
-        return False
-
-
-pytestmark = pytest.mark.skipif(not _reachable(), reason="the database container is not reachable")
+pytestmark = pytest.mark.skipif(not pgsuper.usable(), reason="no PostgreSQL where the superuser password works (set FM_TEST_PG_SUPERUSER_FILE)")
 
 
 def test_the_postgres_store_does_what_the_memory_one_does():

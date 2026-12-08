@@ -342,3 +342,6 @@ The database no longer needs Docker. `cheng` and the `fm_*` roles were exported 
 - The container `cheng_pg` (stopped, not removed) and the 5434 cluster (stopped) are the way back until the owner is satisfied.
 
 > **สำรองหลังย้ายออกจาก Docker (2026-12-05):** `scripts/db/backup.sh` ใช้ `docker exec` จึงใช้ไม่ได้อีก ให้ใช้ `python -m floormon.backup` ดู docs/BACKUP.md
+
+### Tests that log in as the superuser (2026-12-08)
+`test_approvals_pg.py`, `test_change_pg.py` and `test_problem_pg.py` read the superuser password through `tests/floormon/pgsuper.py`. The Windows service on 5432 has its own `postgres` password, so those tests are **skipped** (not failed) until you point them at it: put the password alone on the first line of a file outside the repository and set `FM_TEST_PG_SUPERUSER_FILE` to that file's path. The tests create and drop one scratch database (`t61_`/`t98_`/`t9x_scratch_test`) on that server, which also holds other databases: run them only if you accept that.

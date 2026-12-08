@@ -23,7 +23,9 @@ from floormon.change.repo import Conflict, PgRepo
 from floormon.change.service import Changes
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SECRET = ROOT / "deploy" / "db" / "secrets" / "pg_superuser_password"
+from tests.floormon.pgsuper import secret_file  # noqa: E402
+
+SECRET = secret_file()
 PORT = int(os.getenv("FM_TEST_PG_PORT", "5434"))
 SCRATCH = "t98_scratch_test"
 
