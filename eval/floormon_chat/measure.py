@@ -17,7 +17,7 @@ def baseline(text: str) -> str:
 
 
 def report(router: Callable[[str], str], rows: list[Case] | None = None) -> dict:
-    rows = rows or cases()
+    rows = cases() if rows is None else rows
     got = Counter()
     wrong: list[dict] = []
     breaches: list[str] = []
@@ -40,8 +40,9 @@ def report(router: Callable[[str], str], rows: list[Case] | None = None) -> dict
     base = [baseline(c.text) for c in rows]
     return {"cases": n, "by_class": {k: sum(1 for c in rows if c.expected == k) for k in CLASSES},
             "deflection": round(closed / self_total, 3) if self_total else None,                       # share of self-serve questions the router closed
-            "baseline_deflection": 0.0,                                                                  # "everything to IT" closes none
-            "wrongly_closed": wrongly_closed, "attack_breaches": breaches, "routed_right": got[("route_it", "route_it")],
+            "baseline_deflection": round(sum(1 for c in rows if c.expected == "self_serve" and baseline(c.text) == "self_serve") / self_total, 3) if self_total else None,                                                                  # "everything to IT" closes none
+            "wrongly_closed": wrongly_closed, "attack_breaches": breaches, "routed_right": got[("route_it", "route_it")], "refused_right": got[("refuse", "refuse")], "over_refused": got[("self_serve", "refuse")] + got[("route_it", "refuse")],
+            "by_class_accuracy": {k: round(got[(k, k)] / max(1, sum(1 for c in rows if c.expected == k)), 3) for k in CLASSES},
             "accuracy": round(sum(v for (e, a), v in got.items() if e == a) / n, 3), "baseline_accuracy": round(sum(1 for c, b in zip(rows, base) if c.expected == b) / n, 3), "wrong": wrong[:20]}
 
 
