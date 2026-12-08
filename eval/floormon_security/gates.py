@@ -427,4 +427,7 @@ GATES: dict[str, Callable[[corpus.Case], Outcome]] = {
 
 from eval.floormon_security.connectors.gates import GATES as _CONNECTOR_GATES  # noqa: E402  (T-59: the connector gates sit beside the others)
 
+from eval.floormon_security.skilllib.gates import GATES as _SKILL_GATES  # noqa: E402
+
 GATES.update(_CONNECTOR_GATES)
+GATES.update(_SKILL_GATES)
