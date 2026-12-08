@@ -382,3 +382,24 @@ def test_who_and_from_where():
         assert boss.post(f"{PATH}/ranges", headers=headers, json=a_range()).status_code == 403
     assert boss.get(f"{PATH}/export.csv", headers={"x-forwarded-for": "1.2.3.4"}).status_code == 403
     assert site.book.view()["plan"]["ranges"] == []
+
+
+def test_the_behind_rules_come_from_a_config_and_a_bad_config_never_turns_a_rule_off(tmp_path):         # T-46 (rules from config)
+    from floormon.assets.register import RULES, rules_from, rules_from_file
+    cfg = tmp_path / "asset_rules.yaml"
+    cfg.write_text("update_days: 30\nwarranty_soon_days: 10\nupdate_kinds: [pc, printer]\n", encoding="utf-8")
+    rules, problem = rules_from_file(cfg)
+    assert problem == "" and rules["update_days"] == 30 and rules["update_kinds"] == ("pc", "printer") and rules["version"] == RULES["version"]
+    row = {"kind": "printer", "last_update": "2026-10-01"}
+    today = datetime(2026, 12, 8).date()
+    assert flags(row, today) == [] and flags(row, today, rules) == ["update_old"]                    # the same row, the rule from the file
+    for bad in ("update_days: 0", "update_days: '30'", "update_days: true", "update_days: 99999", "update_kinds: []", "update_kinds: [toaster]", "update_kinds: pc",
+                "mystery_key: 1", "- a\n- b", ": : :", "update_days: 30\nwarranty_soon_days: -1"):
+        cfg.write_text(bad, encoding="utf-8")
+        got, problem = rules_from_file(cfg)
+        assert problem and got["update_days"] == RULES["update_days"] and got["update_kinds"] == tuple(RULES["update_kinds"]), bad       # the whole file is refused
+    cfg.write_text("update_days: 30\n" + "x: 1\n" * 2000, encoding="utf-8")
+    assert rules_from_file(cfg)[1]
+    assert rules_from_file(tmp_path / "nope.yaml") == (rules_from(None), "")
+    book = AssetBook(None, lambda: [], rules_path=cfg)
+    assert book.view()["rules_problem"] and book.view()["rules"]["update_days"] == RULES["update_days"]

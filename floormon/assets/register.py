@@ -31,6 +31,49 @@ ERRORS_SHOWN = 20
 # Changed only here; the version is shown with the page.
 RULES = {"version": 1, "warranty_soon_days": 60, "update_days": 90,
          "update_kinds": ("pc", "laptop", "server")}
+KINDS_KNOWN = ("pc", "laptop", "server", "printer", "switch", "ap", "phone", "tablet", "camera", "nas", "other")
+
+
+def rules_from(data: object) -> dict:
+    """The "behind" rules from a config (a dict read from YAML/JSON).  Missing keys keep the default; a wrong type, a number out of range or an unknown kind refuses the
+    WHOLE config (AssetError), so a typo cannot silently turn a rule off."""
+    if data is None:
+        return {**RULES, "update_kinds": tuple(RULES["update_kinds"])}
+    if not isinstance(data, dict) or set(data) - {"version", "warranty_soon_days", "update_days", "update_kinds"}:
+        raise AssetError("bad_rules")
+    out = {**RULES}
+    for key, lo, hi in (("warranty_soon_days", 1, 730), ("update_days", 7, 1095)):
+        if key in data:
+            v = data[key]
+            if type(v) is not int or not lo <= v <= hi:
+                raise AssetError("bad_rules")
+            out[key] = v
+    if "update_kinds" in data:
+        kinds = data["update_kinds"]
+        if not isinstance(kinds, (list, tuple)) or not kinds or not all(isinstance(k, str) and k in KINDS_KNOWN for k in kinds):
+            raise AssetError("bad_rules")
+        out["update_kinds"] = tuple(dict.fromkeys(kinds))
+    if "version" in data:
+        if type(data["version"]) is not int or data["version"] < 1:
+            raise AssetError("bad_rules")
+        out["version"] = data["version"]
+    return out
+
+
+def rules_from_file(path: Path | None) -> tuple[dict, str]:
+    """(rules, problem).  No file = the defaults.  A file that cannot be read or fails the checks = the defaults and a problem text for the page (never a crash)."""
+    if path is None or not Path(path).is_file():
+        return rules_from(None), ""
+    try:
+        import yaml
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) if Path(path).stat().st_size <= 4096 else "too_big"
+        return rules_from(data), ""
+    except AssetError:
+        return rules_from(None), "bad_rules"
+    except Exception:  # noqa: BLE001 - a broken file must not stop the register
+        return rules_from(None), "unreadable_rules"
+
+
 TEXT_FIELDS = {"owner": 60, "serial": 60, "model": 80, "os_version": 60, "note": 200}
 DATE_FIELDS = ("last_update", "warranty_until")
 FIELDS = ("name", "kind", "dept", *TEXT_FIELDS, *DATE_FIELDS)
@@ -73,28 +116,30 @@ def checked(data: object) -> dict:
     return found
 
 
-def flags(row: dict, today: date) -> list[str]:
+def flags(row: dict, today: date, rules: dict | None = None) -> list[str]:
+    rules = rules or RULES
     found = []
     until = row.get("warranty_until")
     if until:
         left = (date.fromisoformat(until) - today).days
         if left < 0:
             found.append("warranty_ended")
-        elif left <= RULES["warranty_soon_days"]:
+        elif left <= rules["warranty_soon_days"]:
             found.append("warranty_soon")
-    if row.get("kind") in RULES["update_kinds"]:
+    if row.get("kind") in rules["update_kinds"]:
         last = row.get("last_update")
         if not last:
             found.append("update_unknown")
-        elif today - date.fromisoformat(last) > timedelta(days=RULES["update_days"]):
+        elif today - date.fromisoformat(last) > timedelta(days=rules["update_days"]):
             found.append("update_old")
     return found
 
 
 class AssetBook:
     def __init__(self, path: Path | None, rows: Callable[[], list[dict]], *,
-                 clock: Callable[[], datetime] | None = None) -> None:
+                 clock: Callable[[], datetime] | None = None, rules_path: Path | None = None) -> None:
         self.path = path
+        self.rules, self.rules_problem = rules_from_file(rules_path)
         self._rows = rows                        # devices on the user's floor plans
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.RLock()
@@ -163,7 +208,7 @@ class AssetBook:
                           "ip": "", "room": "", "on_plan": False, "missing": False})
         for row in found:
             row.pop("id", None)
-            row["flags"] = flags(row, today)
+            row["flags"] = flags(row, today, self.rules)
         return sorted(found, key=lambda r: (not r["flags"], r["name"].casefold(), r["key"]))
 
     def view(self) -> dict:
@@ -171,7 +216,7 @@ class AssetBook:
         with self._lock:
             ranges = self._copy()["ranges"]
         return {"assets": rows, "plan": plan.check(ranges, rows),
-                "rules": {**RULES, "update_kinds": list(RULES["update_kinds"])}}
+                "rules": {**self.rules, "update_kinds": list(self.rules["update_kinds"])}, "rules_problem": self.rules_problem}
 
     # ── writing ─────────────────────────────────────────────────────────────
 
