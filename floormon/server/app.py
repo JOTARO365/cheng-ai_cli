@@ -613,7 +613,8 @@ def create_app(
         from floormon.server.asset_api import create_router as _create_asset_router
         app.state.assets = _AssetBook(
             Path(assets_file) if assets_file else None,
-            lambda: _device_rows(_floor, user_floors, store))
+            lambda: _device_rows(_floor, user_floors, store),
+            rules_path=(Path(assets_file).with_name("asset_rules.yaml") if assets_file and Path(assets_file).with_name("asset_rules.yaml").exists() else None))
         app.include_router(_create_asset_router(
             book=app.state.assets, ask=app.state.addresses.answers_at, verifier=_verifier,
             allowed_origins=_allowed_origins))

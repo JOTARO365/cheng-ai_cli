@@ -31,7 +31,7 @@ ERRORS_SHOWN = 20
 # Changed only here; the version is shown with the page.
 RULES = {"version": 1, "warranty_soon_days": 60, "update_days": 90,
          "update_kinds": ("pc", "laptop", "server")}
-KINDS_KNOWN = ("pc", "laptop", "server", "printer", "switch", "ap", "phone", "tablet", "camera", "nas", "other")
+from floormon.userfloors.model import DEVICE_TYPES as KINDS_KNOWN  # noqa: E402  one list of device kinds for the whole system
 
 
 def rules_from(data: object) -> dict:
@@ -62,11 +62,24 @@ def rules_from(data: object) -> dict:
 
 def rules_from_file(path: Path | None) -> tuple[dict, str]:
     """(rules, problem).  No file = the defaults.  A file that cannot be read or fails the checks = the defaults and a problem text for the page (never a crash)."""
-    if path is None or not Path(path).is_file():
+    if path is None:
         return rules_from(None), ""
+    if not Path(path).is_file():
+        return rules_from(None), "missing_rules"            # a path was set but there is no file there (a typo): the person must be told, not left thinking it is in use
     try:
         import yaml
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) if Path(path).stat().st_size <= 4096 else "too_big"
+
+        class _Strict(yaml.SafeLoader):
+            pass
+
+        def _no_dup(loader, node, deep=False):
+            keys = [loader.construct_object(k, deep=deep) for k, _ in node.value]
+            if len(keys) != len(set(map(repr, keys))):
+                raise yaml.YAMLError("duplicate key")        # the later value would win silently
+            return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+        _Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_dup)
+        data = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=_Strict) if Path(path).stat().st_size <= 4096 else "too_big"  # noqa: S506 - SafeLoader subclass
         return rules_from(data), ""
     except AssetError:
         return rules_from(None), "bad_rules"
@@ -117,7 +130,7 @@ def checked(data: object) -> dict:
 
 
 def flags(row: dict, today: date, rules: dict | None = None) -> list[str]:
-    rules = rules or RULES
+    rules = {**RULES, **(rules or {})}                 # a partial dict keeps the defaults for the keys it leaves out
     found = []
     until = row.get("warranty_until")
     if until:

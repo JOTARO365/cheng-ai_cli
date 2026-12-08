@@ -400,6 +400,21 @@ def test_the_behind_rules_come_from_a_config_and_a_bad_config_never_turns_a_rule
         assert problem and got["update_days"] == RULES["update_days"] and got["update_kinds"] == tuple(RULES["update_kinds"]), bad       # the whole file is refused
     cfg.write_text("update_days: 30\n" + "x: 1\n" * 2000, encoding="utf-8")
     assert rules_from_file(cfg)[1]
-    assert rules_from_file(tmp_path / "nope.yaml") == (rules_from(None), "")
+    assert rules_from_file(tmp_path / "nope.yaml") == (rules_from(None), "missing_rules")
     book = AssetBook(None, lambda: [], rules_path=cfg)
     assert book.view()["rules_problem"] and book.view()["rules"]["update_days"] == RULES["update_days"]
+
+
+def test_rules_config_second_round(tmp_path):                                                      # T-46 checker round 1
+    from floormon.assets.register import RULES, flags, rules_from_file
+    cfg = tmp_path / "asset_rules.yaml"
+    cfg.write_text("update_kinds: [router, pc]\n", encoding="utf-8")
+    assert rules_from_file(cfg)[1] == "" and "router" in rules_from_file(cfg)[0]["update_kinds"]          # the same kinds as the floor plans
+    cfg.write_text("update_kinds: [nas]\n", encoding="utf-8")
+    assert rules_from_file(cfg)[1] == "bad_rules"
+    assert rules_from_file(tmp_path / "typo.yaml")[1] == "missing_rules" and rules_from_file(tmp_path)[1] == "missing_rules"
+    cfg.write_text("update_days: 0\nupdate_days: 30\n", encoding="utf-8")                           # the later value must not win silently
+    assert rules_from_file(cfg)[1] == "unreadable_rules"
+    today = datetime(2026, 12, 8).date()
+    assert flags({"kind": "pc", "last_update": "2026-01-01"}, today, {"update_days": 5}) == ["update_old"]    # a partial dict keeps the other defaults
+    assert flags({"kind": "pc", "warranty_until": "2026-12-20"}, today, {}) == ["warranty_soon", "update_unknown"] and RULES["update_days"] == 90
