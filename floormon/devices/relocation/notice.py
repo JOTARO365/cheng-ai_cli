@@ -78,7 +78,12 @@ def build_notice(event: dict, *, name: object, kind: object, plan: IpPlan | None
     elif k == "relocated":
         level = "warning"
         advice = suggest()
-        subject = f"ย้ายที่ แต่ตรวจ IP ไม่ได้: {what}" if event.get("ip_unknown") else f"ย้ายที่แต่ IP ยังเป็นของเดิม: {what}"
+        if event.get("ip_unknown"):
+            subject = f"ย้ายที่ แต่ตรวจ IP ไม่ได้: {what}"
+        elif ip and old and ip == old:
+            subject = f"ย้ายที่แต่ IP ยังเป็นของเดิม: {what}"
+        else:
+            subject = f"ย้ายที่ แต่ IP ไม่อยู่ในช่วงของห้องใหม่: {what}"
         now = f"IP ที่ใช้อยู่ {ip}" if ip and not event.get("ip_unknown") else "ไม่ทราบ IP ที่ใช้อยู่ตอนนี้"
         lines = [f"จาก {was or '?'} ไปที่ {room}", f"IP เดิม {old or '?'}; {now}; ช่วงของห้องใหม่คือ {_should(event)}"]
         if advice:

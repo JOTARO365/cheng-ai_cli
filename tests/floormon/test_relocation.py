@@ -271,3 +271,10 @@ def test_an_ot_notice_shows_the_range_but_gives_no_advice_and_an_unknown_address
     assert odd.event["ip_unknown"] is True and "ตรวจ IP ไม่ได้" in build_notice(odd.event, name="P", kind="printer", plan=PLAN)["subject"]
     mismatch = step(Known("plc1", MAC, "10.0.1.5", "A", ot=True), Observation(True, "10.0.9.9", True), T0, plan=PLAN, where=Where("A"))
     assert mismatch.event["should_be"] == ["10.0.1.0/24"] and mismatch.event["ot"] is True
+
+
+def test_the_subject_says_the_old_address_only_when_it_is_the_old_address():                      # T-91 round 2 (second check)
+    from floormon.devices.relocation.notice import build_notice
+    ev = {"kind": "relocated", "ok": False, "old_ip": "10.0.1.5", "ip": "10.0.1.6", "was": "A", "room": "B", "should_be": ["10.0.2.0/24"]}
+    assert "ยังเป็นของเดิม" not in build_notice(ev, name="P", kind="printer", plan=PLAN)["subject"]
+    assert "ยังเป็นของเดิม" in build_notice({**ev, "ip": "10.0.1.5"}, name="P", kind="printer", plan=PLAN)["subject"]
