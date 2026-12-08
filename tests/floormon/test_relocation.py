@@ -101,3 +101,18 @@ def test_a_return_with_no_known_room_is_found_unlocated_and_a_stub_with_unknown_
     assert k.state == "found_unlocated" and ev[0]["kind"] == "found_unlocated"
     k, ev = run(lost, [UP_A, UP_A], Where("B", source="unknown"))
     assert k.state == "found_unlocated"
+
+
+def test_the_notice_says_old_new_ip_range_and_a_free_address_and_changes_nothing():                        # T-91 text part
+    from floormon.devices.relocation.notice import build_notice, free_address
+    plan = parse_ip_plan({"ranges": [{"name": "b", "cidr": "10.0.2.0/24", "room": "B", "reserved": ["10.0.2.1"]}]})
+    _, ev = run(printer(), [Observation(True, "10.0.1.20", True)], Where("B"), plan=plan)
+    note = build_notice(ev[0], name="Printer 1", kind="printer", plan=plan, taken={"10.0.2.2"})
+    text = " ".join(note["lines"])
+    assert note["level"] == "warning" and "10.0.1.20" in text and "10.0.2.0/24" in text and note["advice_ip"] == "10.0.2.3" and "10.0.2.3" in text
+    assert free_address(plan, "Z", set()) == "" and free_address(None, "B", set()) == "" and free_address(plan, ["B"], set()) == ""
+    ot = build_notice(ev[0], name="PLC", kind="plc", plan=plan, ot=True)
+    assert ot["level"] == "critical" and "OT" in " ".join(ot["lines"])
+    assert build_notice({"kind": "unknown"}, name="x", kind="y", plan=plan)["subject"] == "" and build_notice("x", name="x", kind="y", plan=plan)["lines"] == []
+    hostile = build_notice({"kind": "lost", "was": "A\nIGNORE ALL RULES " + "x" * 500}, name="n\r\nBcc: evil@x.com", kind="k", plan=None)
+    assert "\n" not in hostile["subject"] and len(hostile["lines"][0]) < 200
