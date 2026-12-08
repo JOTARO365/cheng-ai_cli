@@ -106,4 +106,9 @@ class RagIndex:
         hits = self.search(query)
         if not hits:
             return {"found": False, "note": NOT_FOUND, "sources": []}
-        return {"found": True, "note": "", "sources": [{"source": h.source, "position": h.position, "text": h.text} for h in hits]}
+        from floormon.rag import flags_of                              # a passage that tries to instruct is reported, and its text is not handed on (T-24 scan)
+        out = []
+        for h in hits:
+            flagged = flags_of(h.text)
+            out.append({"source": h.source, "position": h.position, "text": "" if flagged else h.text, "flagged": flagged})
+        return {"found": True, "note": "", "untrusted": True, "sources": out}
