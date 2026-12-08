@@ -67,6 +67,7 @@ ACTIONS: dict[str, Action] = {a.action_type: a for a in (
     Action("accounts.create", R3, False, "account", ("account", "role", "dept"),
            "Create the account {account} with the role {role} in {dept}"),
     Action("accounts.suspend", R3, True, "account", ("account",), "Suspend the account {account}"),
+    Action("accounts.set_groups", R3, True, "account", ("account", "groups"), "Set the groups of {account} to: {groups}"),
     Action("accounts.delete", R3, False, "account", ("account",), "Delete the account {account}"),
     Action("accounts.change_role", R3, True, "account", ("account", "role"),
            "Change the role of {account} to {role}"),

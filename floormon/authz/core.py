@@ -75,6 +75,7 @@ RULES: dict[str, Rule] = {
     "workspace.restart_service": Rule("service", {r: "any" for r in IT}),
     "accounts.create": Rule("account", {r: "any" for r in IT}, _ACCOUNT_GUARD),
     "accounts.suspend": Rule("account", {r: "any" for r in IT}, _ACCOUNT_GUARD),
+    "accounts.set_groups": Rule("account", {r: "any" for r in IT}, _ACCOUNT_GUARD),
     "accounts.delete": Rule("account", {r: "any" for r in IT}, _ACCOUNT_GUARD),
     "accounts.change_role": Rule("account", {r: "any" for r in IT}, _ACCOUNT_GUARD | {"it_admin"}),
     "policy.change": Rule("policy", {"it_admin": "any"}),
@@ -92,7 +93,7 @@ RULES: dict[str, Rule] = {
 TARGET_ARG: dict[str, str] = {
     "probe.read_status": "device", "ticket.reassign": "ticket", "accounts.unlock": "account",
     "accounts.reset_password": "account", "workspace.restart_service": "service", "accounts.create": "account",
-    "accounts.suspend": "account", "accounts.delete": "account", "accounts.change_role": "account",
+    "accounts.suspend": "account", "accounts.set_groups": "account", "accounts.delete": "account", "accounts.change_role": "account",
     "policy.change": "policy", "workspace.share_outside": "file", "offboarding.run": "account", "departments.add": "department",
     "workflow.activate": "department", "workflow.rollback": "department",
     **{a.action_type: "resource" for a in registry.GATE_ACTIONS},
