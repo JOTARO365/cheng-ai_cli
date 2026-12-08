@@ -73,10 +73,10 @@ class FullstackSource:
         """The last commits, read from the folder.  git is run with a fixed list of arguments, no remote and no credential."""
         env = {"PATH": os.environ.get("PATH", ""), "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(self.repo)}
         try:
-            out = subprocess.run(["git", "--no-pager", "log", "-n", "20", "--format=%h %s"], cwd=self.repo, env=env, capture_output=True, text=True, timeout=10, check=False)
+            out = subprocess.run(["git", "--no-pager", "log", "-n", "20", "--format=%h %s"], cwd=self.repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False)
         except (OSError, subprocess.SubprocessError):
             raise SourceError("git_unavailable") from None
-        return {"commits": [clean(line, 200) for line in out.stdout.splitlines()[:20]], "untrusted": True}
+        return {"commits": [clean(line, 200) for line in (out.stdout or "").splitlines()[:20]], "untrusted": True}
 
     def logs_read(self, name: str = "") -> dict:
         full = inside(self.logs, name)

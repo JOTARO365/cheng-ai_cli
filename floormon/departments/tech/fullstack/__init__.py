@@ -48,6 +48,9 @@ class FullstackAgent:
         """A change as a patch text.  It is kept in memory for a person to review; nothing in the code folder is touched."""
         if not isinstance(new_text, str) or len(new_text) > PATCH_MAX or not isinstance(reason, str):
             raise ToolError("bad_patch")
+        from floormon.hardening.redaction import scrub
+        if scrub(new_text) != new_text or scrub(reason) != reason:        # a secret in a patch would be copied into reviews and mail: refused, not masked (masking would change the code)
+            raise ToolError("secret_in_patch")
         try:
             diff = self.source.diff_text(path, new_text)
         except SourceError as err:

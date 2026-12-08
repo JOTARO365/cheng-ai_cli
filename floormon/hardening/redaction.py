@@ -32,6 +32,7 @@ def _hide(match: re.Match) -> str:
 
 _BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{12,}")
 _KNOWN_KEYS = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{30,})\b")
+_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}")        # three dot-separated parts: the long-token rule skips text with dots
 _LONG_TOKEN = re.compile(r"(?<![\w/.-])(?=[A-Za-z0-9_+/=-]*\d)(?=[A-Za-z0-9_+/=-]*[A-Za-z])[A-Za-z0-9_+/=-]{32,}(?![\w/.-])")
 _PHONE = re.compile(r"(?<![\w-])(?:\+?66|0)[ -]?\d{1,2}[ -]?\d{3}[ -]?\d{3,4}(?![\w-])")
 _CARD = re.compile(r"(?<![\w-])(?:\d[ -]?){13,19}(?![\w-])")
@@ -42,6 +43,7 @@ def scrub(text: str) -> str:
     text = _PRIVATE_KEY.sub("[secret]", text)
     text = _BEARER.sub("Bearer [secret]", text)
     text = _KNOWN_KEYS.sub("[secret]", text)
+    text = _JWT.sub("[secret]", text)
     text = _LABELLED.sub(_hide, text)
     text = _THAI_LABELLED.sub(_hide, text)
     text = _LONG_TOKEN.sub("[secret]", text)
