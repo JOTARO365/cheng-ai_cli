@@ -1,0 +1,66 @@
+"""T-45: the heartbeat says what is wrong and never calls silence "fine"."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from floormon.backup.heartbeat import Heartbeats, HeartbeatError, Job
+
+NOW = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+DAY = timedelta(days=1)
+
+
+def kinds(hb, now=NOW):
+    return sorted((f["job"], f["kind"]) for f in hb.findings(now))
+
+
+def fresh():
+    hb = Heartbeats([Job("db", DAY)])
+    hb.restore_test(NOW - 10 * DAY, True)
+    return hb
+
+
+def test_a_job_that_never_reported_is_silent_not_fine():
+    assert ("db", "silent") in kinds(fresh())
+
+
+def test_on_time_and_normal_size_gives_no_finding():
+    hb = fresh()
+    for i in range(5, 0, -1):
+        hb.report("db", NOW - i * DAY + timedelta(hours=-1), 1000, True)
+    assert kinds(hb) == []
+
+
+def test_late_failed_and_odd_size_are_each_named():
+    hb = fresh()
+    for i in range(6, 2, -1):
+        hb.report("db", NOW - i * DAY, 1000, True)
+    assert ("db", "late") in kinds(hb)                                         # last run was 3 days ago
+    hb.report("db", NOW - timedelta(hours=1), 100, True)
+    assert ("db", "size_odd") in kinds(hb) and ("db", "late") not in kinds(hb)
+    hb.report("db", NOW - timedelta(minutes=5), 1000, False)
+    assert ("db", "failed") in kinds(hb)
+
+
+def test_the_restore_test_is_overdue_when_nobody_proved_a_restore_lately():
+    hb = Heartbeats([Job("db", DAY)], restore_test_every=timedelta(days=30))
+    hb.report("db", NOW - timedelta(hours=1), 10, True)
+    assert ("(all)", "restore_test_overdue") in kinds(hb)
+    hb.restore_test(NOW - 40 * DAY, True)
+    assert ("(all)", "restore_test_overdue") in kinds(hb)
+    hb.restore_test(NOW - 2 * DAY, False)                                      # a failed test is not proof
+    assert ("(all)", "restore_test_overdue") in kinds(hb)
+    hb.restore_test(NOW - 2 * DAY, True)
+    assert ("(all)", "restore_test_overdue") not in kinds(hb)
+
+
+def test_bad_reports_are_refused():
+    hb = fresh()
+    for args in (("other", NOW, 1, True), ("db", NOW.replace(tzinfo=None), 1, True), ("db", NOW, -1, True), ("db", NOW, True, True), ("db", NOW, 1, "yes"), ("db", "now", 1, True)):
+        with pytest.raises(HeartbeatError):
+            hb.report(*args)
+    with pytest.raises(HeartbeatError):
+        Heartbeats([])
+    with pytest.raises(HeartbeatError):
+        Heartbeats([Job("a", DAY), Job("a", DAY)])
