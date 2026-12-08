@@ -72,3 +72,15 @@ def test_odd_lists_and_mapped_addresses():                                      
             Targets(bad)
     assert check_dns(T, "erp.corp.example", ["1.2.3.4"], resolve=lambda n: ["::ffff:1.2.3.4"])["state"] == "ok"
     assert check_dns(T, "erp.corp.example", ["1.2.3.4"], resolve=lambda n: None)["state"] == "bad"
+
+
+def test_host_labels_are_bounded_and_the_real_probes_fail_closed_on_this_machine():                   # T-47 checker round 1
+    from floormon.svcwatch import HOST, Targets, check_port, real_connect
+    for bad in ("a.-b", "-a.b", "a-.b", "x" * 64 + ".lan", "a..b", "a b", ""):
+        assert not HOST.fullmatch(bad), bad
+    for good in ("files.office.lan", "a", "srv-1.lan", "x" * 63 + ".lan"):
+        assert HOST.fullmatch(good), good
+    assert real_connect("127.0.0.1", 1) is False                                                       # nothing listens on port 1
+    targets = Targets(frozenset({("127.0.0.1", 1)}))
+    assert check_port(targets, "127.0.0.1", 1)["state"] == "bad"
+    assert check_port(targets, "127.0.0.1", 1, connect=lambda h, p: "yes")["state"] == "bad"           # only a real True is ok

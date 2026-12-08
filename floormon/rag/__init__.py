@@ -79,7 +79,7 @@ class DocStore:
         pieces = _chunks(clean)
         if not pieces:
             raise RagError("empty")
-        whole = flags_of(clean)                                 # an instruction cut in two by a chunk boundary or a line break is still seen here
+        whole = [r for r in flags_of(clean) if r != "too_long"]                                 # an instruction cut in two by a chunk boundary or a line break is still seen here
         rows = []
         for n, piece in enumerate(pieces, 1):
             flagged = flags_of(piece)
@@ -87,7 +87,7 @@ class DocStore:
                 flagged = ["document:" + whole[0]]               # the document as a whole tripped the scan: no passage of it goes to a model
             rows.append({"dept": dept, "doc": doc_id, "n": n, "text": piece, "label": label, "flagged": flagged, "runs": runs(canon(piece, self.aliases))})
         shown_title = scrub(title, 120) or doc_id
-        title_flags = flags_of(shown_title)
+        title_flags = flags_of(shown_title) or (flags_of(title) if isinstance(title, str) and len(title) <= 400 else [])      # the raw title too: line breaks are gone from the shown one
         if title_flags:
             shown_title = doc_id                                # a title that instructs is not shown; the id is
             for r in rows:

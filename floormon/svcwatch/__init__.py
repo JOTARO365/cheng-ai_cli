@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
+HOST = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?){0,10}")        # labels of 1-63 letters/digits/hyphens, no hyphen at either end
 TIMEOUT_S = 4.0
 WARN_DAYS, BAD_DAYS = 30, 7
 
@@ -97,7 +97,7 @@ def check_dns(targets: Targets, host: object, expected: object, port: object = 4
     got = {norm(a) for a in got}
     if got == {norm(a) for a in expected}:
         return {"kind": "dns", "host": h, "state": "ok"}
-    return {"kind": "dns", "host": h, "state": "bad", "why": "answer_differs", "got": sorted(got)[:8]}
+    return {"kind": "dns", "host": h, "state": "bad", "why": "answer_differs", "got": sorted(str(x) for x in got)[:8]}
 
 
 def real_connect(host: str, port: int) -> bool:
@@ -110,4 +110,4 @@ def real_connect(host: str, port: int) -> bool:
 
 def check_port(targets: Targets, host: object, port: object, *, connect: Callable[[str, int], bool] = real_connect) -> dict[str, Any]:
     h, p = targets.check(host, port)
-    return {"kind": "port", "host": h, "port": p, "state": "ok" if connect(h, p) else "bad"}
+    return {"kind": "port", "host": h, "port": p, "state": "ok" if connect(h, p) is True else "bad"}
