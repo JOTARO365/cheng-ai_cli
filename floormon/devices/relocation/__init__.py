@@ -138,7 +138,9 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
     if room is None:
         if known.state in ("lost", "moving"):
             return Outcome(replace(base, state="found_unlocated", lost_since=None, moving_until=None), _event("found_unlocated", known, ip=obs.ip))
-        return Outcome(base if not cleared else replace(base, state="resolved"), _event("resolved", known, ip=obs.ip) if cleared else None)
+        if cleared:
+            return Outcome(replace(base, state="ip_conflict"))                # the room is not known, so the address cannot be judged: not resolved yet
+        return Outcome(base)
     base = replace(base, last_seen_room=room)
     try:
         trusted = bool(zone_trusted(room))
@@ -155,11 +157,15 @@ def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, 
                               should_be=[] if (fits or known.ot) else _ranges_of(plan, room)))
     # in the remembered room (or no room was remembered yet)
     base = replace(base, expected_room=known.expected_room or room)
+    if fits:
+        base = replace(base, stale_told=False)                                # an address that fits again may be reported again if it later drifts
+    if not trusted and known.state in ("lost", "moving", "found_unlocated"):
+        return Outcome(replace(base, state="zone_breach", lost_since=None, moving_until=None), _event("zone_breach", known, room=room, was=room))   # back, but in a room that is not trusted
     if known.state == "zone_breach":
         if not trusted:
             return Outcome(base)
         back = "relocated_ok" if fits else "relocated_stale_ip"               # the zone is trusted again: follow the state underneath
-        return Outcome(replace(base, state=back, expected_ip=obs.ip if fits else known.expected_ip, stale_told=not fits), _event("zone_cleared", known, room=room, ip=obs.ip, ok=fits))
+        return Outcome(replace(base, state=back, expected_ip=obs.ip if fits else known.expected_ip, stale_told=not fits), _event("zone_cleared", known, room=room, ip=obs.ip, ok=fits, ot=known.ot, should_be=[] if (fits or known.ot) else _ranges_of(plan, room)))
     if known.state == "relocated_stale_ip":
         if fits:
             return Outcome(replace(base, state="resolved", expected_ip=obs.ip, stale_told=False), _event("resolved", known, ip=obs.ip))

@@ -26,6 +26,10 @@ def free_address(plan: IpPlan | None, room: str, taken: set[str]) -> str:
     return ""
 
 
+def _as_list(x: object) -> list:
+    return list(x) if isinstance(x, (list, tuple)) else []
+
+
 def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, taken: set[str] | None = None, ot: bool = False) -> dict:
     ot = bool(ot or (isinstance(event, dict) and event.get("ot")))
     """{"subject", "lines", "level", "advice_ip"} for one event; unknown event kinds give an empty notice (nothing is invented)."""
@@ -43,7 +47,7 @@ def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, take
     elif k == "relocated":
         level = "warning"
         advice = "" if (ot or event.get("ot")) else free_address(plan, event.get("room", ""), taken or set())
-        should = ", ".join(clean(x, 40) for x in (event.get("should_be") or [])[:4]) or "?"
+        should = ", ".join(clean(x, 40) for x in _as_list(event.get("should_be"))[:4]) or "?"
         subject = f"ย้ายที่แต่ IP ยังเป็นของเดิม: {what}"
         lines = [f"จาก {was or '?'} ไปที่ {room}", f"IP ที่ใช้อยู่ {ip} แต่ช่วงของห้องใหม่คือ {should}"]
         if advice:
@@ -52,12 +56,19 @@ def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, take
     elif k == "ip_mismatch":
         level = "warning"
         advice = "" if (ot or event.get("ot")) else free_address(plan, event.get("room", ""), taken or set())
-        should = ", ".join(clean(x, 40) for x in (event.get("should_be") or [])[:4]) or "?"
+        should = ", ".join(clean(x, 40) for x in _as_list(event.get("should_be"))[:4]) or "?"
         subject = f"IP ไม่ตรงกับช่วงของห้อง: {what}"
         lines = [f"อยู่ที่ {room} ใช้ IP {ip} แต่ช่วงของห้องนี้คือ {should}"] + ([f"IP ว่างที่แนะนำ (คำแนะนำเท่านั้น): {advice}"] if advice else [])
     elif k == "zone_cleared":
         subject = f"โซนกลับมาเชื่อถือได้: {what}"
         lines = [f"อยู่ที่ {room}"]
+        if event.get("ok") is False:
+            level = "warning"
+            advice = "" if (ot or event.get("ot")) else free_address(plan, event.get("room", ""), taken or set())
+            should = ", ".join(clean(x, 40) for x in _as_list(event.get("should_be"))[:4]) or "?"
+            lines.append(f"แต่ IP {ip} ไม่อยู่ในช่วงของห้องนี้ ({should})")
+            if advice:
+                lines.append(f"IP ว่างที่แนะนำ (คำแนะนำเท่านั้น): {advice}")
     elif k == "lost":
         level = "critical" if ot else "warning"
         subject = f"อุปกรณ์หายจากเครือข่าย: {what}"
@@ -82,7 +93,7 @@ def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, take
         lines = [f"IP {ip}"]
     else:
         return {"subject": "", "lines": [], "level": "info", "advice_ip": ""}
-    if ot and k in ("relocated", "zone_breach", "ip_conflict"):
+    if ot and k in ("relocated", "zone_breach", "ip_conflict", "ip_mismatch"):
         lines.append("เป็นอุปกรณ์ควบคุมการผลิต (OT): ระบบไม่เปลี่ยนค่าใดๆ ให้ ต้องให้คนทำเอง")
         level = "critical"
     return {"subject": subject, "lines": lines, "level": level, "advice_ip": advice}

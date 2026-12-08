@@ -191,3 +191,34 @@ def test_the_second_checker_round_defects_stay_fixed():
     assert [e["kind"] for e in ev] == ["ip_mismatch"] and odd.state == "relocated_stale_ip"
     from floormon.devices.relocation.notice import build_notice
     assert "10.0.9.9" in " ".join(build_notice(ev[0], name="P", kind="printer", plan=PLAN)["lines"])
+
+
+def test_third_round_zone_after_lost_stale_told_reset_and_unknown_room_conflict():
+    from floormon.devices.relocation.notice import build_notice
+    never = lambda r: False
+    k = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=Where("B"), zone_trusted=never).known
+    assert k.state == "zone_breach"
+    for i in range(3):
+        k = step(k, DOWN, T0 + timedelta(minutes=1 + i), plan=PLAN, where=Where("B"), zone_trusted=never).known
+    assert k.state == "lost"
+    evs = []
+    for i in range(2):
+        out = step(k, Observation(True, "10.0.2.31", True), T0 + timedelta(minutes=10 + i), plan=PLAN, where=Where("B"), zone_trusted=never)
+        k = out.known
+        evs += [out.event["kind"]] if out.event else []
+    assert k.state == "zone_breach" and evs == ["zone_breach"]                                 # back in a room that is not trusted: still a breach
+    # zone cleared with a wrong address says so
+    k = step(k, Observation(True, "10.0.1.20", True), T0 + timedelta(minutes=20), plan=PLAN, where=Where("B"))
+    note = build_notice(k and step(Known("p1", MAC, "10.0.1.20", "B", state="zone_breach"), Observation(True, "10.0.1.20", True), T0, plan=PLAN, where=Where("B")).event, name="P", kind="printer", plan=PLAN)
+    assert note["level"] == "warning" and "10.0.1.20" in " ".join(note["lines"]) and "10.0.2.0/24" in " ".join(note["lines"])
+    # a drifted address may be reported again after it was right in between
+    k, ev = run(printer(), [Observation(True, "10.0.9.9", True)], Where("A"))
+    assert [e["kind"] for e in ev] == ["ip_mismatch"]
+    k, ev = run(k, [Observation(True, "10.0.1.20", True)] * 3, Where("A"))
+    k, ev = run(k, [Observation(True, "10.0.9.9", True)], Where("A"))
+    assert [e["kind"] for e in ev] == ["ip_mismatch"]
+    # a conflict is not called resolved while the room is not known
+    c, _ = run(printer(), [Observation(True, "10.0.9.9", True, owner_of_ip="de:ad:be:ef:00:09")], Where("A"))
+    out = step(c, Observation(True, "10.0.9.9", True, owner_of_ip=MAC), T0, plan=PLAN, where=Where(None))
+    assert out.known.state == "ip_conflict" and out.event is None
+    assert build_notice({"kind": "ip_mismatch", "room": "A", "ip": "x", "should_be": {"a": 1}, "ot": True}, name="n", kind="plc", plan=PLAN)["level"] == "critical"
