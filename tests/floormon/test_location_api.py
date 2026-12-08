@@ -98,3 +98,22 @@ def test_a_request_from_outside_the_network_or_with_a_forwarding_header_is_refus
     assert far.get("/loc/o-12").status_code == 403
     near = TestClient(app, base_url=URL, client=("192.168.1.50", 50000), headers={"origin": URL, "x-forwarded-for": "8.8.8.8"})
     assert near.get("/loc/o-12").status_code == 403
+
+
+def test_an_announced_move_opens_its_ticket_in_the_real_work_service_and_no_ticket_means_no_move():           # a move has a ticket
+    from floormon.devices.relocation.tickets import MoveTickets
+    from floormon.work.repo import MemoryRepo
+    from floormon.work.service import WorkService
+    work = WorkService(MemoryRepo(), devices=lambda: [{"id": "pc-1", "name": "PC 1", "room": "room-a", "source": "x"}], links=lambda: [], incident=lambda i: None)
+    tickets = MoveTickets(work.open_ticket, lambda: work.tickets(False))
+    now = [T0]
+    b = LocationBook(None, rooms=lambda: {"room-a", "room-b"}, clock=lambda: now[0], ticket_gate=lambda d, r, by: tickets.for_declared_move(d, r, by=by))
+    c = it_client(b)
+    ok = c.post("/api/v1/locations/pc-1/declare", headers=head("kim:it_admin"), json={"room": "room-b"})
+    assert ok.status_code == 200
+    rows = work.tickets(False)
+    assert len(rows) == 1 and rows[0]["device_id"] == "pc-1" and rows[0]["title"].startswith("[ย้ายเครื่อง]") and rows[0]["created_by"] == "kim"
+    c.post("/api/v1/locations/pc-1/declare", headers=head("kim:it_admin"), json={"room": "room-a"})
+    assert len(work.tickets(False)) == 1                                                       # the open one is reused
+    refused = c.post("/api/v1/locations/ghost/declare", headers=head("kim:it_admin"), json={"room": "room-b"})     # the work service does not know this device
+    assert refused.status_code == 409 and b.current("ghost")["source"] == "unknown"

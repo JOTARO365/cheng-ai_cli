@@ -933,8 +933,23 @@ def create_app(
             except (OSError, ValueError):
                 return {}
 
+        from floormon.devices.relocation.tickets import MoveTickets as _MoveTickets
+
+        def _watched_devices() -> set:
+            """Devices set to get a ticket by themselves when found elsewhere: a list of ids in location/ticket_on_move.json (the table column has no reader yet).  Missing or broken = none."""
+            try:
+                data = _json.loads((_loc_dir / "ticket_on_move.json").read_text(encoding="utf-8")) if _loc_dir else []
+                return {x for x in data if isinstance(x, str)} if isinstance(data, list) else set()
+            except (OSError, ValueError):
+                return set()
+
+        # ONE object for the whole system (its lock is per object and the database has no unique key)
+        app.state.move_tickets = _MoveTickets(
+            app.state.work.open_ticket, lambda: app.state.work.tickets(False), watched=lambda device_id: device_id in _watched_devices(),
+            audit=lambda event, **fields: log.info("move tickets: %s %s", event, sorted(fields)))
         app.state.location = _LocationBook(
             (_loc_dir / "location.json") if _loc_dir else None, outlets=_outlets(),
+            ticket_gate=lambda device_id, room, by: app.state.move_tickets.for_declared_move(device_id, room, by=by),
             rooms=lambda: {r.get("id") for r in _floor.get("rooms", []) if r.get("id")} | {d.get("room") for d in _device_rows(_floor, user_floors, store) if d.get("room")},
             audit=lambda event, **fields: log.info("location: %s %s", event, sorted(fields)))
         app.include_router(_create_location_router(book=app.state.location, verifier=_verifier, allowed_origins=_allowed_origins))
