@@ -49,7 +49,7 @@ class MoveTickets:
     def existing(self, device_id: str) -> dict | None:
         """The open move ticket of this device, if any."""
         for t in self._list():
-            if t.get("device_id") == device_id and str(t.get("title", "")).startswith(MARK) and t.get("status") not in ("done", "cancelled", "closed")        # the real ones are in work/rules.py:
+            if t.get("device_id") == device_id and str(t.get("title", "")).startswith(MARK) and t.get("status") not in ("done", "cancelled", "closed"):        # the real ones are in work/rules.py
                 return t
         return None
 
