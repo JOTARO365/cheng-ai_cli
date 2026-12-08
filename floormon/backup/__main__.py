@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def make() -> Backups:
     user = os.getenv("FM_PG_BACKUP_USER", "fm_backup")
     return Backups(ROOT / "data" / "backups", host=os.getenv("FM_PG_HOST", "127.0.0.1"), port=int(os.getenv("FM_PG_PORT", "5432")),
-                   dbname=os.getenv("FM_PG_DB", "cheng"), user=user,
+                   dbname=os.getenv("FM_PG_DB", "vissanix_uat"), user=user,
                    password_file=Path(os.getenv("FM_PG_BACKUP_PASS_FILE") or ROOT / "deploy" / "db" / "secrets" / f"{user}_password"),
                    bin_dir=Path(os.getenv("FM_PG_BIN") or DEFAULT_BIN), config_dir=ROOT / "data" / "setup" / "config")
 

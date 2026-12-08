@@ -10,7 +10,7 @@ WHY sync not async: see docs/STORE_DESIGN.md §2.
 Callers inside asyncio use asyncio.to_thread() to avoid blocking the event loop.
 
 Usage:
-    store = PgStore.from_dsn("postgresql://fm_control:pw@127.0.0.1:5432/cheng")
+    store = PgStore.from_dsn("postgresql://fm_control:pw@127.0.0.1:5432/vissanix_uat")
     store.upsert_device_status("ap-meeting-1", "DOWN", datetime.now(UTC), "ping timeout")
 
 """

@@ -4,4 +4,4 @@
 -- a scratch database for the restore test.  It cannot change or delete data in the live database.
 CREATE ROLE fm_backup LOGIN PASSWORD :'pw' BYPASSRLS CREATEDB NOSUPERUSER NOCREATEROLE;
 GRANT pg_read_all_data TO fm_backup;
-GRANT CONNECT ON DATABASE cheng TO fm_backup;
+GRANT CONNECT ON DATABASE vissanix_uat TO fm_backup;

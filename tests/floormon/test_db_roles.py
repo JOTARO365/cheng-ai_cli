@@ -24,7 +24,7 @@ SECRETS_DIR = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "db" / "s
 
 PG_HOST = "127.0.0.1"
 PG_PORT = 5432
-PG_DB   = "cheng"
+PG_DB   = "vissanix_uat"
 
 
 def _read_secret(role_name: str) -> str:

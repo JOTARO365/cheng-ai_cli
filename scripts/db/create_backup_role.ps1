@@ -31,7 +31,7 @@ $secure = Read-Host "Superuser (postgres) password of the server on port $Port" 
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 try {
     $env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-    $conn = @("-h", "127.0.0.1", "-p", "$Port", "-U", "postgres", "-d", "cheng")
+    $conn = @("-h", "127.0.0.1", "-p", "$Port", "-U", "postgres", "-d", "vissanix_uat")
     $have = (& $psql @conn -Atc "select count(*) from pg_roles where rolname='fm_backup'" 2>&1) -join ""
     if ($have -ne "0") { throw "Cannot check the role ($have), or fm_backup exists already; nothing was changed." }
     $chars = (48..57) + (65..90) + (97..122)

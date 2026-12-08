@@ -12,7 +12,7 @@ Skip policy: all tests skip cleanly when cheng_pg is unreachable OR psycopg3
 is not installed, so the test suite remains green on machines without Docker.
 
 FM_TEST_DSN format:
-    postgresql://postgres:<pw>@127.0.0.1:5432/cheng
+    postgresql://postgres:<pw>@127.0.0.1:5432/vissanix_uat
 
 Each test module run creates a temporary database (from template0), applies
 the T-02 migration, runs tests, then drops the temp DB.
@@ -32,7 +32,7 @@ import pytest
 SECRETS_DIR = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "db" / "secrets"
 PG_HOST = "127.0.0.1"
 PG_PORT = 5432
-PG_DB   = "cheng"
+PG_DB   = "vissanix_uat"
 UTC     = timezone.utc
 
 

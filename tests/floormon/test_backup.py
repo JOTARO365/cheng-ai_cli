@@ -58,7 +58,7 @@ def fake_backups(tmp_path, *, clock=lambda: NOW, counts=None, dump_ok=True, rest
         if sql.startswith("select count(*) from public."):
             name = sql.split('"')[1]
             db = command[command.index("-d") + 1]
-            source = counts if db == "cheng" else (restored if restored is not None else counts)
+            source = counts if db == "vissanix_uat" else (restored if restored is not None else counts)
             return Result(0, str(source[name]))
         return Result(0, "")
 
@@ -153,7 +153,7 @@ def test_a_backup_file_changed_after_it_was_taken_is_not_restored(tmp_path):
 def test_the_scratch_database_can_never_be_the_live_one(tmp_path):
     backups, _ = fake_backups(tmp_path)
     backups.backup()
-    for name in ("cheng", "x; drop database cheng", "Cheng", ""):
+    for name in ("vissanix_uat", "x; drop database vissanix_uat", "VISSANIX_UAT", ""):
         with pytest.raises(BackupError, match="scratch_name_bad"):
             backups.restore_test(scratch=name)
 

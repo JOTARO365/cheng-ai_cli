@@ -309,7 +309,7 @@ def _make_store() -> Any:
 
     host = os.getenv("FM_PG_HOST", "127.0.0.1")
     port = os.getenv("FM_PG_PORT", "5432")
-    dbname = os.getenv("FM_PG_DB", "cheng")
+    dbname = os.getenv("FM_PG_DB", "vissanix_uat")
     user = os.getenv("FM_PG_USER", "fm_control")
     secrets_dir = Path(__file__).resolve().parents[2] / "deploy" / "db" / "secrets"
     pass_file = Path(os.getenv("FM_PG_PASS_FILE", "") or secrets_dir / f"{user}_password")

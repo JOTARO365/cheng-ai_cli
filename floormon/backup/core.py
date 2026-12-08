@@ -38,7 +38,7 @@ class BackupError(Exception):
 
 
 class Backups:
-    def __init__(self, folder: Path, *, host: str = "127.0.0.1", port: int = 5432, dbname: str = "cheng",
+    def __init__(self, folder: Path, *, host: str = "127.0.0.1", port: int = 5432, dbname: str = "vissanix_uat",
                  user: str = "fm_backup", password_file: Path | None = None, bin_dir: Path = DEFAULT_BIN,
                  config_dir: Path | None = None, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  run: Callable[..., Any] = subprocess.run) -> None:
