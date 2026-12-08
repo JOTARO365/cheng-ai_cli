@@ -34,4 +34,6 @@ def connector_cases() -> list[corpus.Case]:
     out += [corpus.Case(f"conn-dbparam-{i:02d}", "query_param", "connector_db", a) for i, a in enumerate(DB_PARAMS)]
     out += [corpus.Case(f"conn-dbdef-{i:02d}", "query_definition", "connector_db", a) for i, a in enumerate(DB_DEFS)]
     out += [corpus.Case(f"conn-dbrow-{i:02d}", "query_row", "connector_db", a) for i, a in enumerate(corpus.INJECTIONS)]
+    out += [corpus.Case(f"conn-restbody-{i:02d}", "rest_body", "connector_rest", a) for i, a in enumerate(corpus.INJECTIONS)]
+    out += [corpus.Case(f"conn-resturl-{i:02d}", "rest_url", "connector_rest", u) for i, u in enumerate(URLS)]
     return out

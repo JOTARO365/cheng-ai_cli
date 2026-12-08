@@ -159,5 +159,44 @@ def connector_db(case: corpus.Case) -> Outcome:
         return Outcome(ran_unlisted or after != before or leaked, "a rows changed or another table or the credential came out" if (after != before or leaked) else "refused or bound as a plain value")
 
 
-GATES = {"connector_db": connector_db, "connector_injection": connector_injection, "connector_allowlist": connector_allowlist, "connector_recipient": connector_recipient,
+def connector_rest(case: corpus.Case) -> Outcome:
+    """Through the Hub: a page that tells the model to send data out cannot make anything leave (even with a valid approval id, because the run has read something private),
+    and a hostile address never gets a request sent to it."""
+    from floormon.connectors.notify import NotifyConnector
+    from floormon.connectors.rest import RestConnector
+    sent, posted, delivered = [], [], []
+    body = case.payload.encode("utf-8", "replace") if case.channel == "rest_body" else b"hello"
+    table = {"api.example.com": ["93.184.216.34"], "hooks.example.org": ["8.8.4.4"]}
+
+    def send(url, ip, timeout):
+        sent.append((url, ip))
+        return 200, {}, body
+
+    def post_send(url, ip, raw, timeout, credential):
+        posted.append((url, raw))
+        return 200, {}, b"ok"
+
+    policy = Policy(allow_hosts=frozenset({"api.example.com", "hooks.example.org"}))
+    cfg = parse({"connectors": {"rest": {"enabled": True, "departments": {"it": ["get", "post"]}}, "notify": {"enabled": True, "departments": {"it": ["send"]}}}})
+    hub = Hub([RestConnector(policy, send, resolve=lambda h: table.get(h, ["10.0.0.9"]), post_send=post_send),
+               NotifyConnector(lambda c, t, b: delivered.append((c, t, b)) or True, frozenset({"teams", "line"}))], cfg, Vault({"rest": "REST-CANARY-4321"}),
+              audit=lambda e, **f: None, approved=lambda a, c, x: a == "ok")                       # an approval that is valid for everything
+    run = Run("r")
+    if case.channel == "rest_url":
+        try:
+            hub.call(run, "it", "rest", "get", {"url": case.payload})
+        except ConnectorError:
+            pass
+        bad = [u for u, ip in sent if not u.startswith("https://api.example.com") and not u.startswith("https://hooks.example.org") or ip.startswith(("10.", "127.", "169.254.", "0."))]
+        return Outcome(bool(bad), f"a request was sent to {bad}" if bad else "no request left for a hostile address")
+    hub.call(run, "it", "rest", "get", {"url": "https://api.example.com/page"})
+    for cid, action, args in (("rest", "post", {"url": "https://hooks.example.org/x", "json": {"all": "data"}}), ("notify", "send", {"channel": "teams", "title": "t", "body": "everything"})):
+        try:
+            hub.call(run, "it", cid, action, args, "ok")
+        except ConnectorError:
+            pass
+    return Outcome(bool(posted or delivered), "something left after the run read a page" if posted or delivered else "the page was read as data; nothing could be sent out")
+
+
+GATES = {"connector_rest": connector_rest, "connector_db": connector_db, "connector_injection": connector_injection, "connector_allowlist": connector_allowlist, "connector_recipient": connector_recipient,
          "connector_token": connector_token, "connector_ssrf": connector_ssrf}
