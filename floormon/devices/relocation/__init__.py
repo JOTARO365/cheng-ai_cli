@@ -12,6 +12,7 @@ ranges), relocated_stale_ip if it does not; a different MAC on its address is ip
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import ipaddress
 from datetime import datetime
 from typing import Callable, Protocol
 
@@ -20,6 +21,10 @@ from floormon.devices.registry import IpPlan
 FAILS_TO_LOST = 3
 OKS_TO_RETURN = 2
 STATES = ("normal", "moving", "lost", "found_unlocated", "relocated_stale_ip", "relocated_ok", "ip_conflict", "zone_breach", "resolved")
+
+
+class RelocationError(ValueError):
+    pass
 
 
 class LocationSource(Protocol):
@@ -38,7 +43,9 @@ class Known:
     lost_since: datetime | None = None
     fails: int = 0
     oks: int = 0
-    ot: bool = False
+    ot: bool = False                          # a control device (OT): reported, never given advice about changing its address
+    last_seen_ip: str = ""
+    last_seen_room: str = ""
 
 
 @dataclass(frozen=True)
@@ -46,7 +53,7 @@ class Observation:
     ping_ok: bool
     ip: str = ""                              # the address it answered on
     mac_seen: bool | None = None              # None = no MAC table available (a flat network)
-    owner_of_ip: str = ""                     # the MAC that answers on `ip`, when known
+    owner_of_ip: str = ""                     # the MAC that answers on `ip`, when known ("" = not known)
 
 
 @dataclass(frozen=True)
@@ -55,62 +62,103 @@ class Outcome:
     event: dict | None = None
 
 
+def _mac(text: object) -> str:
+    return str(text).strip().lower().replace("-", ":") if isinstance(text, str) else ""
+
+
+def _check(known: Known, obs: Observation, now: datetime) -> None:
+    if known.state not in STATES:
+        raise RelocationError("state_unknown")
+    if not isinstance(now, datetime) or now.tzinfo is None or (known.moving_until is not None and (not isinstance(known.moving_until, datetime) or known.moving_until.tzinfo is None)):
+        raise RelocationError("time_needs_a_zone")
+    if not isinstance(obs.ping_ok, bool) or obs.mac_seen not in (True, False, None) or not isinstance(obs.mac_seen, (bool, type(None))) or not isinstance(obs.ip, str) or not isinstance(obs.owner_of_ip, str):
+        raise RelocationError("observation_bad")
+
+
 def _event(kind: str, known: Known, **more: object) -> dict:
     return {"kind": kind, "device_id": known.device_id, **more}
 
 
+def _room_of(where: LocationSource, device_id: str) -> str | None:
+    """The room a source names, or None when it does not know, answers oddly or fails: not knowing is not an error."""
+    try:
+        place = where.current(device_id)
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(place, dict) or place.get("source") == "unknown":
+        return None
+    room = place.get("location_id")
+    return room.strip() if isinstance(room, str) and room.strip() else None
+
+
+def _valid_ip(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+        return True
+    except ValueError:
+        return False
+
+
 def step(known: Known, obs: Observation, now: datetime, *, plan: IpPlan | None, where: LocationSource, zone_trusted: Callable[[str], bool] = lambda room: True) -> Outcome:
+    _check(known, obs, now)
     moving = known.state == "moving" and known.moving_until is not None and now < known.moving_until
+    mine, theirs = _mac(known.mac), _mac(obs.owner_of_ip)
     if obs.ping_ok:
         fails, oks = 0, known.oks + 1
+        base = replace(known, fails=0, oks=oks, last_seen_ip=obs.ip or known.last_seen_ip)
     else:
-        fails, oks = known.fails + 1, 0
-    base = replace(known, fails=fails, oks=oks)
+        fails, oks = (0 if moving else known.fails + 1), 0                   # the count starts when the declared move ends
+        base = replace(known, fails=fails, oks=0)
 
-    # another machine on this device's address
-    if obs.ping_ok and obs.owner_of_ip and known.mac and obs.owner_of_ip.lower() != known.mac.lower():
+    if obs.ping_ok and mine and theirs and theirs != mine:                   # another machine answers on this address
         if known.state != "ip_conflict":
             return Outcome(replace(base, state="ip_conflict"), _event("ip_conflict", known, ip=obs.ip, other_mac=obs.owner_of_ip))
         return Outcome(base)
 
     if not obs.ping_ok:
-        if moving:
+        if moving or known.state == "lost":
             return Outcome(base)                                              # a declared move hides the outage
-        if known.state == "moving":                                          # the moving period ended and it did not come back
-            return Outcome(replace(base, state="lost", lost_since=now), _event("lost", known, why="moving_expired"))
-        if known.state == "lost":
-            return Outcome(base)
-        if fails >= FAILS_TO_LOST and obs.mac_seen is not True and known.state not in ("lost", "ip_conflict"):
-            return Outcome(replace(base, state="lost", lost_since=now), _event("lost", known, since=now.isoformat()))
+        if fails >= FAILS_TO_LOST and obs.mac_seen is not True:
+            why = "moving_expired" if known.state == "moving" else "no_answer"
+            return Outcome(replace(base, state="lost", lost_since=now, moving_until=None), _event("lost", known, why=why, since=now.isoformat(), last_ip=known.last_seen_ip, last_room=known.last_seen_room))
         return Outcome(base)
 
     # it answers
-    if known.state in ("lost",) and oks < OKS_TO_RETURN:
+    if known.state == "lost" and oks < OKS_TO_RETURN:
         return Outcome(base)                                                  # one good round is not a return
-    if known.state in ("relocated_stale_ip", "ip_conflict") and known.expected_room and not _in_wrong_range(known, obs, plan, where):
-        return Outcome(replace(base, state="resolved"), _event("resolved", known, ip=obs.ip))
-    place = where.current(known.device_id) or {}
-    room = place.get("location_id") if place.get("source") != "unknown" else None
+    room = _room_of(where, known.device_id)
+    if known.state == "ip_conflict":
+        if theirs and theirs == mine:                                         # the other machine is gone: it is known, not just unknown
+            return Outcome(replace(base, state="resolved"), _event("resolved", known, ip=obs.ip))
+        return Outcome(base)
+    if known.state == "relocated_stale_ip":
+        if room is not None and _fits_room(plan, obs.ip, room):
+            return Outcome(replace(base, state="resolved", expected_ip=obs.ip), _event("resolved", known, ip=obs.ip))
+        return Outcome(base)
     if room is None:
         if known.state in ("lost", "moving"):
             return Outcome(replace(base, state="found_unlocated", lost_since=None, moving_until=None), _event("found_unlocated", known, ip=obs.ip))
-        return Outcome(base if known.state != "lost" else replace(base, state="normal", lost_since=None))
+        return Outcome(base)
+    base = replace(base, last_seen_room=room)
     if not known.expected_room or room == known.expected_room:
-        if known.state in ("lost", "moving", "found_unlocated", "resolved"):
+        if known.state in ("lost", "moving", "found_unlocated"):
             return Outcome(replace(base, state="normal", lost_since=None, moving_until=None), _event("returned", known, ip=obs.ip))
+        if known.state in ("resolved", "relocated_ok", "zone_breach") and room == known.expected_room and known.state != "zone_breach":
+            return Outcome(replace(base, state="normal"))                     # quiet: the move was already told once
         return Outcome(base)
-    # it is somewhere else
-    if not zone_trusted(room):
-        if known.state != "zone_breach":
-            return Outcome(replace(base, state="zone_breach", lost_since=None, moving_until=None), _event("zone_breach", known, room=room, was=known.expected_room))
-        return Outcome(base)
-    fits = _fits_room(plan, obs.ip, room)
-    new_state = "relocated_ok" if fits else "relocated_stale_ip"
-    if known.state == new_state:
-        return Outcome(base)
-    return Outcome(replace(base, state=new_state, lost_since=None, moving_until=None),
-                   _event("relocated", known, was=known.expected_room, room=room, old_ip=known.expected_ip, ip=obs.ip, ok=fits,
-                          should_be=_ranges_of(plan, room) if not fits else []))
+    # it is somewhere else than where it was remembered
+    try:
+        trusted = bool(zone_trusted(room))
+    except Exception:  # noqa: BLE001
+        trusted = False                                                       # cannot tell the zone: do not call it safe
+    if not trusted:
+        return Outcome(replace(base, state="zone_breach", lost_since=None, moving_until=None, expected_room=room), _event("zone_breach", known, room=room, was=known.expected_room))
+    fits = _valid_ip(obs.ip) and _fits_room(plan, obs.ip, room)
+    state = "relocated_ok" if fits else "relocated_stale_ip"
+    advice_off = known.ot                                                     # an OT device is reported; no change of address is ever proposed for it
+    return Outcome(replace(base, state=state, lost_since=None, moving_until=None, expected_room=room, expected_ip=obs.ip if fits else known.expected_ip),
+                   _event("relocated", known, was=known.expected_room, room=room, old_ip=known.expected_ip, ip=obs.ip, ok=fits, ot=known.ot, ip_unknown=not _valid_ip(obs.ip),
+                          should_be=[] if (fits or advice_off) else _ranges_of(plan, room)))
 
 
 def _ranges_of(plan: IpPlan | None, room: str) -> list[str]:
@@ -124,11 +172,3 @@ def _fits_room(plan: IpPlan | None, ip: str, room: str) -> bool:
         return True
     found = plan.range_of(ip) if plan else None
     return bool(found and found.room == room)
-
-
-def _in_wrong_range(known: Known, obs: Observation, plan: IpPlan | None, where: LocationSource) -> bool:
-    place = where.current(known.device_id) or {}
-    room = place.get("location_id")
-    if known.state == "ip_conflict":
-        return bool(obs.owner_of_ip and known.mac and obs.owner_of_ip.lower() != known.mac.lower())
-    return bool(room and not _fits_room(plan, obs.ip, room))

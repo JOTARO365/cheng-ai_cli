@@ -27,6 +27,7 @@ def free_address(plan: IpPlan | None, room: str, taken: set[str]) -> str:
 
 
 def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, taken: set[str] | None = None, ot: bool = False) -> dict:
+    ot = bool(ot or (isinstance(event, dict) and event.get("ot")))
     """{"subject", "lines", "level", "advice_ip"} for one event; unknown event kinds give an empty notice (nothing is invented)."""
     if not isinstance(event, dict):
         return {"subject": "", "lines": [], "level": "info", "advice_ip": ""}
@@ -41,7 +42,7 @@ def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, take
         lines = [f"จาก {was or '?'} ไปที่ {room}", f"IP {old or '?'} → {ip} (อยู่ในช่วงของห้องใหม่)", "ข้อมูลเฉยๆ: ผังและ binding จะอัปเดต ไม่ต้องทำอะไรเพิ่มนอกจากยืนยันว่าย้ายถูกต้อง"]
     elif k == "relocated":
         level = "warning"
-        advice = free_address(plan, event.get("room", ""), taken or set())
+        advice = "" if (ot or event.get("ot")) else free_address(plan, event.get("room", ""), taken or set())
         should = ", ".join(clean(x, 40) for x in (event.get("should_be") or [])[:4]) or "?"
         subject = f"ย้ายที่แต่ IP ยังเป็นของเดิม: {what}"
         lines = [f"จาก {was or '?'} ไปที่ {room}", f"IP ที่ใช้อยู่ {ip} แต่ช่วงของห้องใหม่คือ {should}"]

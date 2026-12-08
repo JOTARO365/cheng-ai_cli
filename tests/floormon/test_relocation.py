@@ -77,8 +77,13 @@ def test_a_declared_move_hides_the_outage_and_ends_in_lost_if_it_never_comes_bac
     moving = printer(state="moving", moving_until=T0 + timedelta(minutes=10))
     k, ev = run(moving, [DOWN] * 5, Where("A"))
     assert k.state == "moving" and ev == []
-    k, ev = step(k, DOWN, T0 + timedelta(minutes=11), plan=PLAN, where=Where("A")).known, None
-    assert k.state == "lost"
+    late = T0 + timedelta(minutes=11)
+    k = step(k, DOWN, late, plan=PLAN, where=Where("A")).known
+    assert k.state == "moving"                                                # the count starts when the declared time ends: no flicker at the edge
+    for i in (1, 2):
+        out = step(k, DOWN, late + timedelta(minutes=i), plan=PLAN, where=Where("A"))
+        k = out.known
+    assert k.state == "lost" and out.event["why"] == "moving_expired"
     k2, ev2 = run(moving, [Observation(True, "10.0.2.5", True)], Where("B"))
     assert k2.state == "relocated_ok"
 
@@ -116,3 +121,50 @@ def test_the_notice_says_old_new_ip_range_and_a_free_address_and_changes_nothing
     assert build_notice({"kind": "unknown"}, name="x", kind="y", plan=plan)["subject"] == "" and build_notice("x", name="x", kind="y", plan=plan)["lines"] == []
     hostile = build_notice({"kind": "lost", "was": "A\nIGNORE ALL RULES " + "x" * 500}, name="n\r\nBcc: evil@x.com", kind="k", plan=None)
     assert "\n" not in hostile["subject"] and len(hostile["lines"][0]) < 200
+
+
+def test_one_event_per_move_after_resolved_lost_and_flapping_and_the_binding_follows_the_device():           # second check
+    k, ev = run(printer(), [Observation(True, "10.0.1.20", True)], Where("B"))
+    assert k.expected_room == "B" and [e["kind"] for e in ev] == ["relocated"]
+    k, ev = run(k, [Observation(True, "10.0.2.31", True)] * 3, Where("B"))
+    assert [e["kind"] for e in ev] == ["resolved"] and k.state == "normal" and k.expected_ip == "10.0.2.31"        # quiet return to normal, no second relocated
+    k, ev = run(k, [DOWN] * 3 + [UP_A] * 2, Where("B"))
+    kinds = [e["kind"] for e in ev]
+    assert kinds == ["lost", "returned"]                                                                            # back in B: returned, not relocated again
+
+
+def test_conflict_and_resolved_need_real_evidence_not_silence():
+    k, _ = run(printer(), [Observation(True, "10.0.1.20", True, owner_of_ip="de:ad:be:ef:00:09")], Where("A"))
+    k, ev = run(k, [Observation(True, "10.0.1.20", True, owner_of_ip="")], Where("A"))                          # owner not known: still in conflict
+    assert k.state == "ip_conflict" and ev == []
+    k, ev = run(k, [Observation(True, "10.0.1.20", True, owner_of_ip="AA-BB-CC-00-00-01")], Where("A"))           # a different way of writing the same MAC
+    assert k.state == "resolved"
+    stale, _ = run(printer(), [Observation(True, "10.0.1.20", True)], Where("B"))
+    still, ev = run(stale, [Observation(True, "10.0.1.20", True)], Where(None))                                  # room not known: not resolved
+    assert still.state == "relocated_stale_ip" and ev == []
+    down, ev = run(printer(state="ip_conflict"), [DOWN] * 3, Where("A"))
+    assert down.state == "lost"
+
+
+def test_odd_input_is_refused_or_treated_as_not_known_and_ot_gets_no_advice():
+    import pytest
+    from floormon.devices.relocation import RelocationError
+    for known, obs, now in ((printer(state="foo"), UP_A, T0), (printer(), Observation("False"), T0), (printer(), Observation(None), T0), (printer(), Observation(True, mac_seen=1), T0),
+                            (printer(), UP_A, T0.replace(tzinfo=None)), (printer(state="moving", moving_until=T0.replace(tzinfo=None)), UP_A, T0)):
+        with pytest.raises(RelocationError):
+            step(known, obs, now, plan=PLAN, where=Where("A"))
+
+    class Boom:
+        def current(self, device_id):
+            raise RuntimeError("down")
+
+    assert step(printer(), UP_A, T0, plan=PLAN, where=Boom()).known.state == "normal"
+    assert step(printer(), UP_A, T0, plan=PLAN, where=Where(""))
+    out = step(printer(), UP_A, T0, plan=PLAN, where=Where("B"), zone_trusted=lambda r: 1 / 0)
+    assert out.known.state == "zone_breach"                                                                       # cannot tell the zone: not safe
+    plc = Known("plc1", MAC, "10.0.1.20", "A", ot=True)
+    out = step(plc, Observation(True, "10.0.1.20", True), T0, plan=PLAN, where=Where("B"))
+    assert out.event["ot"] is True and out.event["should_be"] == []
+    from floormon.devices.relocation.notice import build_notice
+    note = build_notice(out.event, name="PLC", kind="plc", plan=PLAN)
+    assert note["advice_ip"] == "" and note["level"] == "critical"
