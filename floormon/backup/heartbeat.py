@@ -49,6 +49,11 @@ class Heartbeats:
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")             # a wrong clock or a forged report must not hide a backup that stopped
+        for old_at, old_size, old_ok in self._runs[name]:
+            if old_at == at:
+                if (old_size, old_ok) == (size, ok):
+                    return                                           # the same report again: nothing to do
+                raise HeartbeatError("report_conflict")              # the same moment with other numbers: the first one stands (the database keeps it too)
         if self._store is not None:
             self._store.save_run(name, at, size, ok)                # written before it is remembered: a failed write is an error, not a silent gap
         self._runs[name] = sorted([r for r in self._runs[name] if r[0] != at] + [(at, size, ok)], key=lambda r: r[0])[-50:]          # the newest 50 by time, not by the order they arrived
@@ -58,6 +63,11 @@ class Heartbeats:
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")
+        for old_at, old_passed in self._restore_tests:
+            if old_at == at:
+                if old_passed == passed:
+                    return
+                raise HeartbeatError("report_conflict")
         if self._store is not None:
             self._store.save_restore(at, passed)
         self._restore_tests = sorted([r for r in self._restore_tests if r[0] != at] + [(at, passed)], key=lambda r: r[0])[-50:]       # newest 50 by time; one report per moment (a repeat replaces, it does not count twice)

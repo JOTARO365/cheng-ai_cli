@@ -18,6 +18,12 @@ CREATE TABLE IF NOT EXISTS fm_device (
     last_seen_ts         timestamptz,
     last_seen_ip         inet,
     last_seen_location   text        NOT NULL DEFAULT '' CHECK (char_length(last_seen_location) <= 64),
+    -- what the relocation checker (T-90) needs to carry across a restart; without these it would start again from "normal" and forget a lost device
+    lost_since           timestamptz,
+    moving_until         timestamptz,
+    fails                integer     NOT NULL DEFAULT 0 CHECK (fails >= 0 AND fails <= 1000),
+    oks                  integer     NOT NULL DEFAULT 0 CHECK (oks >= 0 AND oks <= 1000),
+    stale_told           boolean     NOT NULL DEFAULT false,
     created              timestamptz NOT NULL DEFAULT now(),
     updated              timestamptz NOT NULL DEFAULT now()
 );

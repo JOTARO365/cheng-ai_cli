@@ -51,7 +51,7 @@ def test_the_restore_test_is_overdue_when_nobody_proved_a_restore_lately():
     assert ("(all)", "restore_test_overdue") in kinds(hb)
     hb.restore_test(NOW - 2 * DAY, False)                                      # a failed test is not proof
     assert ("(all)", "restore_test_overdue") in kinds(hb)
-    hb.restore_test(NOW - 2 * DAY, True)
+    hb.restore_test(NOW - 2 * DAY + timedelta(minutes=5), True)
     assert ("(all)", "restore_test_overdue") not in kinds(hb)
 
 
@@ -111,3 +111,20 @@ def test_late_reports_from_the_past_cannot_push_out_the_newest_restore_proof_and
     for _ in range(5):
         hb.report("files", now - timedelta(hours=3), 1000, True)                                          # the same report five times
     assert len(hb._runs["files"]) == 1
+
+
+def test_the_same_moment_with_other_numbers_is_refused_and_the_first_stands():                         # T-45 checker round 2
+    from datetime import datetime, timedelta, timezone
+    from floormon.backup.heartbeat import HeartbeatError, Heartbeats, Job
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+    hb = Heartbeats([Job("j", timedelta(days=1))], clock=lambda: now)
+    at = now - timedelta(hours=1)
+    hb.report("j", at, 1000, True)
+    hb.report("j", at, 1000, True)
+    with pytest.raises(HeartbeatError):
+        hb.report("j", at, 5, False)
+    hb.restore_test(at, True)
+    hb.restore_test(at, True)
+    with pytest.raises(HeartbeatError):
+        hb.restore_test(at, False)
+    assert hb._runs["j"] == [(at, 1000, True)] and hb._restore_tests == [(at, True)]
