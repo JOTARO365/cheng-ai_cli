@@ -103,6 +103,11 @@ class Hub:
         secrets = self._vault.values()
         try:
             result = conn.run(action, dict(args), self._vault.lend(cid))
+        except ConnectorError as refusal:
+            # The connector looked at the arguments and said no (a bad range, a name not on its list).  That is not a sign it is ill, so it does not count
+            # against its health: otherwise anyone able to send bad arguments could close it.  Its codes are fixed words written in its own code.
+            self._audit("connector_refused", run=run.run_id, dept=dept, connector=cid, action=action, why=refusal.code)
+            raise ConnectorError(refusal.code) from None
         except Exception as exc:  # noqa: BLE001 - whatever the connector did, the run only learns that it failed
             self._failed(cid, cfg)
             self._audit("connector_failed", run=run.run_id, dept=dept, connector=cid, action=action, error=type(exc).__name__)

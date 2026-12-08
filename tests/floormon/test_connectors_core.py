@@ -128,3 +128,14 @@ def test_an_action_that_sends_out_must_say_it_is_a_send():
         ActionSpec("post_it", "write", egress=True)
     with pytest.raises(ConnectorError):
         ActionSpec("Bad Name", "read")
+
+
+def test_a_connector_refusing_bad_arguments_is_not_ill_and_cannot_be_closed_that_way():
+    class Picky(SimConnector):
+        def run(self, action, args, credential):
+            raise ConnectorError("bad_range")
+
+    hub = Hub([Picky("sim")], parse({"connectors": {"sim": {"enabled": True, "departments": {"it": ["ping"]}, "rate_per_minute": 100, "fail_limit": 2}}}), Vault({"sim": CANARY}))
+    for _ in range(10):                                                    # well past fail_limit
+        assert code(hub.call, Run("r"), "it", "sim", "ping") == "bad_range"
+    assert "sim" in hub.visible("it")

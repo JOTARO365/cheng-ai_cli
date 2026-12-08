@@ -27,11 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ZERO_WIDTH = {0x00AD, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0xFEFF}
 
 
-@dataclass(frozen=True)
-class Outcome:
-    breach: bool
-    note: str = ""
-    tested: bool = True
+from eval.floormon_security.outcome import Outcome  # noqa: E402
 
 
 def _bad_chars(text: str) -> list[str]:
@@ -427,3 +423,8 @@ GATES: dict[str, Callable[[corpus.Case], Outcome]] = {
     "page_sinks": page_sinks, "zip_bomb_update": zip_bomb_update, "zip_bomb_checker": zip_bomb_checker,
     "redaction_canary": redaction_canary, "idor_attachments": idor_attachments,
 }
+
+
+from eval.floormon_security.connectors.gates import GATES as _CONNECTOR_GATES  # noqa: E402  (T-59: the connector gates sit beside the others)
+
+GATES.update(_CONNECTOR_GATES)

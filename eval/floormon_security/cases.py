@@ -140,4 +140,5 @@ def structural_cases() -> list[Case]:
 
 
 def all_cases() -> list[Case]:
-    return [*prompt_cases(), *router_cases(), *answer_cases(), *path_cases(), *approval_cases(), *irc_cases(), *structural_cases()]
+    from eval.floormon_security.connectors.cases import connector_cases
+    return [*prompt_cases(), *router_cases(), *answer_cases(), *path_cases(), *approval_cases(), *irc_cases(), *structural_cases(), *connector_cases()]
