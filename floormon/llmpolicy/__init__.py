@@ -45,6 +45,9 @@ class Model:
     tier: str = "standard"
 
 
+EXTERNAL_PROVIDERS = frozenset({"anthropic", "openai", "google", "gemini", "azure", "mistral", "cohere", "groq", "openrouter", "bedrock", "vertex", "xai", "deepseek", "together", "perplexity"})
+
+
 class Catalog:
     def __init__(self, models: dict[str, Model]) -> None:
         self._models = dict(models)
@@ -63,6 +66,8 @@ class Catalog:
             enabled = row.get("enabled", False)
             if mid in out or kind not in KINDS or tier not in TIERS or not isinstance(enabled, bool) or not isinstance(row.get("provider"), str) or not row["provider"]:
                 raise PolicyError("catalog_bad")
+            if kind == "local" and row["provider"].strip().lower() in EXTERNAL_PROVIDERS:
+                raise PolicyError("catalog_bad")                                    # a well-known cloud provider cannot be labelled "local": that label is what lets confidential data through
             out[mid] = Model(mid, row["provider"], kind, enabled, tier)             # `enabled` is False unless the file says True on purpose
         return cls(out)
 

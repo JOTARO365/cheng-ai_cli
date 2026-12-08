@@ -44,14 +44,14 @@ class Heartbeats:
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")             # a wrong clock or a forged report must not hide a backup that stopped
-        self._runs[name] = sorted(self._runs[name] + [(at, size, ok)], key=lambda r: r[0])[-50:]          # the newest 50 by time, not by the order they arrived
+        self._runs[name] = sorted([r for r in self._runs[name] if r[0] != at] + [(at, size, ok)], key=lambda r: r[0])[-50:]          # the newest 50 by time, not by the order they arrived
 
     def restore_test(self, at: datetime, passed: bool) -> None:
         if not isinstance(at, datetime) or at.tzinfo is None or not isinstance(passed, bool):
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")
-        self._restore_tests = (self._restore_tests + [(at, passed)])[-50:]
+        self._restore_tests = sorted([r for r in self._restore_tests if r[0] != at] + [(at, passed)], key=lambda r: r[0])[-50:]       # newest 50 by time; one report per moment (a repeat replaces, it does not count twice)
 
     def findings(self, now: datetime) -> list[dict]:
         if not isinstance(now, datetime):

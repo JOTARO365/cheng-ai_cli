@@ -155,3 +155,11 @@ def test_only_a_proposed_policy_can_be_applied_and_it_can_be_hashed():          
     hand = Policy("hr", "internal", ("local-big",), {}, (), 0, "degrade", "strong", 1)
     assert code(book.apply, hand, "a1") == "not_proposed"                                              # no tier review was ever passed for it
     assert isinstance(hash(hand), int)
+
+
+def test_a_cloud_provider_cannot_be_labelled_local_in_the_catalog():                                  # T-54 checker round 1
+    from floormon.llmpolicy import Catalog, PolicyError
+    for provider in ("anthropic", "OpenAI", " google "):
+        with pytest.raises(PolicyError):
+            Catalog.parse({"models": [{"id": "m1", "provider": provider, "kind": "local", "enabled": True}]})
+    assert Catalog.parse({"models": [{"id": "m1", "provider": "ollama", "kind": "local", "enabled": True}]}).get("m1")

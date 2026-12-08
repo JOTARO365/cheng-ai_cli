@@ -96,3 +96,18 @@ def test_old_reports_arriving_late_do_not_push_out_the_newest_and_an_always_empt
     for i in range(5, 0, -1):
         empty.report("db", NOW - timedelta(hours=i), 0, True)
     assert ("db", "always_empty") in kinds(empty)
+
+
+def test_late_reports_from_the_past_cannot_push_out_the_newest_restore_proof_and_a_repeat_counts_once():       # T-45 checker round 1
+    from datetime import datetime, timedelta, timezone
+    from floormon.backup.heartbeat import Heartbeats, Job
+    now = datetime(2026, 12, 8, tzinfo=timezone.utc)
+    hb = Heartbeats([Job("files", timedelta(days=1), timedelta(hours=2))], restore_test_every=timedelta(days=90), clock=lambda: now)
+    hb.restore_test(now - timedelta(hours=1), True)
+    for n in range(60):
+        hb.restore_test(now - timedelta(days=200 + n), False)                                            # 60 old failures arrive afterwards
+    kinds = {f["kind"] for f in hb.findings(now)}
+    assert "restore_test_overdue" not in kinds and "restore_test_failed" not in kinds
+    for _ in range(5):
+        hb.report("files", now - timedelta(hours=3), 1000, True)                                          # the same report five times
+    assert len(hb._runs["files"]) == 1
