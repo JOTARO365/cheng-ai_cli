@@ -150,3 +150,12 @@ def test_a_step_is_safe_only_when_the_whole_step_is_one_looking_action():       
         assert not _is_safe(bad), bad
     for good in ("Check the power light is on", "Ask the user what changed", "ตรวจสอบไฟสถานะ", "ดูข้อความบนหน้าจอ", "Read the label on the printer", "ถามผู้ใช้ว่าเกิดอะไรขึ้น"):
         assert _is_safe(good), good
+
+
+def test_inflected_and_roundabout_ways_to_say_a_risky_step_are_locked():                         # T-25 third check
+    from floormon.workorder.generate import _is_safe
+    for bad in ("Check by unplugging", "Check by rebooting the printer", "Check it by cycling the power", "Check by yanking the cable", "Check by switching it off", "Check by deleting the queue",
+                "Check by removing the toner", "Check by rm -rf", "Check by net stop spooler", "ตรวจโดยรีบูต", "ตรวจโดยเอาออก", "ตรวจโดยปลด"):
+        assert not _is_safe(bad), bad
+    for good in ("Ask the user what changed", "ถามผู้ใช้ว่าเกิดอะไรขึ้น", "Look at the paper tray"):
+        assert _is_safe(good), good

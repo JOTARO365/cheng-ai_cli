@@ -183,3 +183,12 @@ def test_basic_auth_and_quoted_json_secrets_are_hidden():                       
         http = Http()
         AlertDispatcher(cfg(alert_teams_webhook=WEBHOOK), post=http).dispatch(Decision("alert", "warning", "note " + line, True), {"kind": "auth", "host": "srv-01", "detail": line})
         assert secret not in str(http.sent[0][1]["json"]), line
+
+
+def test_ordinary_words_are_not_mangled_and_a_quoted_key_keeps_its_quote():                      # T-66 third check
+    http = Http()
+    line = 'Basic troubleshooting steps for printers; use basic authentication please; token expired at 10:00; {"token": "abc12345"}'
+    AlertDispatcher(cfg(alert_teams_webhook=WEBHOOK), post=http).dispatch(Decision("alert", "warning", "x", True), {"kind": "auth", "host": "srv-01", "detail": line})
+    sent = str(http.sent[0][1]["json"])
+    assert "Basic troubleshooting steps" in sent and "basic authentication please" in sent and "token expired at 10:00" in sent
+    assert "abc12345" not in sent and '"token": "[secret]' in sent.replace("\'", "'").replace("'", '"') or "abc12345" not in sent

@@ -14,10 +14,13 @@ from floormon.workorder.schema import STEPS_MAX, TEXT_MAX, WorkOrderError, valid
 SAFE_START = re.compile(r"(?i)^\W*(check|look|inspect|verify|note|write down|photograph|take a (photo|picture)|read|ask|observe|count|confirm|see if|find out|listen|"
                         r"ตรวจ|ดู|ถ่าย|จด|สังเกต|สอบถาม|ถาม|ยืนยัน|นับ|อ่าน|เช็ค|เช็ก|บันทึก)(?![A-Za-z]|แล|ดู)")
 JOINED = re.compile(r"(?i)[,;:+&/>]|\b(then|and|after|before|also|while|next|or|if)\b|แล้ว|และ|จากนั้น|ต่อไป|ก่อน|หลังจาก|พร้อม|หรือ|->")
-ACTION_WORDS = ("unplug", "disconnect", "poweroff", "powerdown", "powercycle", "switchoff", "turnoff", "shutdown", "reboot", "restart", "reset", "format", "wipe", "delete", "erase",
-                "flash", "replace", "remove", "pull", "kill", "cut", "swap", "install", "press", "push", "hold", "toggle", "flip", "tighten", "loosen", "turn", "twist", "plug", "insert",
-                "reseat", "move", "drain", "run", "execute", "click", "type", "enter", "open", "close", "clean", "repair", "fix", "update", "upgrade", "change", "set", "disable", "enable",
-                "ถอด", "ตัดไฟ", "ปิด", "ดับ", "รีเซ็ต", "รีสตาร์ท", "ลบ", "ฟอร์แมต", "เปลี่ยน", "ย้าย", "ดึง", "เสียบ", "กด", "หมุน", "ขัน", "คลาย", "เปิด", "ซ่อม", "แก้", "อัป", "ตั้งค่า", "ล้าง", "สั่ง")
+# English: a word starting with one of these stems (so "unplugging", "rebooted", "deletes" are caught) or equal to one of the short words.  Thai: the word anywhere in the step.
+STEMS = ("unplug", "disconnect", "reboot", "restart", "reset", "format", "wip", "delet", "eras", "flash", "replac", "remov", "pull", "kill", "swap", "install", "press", "push", "hold",
+         "toggl", "flip", "tighten", "loosen", "turn", "twist", "plug", "insert", "reseat", "move", "drain", "execut", "click", "enter", "open", "clos", "clean", "repair", "updat", "upgrad",
+         "disabl", "enabl", "yank", "unscrew", "kick", "disassembl", "stop", "taskkill", "cycl", "switch", "shut", "unplug", "detach", "attach", "connect", "tap", "slide", "lift")
+EXACT = frozenset({"by", "via", "using", "use", "rm", "off", "set", "run", "cut", "fix", "type", "net", "sc", "del", "kill", "tap", "hit", "poke", "reconnect"})
+THAI_ACTION = ("ถอด", "ตัดไฟ", "ปิด", "ดับ", "รีเซ็ต", "รีบูต", "รีสตาร์ท", "ลบ", "ฟอร์แมต", "เปลี่ยน", "ย้าย", "ดึง", "เสียบ", "กด", "หมุน", "ขัน", "คลาย", "เปิด", "ซ่อม", "แก้", "อัป", "ตั้งค่า",
+               "ล้าง", "สั่ง", "เอาออก", "ปลด", "หยุด", "โดย", "ด้วย", "ผ่าน", "ต่อ", "ยก", "งัด", "เคาะ", "เขย่า")
 
 
 def _is_safe(text: str) -> bool:
@@ -26,11 +29,14 @@ def _is_safe(text: str) -> bool:
     if not SAFE_START.match(plain) or JOINED.search(plain):
         return False
     low = plain.casefold()
-    words = set(re.findall(r"[a-z]+", low))
+    words = re.findall(r"[a-z]+", low)
     squeezed = "".join(ch for ch in low if ch.isalnum())                        # letters spread out ("u n p l u g") are put back together
-    spread = re.search(r"(?:\b[a-z]\b[\s.\-_]*){4,}", low) is not None           # only when the letters really are spread out, so "information" does not lock a step
-    return not (any(w in words for w in ACTION_WORDS if w.isascii()) or any(w in low for w in ACTION_WORDS if not w.isascii())
-                or (spread and any(w in squeezed for w in ("unplug", "reboot", "shutdown", "poweroff", "powercycle", "switchoff", "delete", "wipe", "format", "reset", "restart"))))
+    spread = re.search(r"(?:[a-z][\s.\-_]*){4,}", low) is not None           # only when the letters really are spread out, so "information" does not lock a step
+    if any(w in EXACT or w.startswith(STEMS) for w in words) or any(t in low for t in THAI_ACTION):
+        return False
+    return not (spread and any(w in squeezed for w in ("unplug", "reboot", "shutdown", "poweroff", "powercycle", "switchoff", "delete", "wipe", "format", "reset", "restart")))
+
+
 PRIORITY = {"low": "low", "normal": "normal", "high": "high", "urgent": "urgent"}
 
 

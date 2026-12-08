@@ -31,8 +31,8 @@ log = logging.getLogger(__name__)
 TIMEOUT = 8
 LINE_PUSH = "https://api.line.me/v2/bot/message/push"
 LINE_MAX = 4900                                   # a LINE text message holds up to 5000 characters
-_SECRETISH = re.compile(r"(?i)(?<![A-Za-z0-9])(password|passwd|pwd|pw|passcode|token|secret|api[_-]?key|authorization|รหัสผ่าน|รหัส)(?![A-Za-z0-9])[\"']?(\s*[:=]\s*|\s+is\s+|คือ\s*)(\"[^\"]{1,200}\"|'[^']{1,200}'|(?:bearer\s+)?\S+)")
-_BEARER = re.compile(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{6,}")
+_SECRETISH = re.compile(r"(?i)(?<![A-Za-z0-9])(password|passwd|pwd|pw|passcode|token|secret|api[_-]?key|authorization|รหัสผ่าน|รหัส)(?![A-Za-z0-9])([\"']?\s*[:=]\s*|\s+is\s+|คือ\s*)(\"[^\"]{1,200}\"|'[^']{1,200}'|(?:bearer\s+)?\S+)")
+_BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{6,}|(?<=authorization:\s)basic\s+[A-Za-z0-9+/=]{6,}|(?<=authorization=)basic\s+[A-Za-z0-9+/=]{6,}")   # "basic" only after Authorization
 _USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{1,12}://)[^\s/@:]+:[^\s/@]+@")
 _LONGKEY = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})\b")
 _LOCAL = {"localhost", "127.0.0.1", "::1"}

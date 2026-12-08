@@ -30,7 +30,8 @@ def _who(actor: object) -> str:
         raise AliasError("bad_actor")
     import unicodedata
     plain = unicodedata.normalize("NFKD", actor)
-    plain = "".join(ch for ch in plain if not unicodedata.category(ch).startswith(("M", "Cf", "Zs", "Cc")) or ch == " ")
+    # drop look-alike tricks (zero-width, spaces, the COMBINING accents of Latin letters) but keep Thai vowel and tone marks: "ศิริ" and "ศรี" are two different people
+    plain = "".join(ch for ch in plain if ch == " " or not (unicodedata.category(ch) in ("Cf", "Zs", "Cc") or (unicodedata.category(ch).startswith("M") and unicodedata.name(ch, "").startswith("COMBINING"))))
     return " ".join(plain.split()).casefold().translate(_LOOKALIKE)
 
 

@@ -91,3 +91,10 @@ def test_the_proposer_cannot_approve_with_a_look_alike_spelling():              
     base = _who("Rita")
     for other in ("R​ita", "Ｒｉｔａ", "rita​", "Ritá", "ritа"):
         assert _who(other) == base, other
+
+
+def test_two_thai_names_that_differ_only_by_a_vowel_mark_are_two_people():                       # T-111 third check
+    from floormon.similar.aliases import _who
+    for a, b in (("ศิริ", "ศรี"), ("สุดา", "สดา"), ("น้ำ", "นำ"), ("กิตติ", "กตติ")):
+        assert _who(a) != _who(b), (a, b)
+    assert _who("Rita") == _who("Rïta") and _who("Rita") == _who("R​ita")

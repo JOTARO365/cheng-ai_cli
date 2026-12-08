@@ -129,3 +129,12 @@ def test_a_confidential_document_cannot_be_turned_normal_by_uploading_it_again()
         s.add("hr", "d", "t", "เงินเดือนพนักงาน", label="normal")
     assert e.value.code == "label_downgrade"
     assert s.remove("hr", "d"); s.add("hr", "d", "t", "เงินเดือนพนักงาน", label="normal")             # only on purpose, after removing
+
+
+def test_a_long_text_without_spaces_is_accepted_quickly():                                       # T-114 third check: it was quadratic (108 s at 199k characters)
+    import time
+    from floormon.rag import DocStore
+    for text in ("a" * 199000, "ก" * 60000, "a@" * 90000):
+        start = time.monotonic()
+        DocStore().add("it", "d", "t", text)
+        assert time.monotonic() - start < 8
