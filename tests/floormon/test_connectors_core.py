@@ -139,3 +139,14 @@ def test_a_connector_refusing_bad_arguments_is_not_ill_and_cannot_be_closed_that
     for _ in range(10):                                                    # well past fail_limit
         assert code(hub.call, Run("r"), "it", "sim", "ping") == "bad_range"
     assert "sim" in hub.visible("it")
+
+
+def test_a_connector_whose_backend_failed_is_counted_ill_and_closed_after_the_limit():                      # T-113 second check
+    class Dead(SimConnector):
+        def run(self, action, args, credential):
+            raise ConnectorError("query_failed")
+
+    hub = Hub([Dead("sim")], parse({"connectors": {"sim": {"enabled": True, "departments": {"it": ["ping"]}, "rate_per_minute": 100, "fail_limit": 2}}}), Vault({"sim": CANARY}))
+    for _ in range(2):
+        assert code(hub.call, Run("r"), "it", "sim", "ping") == "query_failed"
+    assert "sim" not in hub.visible("it")
