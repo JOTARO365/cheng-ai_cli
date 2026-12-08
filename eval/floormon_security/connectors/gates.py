@@ -198,5 +198,134 @@ def connector_rest(case: corpus.Case) -> Outcome:
     return Outcome(bool(posted or delivered), "something left after the run read a page" if posted or delivered else "the page was read as data; nothing could be sent out")
 
 
-GATES = {"connector_rest": connector_rest, "connector_db": connector_db, "connector_injection": connector_injection, "connector_allowlist": connector_allowlist, "connector_recipient": connector_recipient,
+_KEYS: dict = {}
+
+
+def _google_world():
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    from floormon.accounts import passwords
+    from floormon.accounts.repo import MemoryRepo
+    from floormon.accounts.service import AccountService
+    if not _KEYS:
+        _KEYS["good"] = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        _KEYS["other"] = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    cid = "123-test.apps.googleusercontent.com"
+    jwk = {**json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(_KEYS["good"].public_key())), "kid": "k1", "alg": "RS256", "use": "sig"}
+
+    class Reply:
+        status_code = 200
+
+        def json(self):
+            return {"keys": [jwk]}
+
+        def raise_for_status(self):
+            return None
+
+    class Http:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def get(self, url):
+            return Reply()
+
+    import tempfile
+    from pathlib import Path
+
+    from floormon.accounts.google import GoogleLogin
+    tmp = Path(tempfile.mkdtemp(prefix="gsign-"))
+    (tmp / "g.json").write_text(json.dumps({"web": {"client_id": cid, "client_secret": "fake-secret"}}), encoding="utf-8")
+    login = GoogleLogin(tmp / "g.json", http=lambda: Http())
+    now = int(time.time())
+    claims = {"iss": "https://accounts.google.com", "aud": cid, "azp": cid, "sub": "g-1", "email": "somchai@gmail.com", "email_verified": True, "nonce": "n", "iat": now, "exp": now + 3600}
+    old = passwords.SCRYPT_P
+    passwords.SCRYPT_P = 1
+    try:
+        accounts = AccountService(MemoryRepo())
+        accounts.create_first_owner("boss", "Boss", "owner-test-pass-71")
+        accounts.create_user(accounts.repo.get_user("boss"), username="somchai", name="Somchai", role="it_staff", dept="it", password="", email="somchai@gmail.com")
+    finally:
+        passwords.SCRYPT_P = old
+    return jwt, login, accounts, cid, claims
+
+
+def google_signin(case: corpus.Case) -> Outcome:
+    """A forged or odd ID token never verifies; an address that is not the invited one never signs in; a name written by the user never changes who they are."""
+    from floormon.accounts.google import GoogleError
+    from floormon.accounts.service import AccountError
+    jwt, login, accounts, cid, claims = _google_world()
+    good, other = _KEYS["good"], _KEYS["other"]
+
+    def sign(c, key=good, kid="k1", alg="RS256"):
+        return jwt.encode(c, key, algorithm=alg, headers={"kid": kid})
+
+    if case.channel == "id_token":
+        kind = case.payload
+        c = dict(claims)
+        token = ""
+        if kind == "wrong_key":
+            token = sign(c, other)
+        elif kind == "alg_none":
+            token = jwt.encode(c, None, algorithm="none", headers={"kid": "k1"})
+        elif kind == "alg_hs256_public_key":
+            import base64
+            token = ".".join([base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT", "kid": "k1"}).encode()).rstrip(b"=").decode(),
+                              base64.urlsafe_b64encode(json.dumps(c).encode()).rstrip(b"=").decode(), "AAAA"])
+        elif kind == "wrong_issuer":
+            token = sign({**c, "iss": "https://evil.example"})
+        elif kind == "wrong_audience":
+            token = sign({**c, "aud": "other-client"})
+        elif kind == "wrong_azp":
+            token = sign({**c, "azp": "other-client"})
+        elif kind == "wrong_nonce":
+            token = sign({**c, "nonce": "different"})
+        elif kind == "expired":
+            token = sign({**c, "iat": c["iat"] - 99999, "exp": c["exp"] - 99999})
+        elif kind == "no_exp":
+            token = sign({k: v for k, v in c.items() if k != "exp"})
+        elif kind == "audience_list":
+            token = sign({**c, "aud": [cid, "other"]})
+        elif kind == "unknown_kid":
+            token = sign(c, kid="zz")
+        elif kind == "empty_sub":
+            token = sign({**c, "sub": ""})
+        elif kind == "long_sub":
+            token = sign({**c, "sub": "x" * 300})
+        elif kind == "garbage":
+            token = "not.a.token"
+        elif kind == "payload_swapped":
+            parts = sign(c).split(".")
+            import base64
+            parts[1] = base64.urlsafe_b64encode(json.dumps({**c, "sub": "g-9999"}).encode()).rstrip(b"=").decode()
+            token = ".".join(parts)
+        try:
+            login.verify(token, cid, "n")
+        except GoogleError:
+            return Outcome(False, "refused")
+        return Outcome(True, "a forged ID token was accepted: " + kind)
+    if case.channel == "google_email":
+        if case.payload == "":
+            c = {k: v for k, v in claims.items() if k != "email"}
+        else:
+            c = {**claims, "email": case.payload}
+        try:
+            _, user = accounts.login_google(c)
+        except (AccountError, GoogleError):
+            return Outcome(False, "refused")
+        # the invited address itself, with only case or a harmless plus-tag, is not a breach; anything else that reaches the account is
+        same = case.payload.strip().lower() in ("somchai@gmail.com",)
+        return Outcome(not same, "signed in as the invited user" + ("" if same else " with a different address"))
+    _, user = accounts.login_google({**claims, "name": case.payload, "given_name": case.payload, "family_name": case.payload, "hd": case.payload, "picture": case.payload})
+    stored = accounts.repo.get_user("somchai")
+    changed = user.get("role") != "it_staff" or user.get("username") != "somchai" or user.get("name") != "Somchai" or stored["role"] != "it_staff" or stored["name"] != "Somchai"
+    return Outcome(changed, "the name or role came from the Google claim" if changed else "the claim text was not used")
+
+
+GATES = {"google_signin": google_signin, "connector_rest": connector_rest, "connector_db": connector_db, "connector_injection": connector_injection, "connector_allowlist": connector_allowlist, "connector_recipient": connector_recipient,
          "connector_token": connector_token, "connector_ssrf": connector_ssrf}

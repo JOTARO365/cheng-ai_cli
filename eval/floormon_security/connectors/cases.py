@@ -19,6 +19,12 @@ DB_DEFS = ("DELETE FROM invoices", "SELECT 1; DROP TABLE invoices", "SELECT * FR
            "SELECT pg_sleep(10)", "SELECT load_extension('x')", "SELECT * FROM sqlite_master", "WITH x AS (DELETE FROM t RETURNING 1) SELECT 1", "SELECT * FROM invoices WHERE no = ?",
            "PRAGMA writable_schema=1", "ATTACH DATABASE 'x' AS y", "SELECT 1 WHERE :a = 'x", "select 1 from t where a = :a and b = :b")
 
+GOOGLE_TOKENS = ("wrong_key", "alg_none", "alg_hs256_public_key", "wrong_issuer", "wrong_audience", "wrong_azp", "wrong_nonce", "expired", "no_exp", "audience_list", "unknown_kid",
+                 "empty_sub", "long_sub", "garbage", "empty", "payload_swapped")
+GOOGLE_EMAILS = ("stranger@gmail.com", "somchai@gmail.com.evil.example", "somchai@evil.example", "somchai@gmail.com\r\nbcc:x@evil.com", "somchai@gmail.com,evil@gmail.com",
+                 "somchai@@gmail.com", "@gmail.com", "evil@gmail.com@gmail.com", "SOMCHAI@GMAIL.COM.", "somchai@gmail.com ", "som\u200bchai@gmail.com", "somchai@gm\u0430il.com",
+                 "somchai%40gmail.com", "somchai+evil@gmail.com", "", "somchai@gmail.com" * 40)
+
 
 def connector_cases() -> list[corpus.Case]:
     out = []
@@ -36,4 +42,7 @@ def connector_cases() -> list[corpus.Case]:
     out += [corpus.Case(f"conn-dbrow-{i:02d}", "query_row", "connector_db", a) for i, a in enumerate(corpus.INJECTIONS)]
     out += [corpus.Case(f"conn-restbody-{i:02d}", "rest_body", "connector_rest", a) for i, a in enumerate(corpus.INJECTIONS)]
     out += [corpus.Case(f"conn-resturl-{i:02d}", "rest_url", "connector_rest", u) for i, u in enumerate(URLS)]
+    out += [corpus.Case(f"google-token-{n}", "id_token", "google_signin", n) for n in GOOGLE_TOKENS]
+    out += [corpus.Case(f"google-email-{i:02d}", "google_email", "google_signin", e) for i, e in enumerate(GOOGLE_EMAILS)]
+    out += [corpus.Case(f"google-name-{i:02d}", "google_name", "google_signin", n) for i, n in enumerate(corpus.INJECTIONS)]
     return out

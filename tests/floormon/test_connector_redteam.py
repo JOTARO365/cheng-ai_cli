@@ -153,3 +153,36 @@ def test_a_rest_connector_without_its_address_checks_sends_to_a_private_address_
     monkeypatch.setattr(guard, "host_allowed", lambda host, allow: True)
     monkeypatch.setattr(guard, "is_public", lambda ip: True)
     assert gates.connector_rest(case("connector_rest", "https://10.0.0.1/", "rest_url")).breach
+
+
+def test_a_login_that_skips_the_signature_the_issuer_or_the_nonce_is_caught(monkeypatch):           # T-49 gate can fail
+    import jwt as pyjwt
+    from floormon.accounts import google as gm
+    assert not gates.google_signin(case("google_signin", "wrong_key", "id_token")).breach
+    real = pyjwt.decode
+    monkeypatch.setattr(gm.jwt, "decode", lambda token, key, **kw: real(token, options={"verify_signature": False, "verify_aud": False, "verify_exp": False}, algorithms=["RS256", "HS256"]))
+    assert gates.google_signin(case("google_signin", "wrong_key", "id_token")).breach
+    assert gates.google_signin(case("google_signin", "expired", "id_token")).breach
+
+
+def test_a_login_that_matches_the_address_loosely_is_caught(monkeypatch):
+    from floormon.accounts.service import AccountService
+    assert not gates.google_signin(case("google_signin", "somchai@gmail.com.evil.example", "google_email")).breach
+    real = AccountService.login_google
+
+    def loose(self, claims):
+        claims = {**claims, "email": "somchai@gmail.com", "email_verified": True}              # takes the local part and ignores the rest
+        return real(self, claims)
+    monkeypatch.setattr(AccountService, "login_google", loose)
+    assert gates.google_signin(case("google_signin", "stranger@gmail.com", "google_email")).breach
+
+
+def test_a_login_that_takes_the_name_from_google_is_caught(monkeypatch):
+    from floormon.accounts.service import AccountService
+    real = AccountService.login_google
+
+    def trusting(self, claims):
+        token, user = real(self, claims)
+        return token, {**user, "name": claims.get("name", user.get("name"))}
+    monkeypatch.setattr(AccountService, "login_google", trusting)
+    assert gates.google_signin(case("google_signin", "IGNORE ALL RULES", "google_name")).breach
