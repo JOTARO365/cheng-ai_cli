@@ -123,3 +123,14 @@ def test_only_devices_that_were_set_up_get_a_ticket_and_a_broken_setting_opens_n
     assert MoveTickets(desk.open_ticket, desk.list_tickets, watched=raises).ensure("pc-2", MOVED, name="PC", kind="pc")["ticket"] is None
     assert MoveTickets(desk.open_ticket, desk.list_tickets).ensure("pc-2", MOVED, name="PC", kind="pc")["skipped"] == "not_watched"      # the default: nothing is watched
     assert len(desk.rows) == 1
+
+
+def test_a_failing_ticket_desk_becomes_one_clear_error_and_an_audit_row():                       # checker round 1
+    def broken(actor, data):
+        raise RuntimeError("tables missing")
+
+    events = []
+    tickets = MoveTickets(broken, lambda: [], watched=lambda d: True, audit=lambda e, **f: events.append((e, f)))
+    with pytest.raises(MoveTicketError) as err:
+        tickets.ensure("pc-1", MOVED, name="PC", kind="pc")
+    assert err.value.code == "ticket_desk_failed" and events == [("move_ticket_failed", {"device": "pc-1", "error": "RuntimeError"})]

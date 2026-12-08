@@ -30,7 +30,8 @@ class MoveTicketError(ValueError):
 
 
 class MoveTickets:
-    """*open_ticket(actor, data) -> (ticket, created)* and *list_tickets() -> open tickets* are the work service's own calls."""
+    """*open_ticket(actor, data) -> (ticket, created)* and *list_tickets() -> open tickets* are the work service's own calls.  Make ONE of these for the whole system: the lock is
+    per object and the database has no unique key, so two objects on one desk could open two tickets."""
 
     def __init__(self, open_ticket: Callable[[str, dict], tuple[dict, bool]], list_tickets: Callable[[], list[dict]], *,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), max_per_hour: int = MAX_PER_HOUR,
@@ -48,7 +49,7 @@ class MoveTickets:
     def existing(self, device_id: str) -> dict | None:
         """The open move ticket of this device, if any."""
         for t in self._list():
-            if t.get("device_id") == device_id and str(t.get("title", "")).startswith(MARK) and t.get("status") not in ("closed", "done", "cancelled"):
+            if t.get("device_id") == device_id and str(t.get("title", "")).startswith(MARK) and t.get("status") not in ("done", "cancelled", "closed")        # the real ones are in work/rules.py:
                 return t
         return None
 
@@ -79,7 +80,11 @@ class MoveTickets:
             if not note["subject"]:
                 return {"ticket": None, "created": False, "held_back": False}
             priority = "P1" if note["level"] == "critical" else "P2" if note["level"] == "warning" else "P3"
-            ticket, created = self._open(ACTOR, {"title": MARK + note["subject"], "detail": "\n".join(note["lines"]), "priority": priority, "device_id": device_id, "reporter": "ระบบ"})
+            try:
+                ticket, created = self._open(ACTOR, {"title": MARK + note["subject"], "detail": "\n".join(note["lines"]), "priority": priority, "device_id": device_id, "reporter": "ระบบ"})
+            except Exception as err:  # noqa: BLE001 - the ticket desk failed (unknown device, tables missing, database down): the detector's loop must not die of it
+                self._audit("move_ticket_failed", device=device_id[:64], error=type(err).__name__)
+                raise MoveTicketError("ticket_desk_failed") from None
             if created:
                 self._made.append(now)
                 self._audit("move_ticket_opened", device=device_id[:64], kind=str(event.get("kind"))[:20])
