@@ -108,3 +108,10 @@ def test_it_survives_a_restart_and_an_invalid_order_is_not_added(tmp_path, svc):
         again.add({"wo_id": "x"}, "mint")
     with pytest.raises(WorkOrderError):
         again.add(svc.view("wo-a1", "kim", "it_admin")["wo"], "mint")              # the same id twice
+
+
+def test_an_expert_can_confirm_every_locked_step_at_once_and_nobody_else_can(svc):                 # T-25 decision 2026-12-08
+    assert svc.sync("wo-a1", "mint", "dept_member", [op(type="confirm_all_locked")])["refused"][0]["why"] == "expert_only"
+    assert svc.sync("wo-a1", "mint", "dept_member", [op(type="step_done", step_id="s2")])["applied"] == 0
+    assert svc.sync("wo-a1", "kim", "it_admin", [op(type="confirm_all_locked")])["applied"] == 1
+    assert svc.sync("wo-a1", "mint", "dept_member", [op(type="step_done", step_id="s2")])["done"] == ["s2"]

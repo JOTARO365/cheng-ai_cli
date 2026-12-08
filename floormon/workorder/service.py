@@ -105,6 +105,12 @@ class WorkOrders:
                 raise WorkOrderError("no_such_step")
             if step_id not in row["confirmed"]:
                 row["confirmed"].append(step_id)
+        elif kind == "confirm_all_locked":                                      # an expert has read the whole order: every locked step at once (T-25: a third of ordinary steps lock)
+            if role not in EXPERT_ROLES:
+                raise WorkOrderError("expert_only")
+            for sid, step in steps.items():
+                if step.get("locked") and sid not in row["confirmed"]:
+                    row["confirmed"].append(sid)
         elif kind == "note":
             text = triage.clean(op.get("text"), NOTE_MAX, lines=True)
             if not text or triage._scrub(text) != text:
