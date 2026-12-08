@@ -175,3 +175,11 @@ def test_more_shapes_of_a_secret_are_hidden_before_a_message_is_sent(raw, secret
     text = _SECRETISH.sub(lambda m: f"{m.group(1)}{m.group(2)}[secret]", raw)
     text = _USERINFO.sub(lambda m: f"{m.group(1)}[secret]@", _BEARER.sub("Bearer [secret]", text))
     assert secret not in text
+
+
+def test_basic_auth_and_quoted_json_secrets_are_hidden():                                       # T-66 second check, through the real send path
+    for line, secret in (("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"), ('{"password":"abc12345"}', "abc12345"), ("'token': 'abc12345'", "abc12345"),
+                         ("รหัสผ่านคือ abc12345", "abc12345")):
+        http = Http()
+        AlertDispatcher(cfg(alert_teams_webhook=WEBHOOK), post=http).dispatch(Decision("alert", "warning", "note " + line, True), {"kind": "auth", "host": "srv-01", "detail": line})
+        assert secret not in str(http.sent[0][1]["json"]), line

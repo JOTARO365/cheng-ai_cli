@@ -140,3 +140,13 @@ def test_looking_and_asking_steps_are_not_locked(step):
     from floormon.workorder.generate import _steps_from
     got = _steps_from([step], reviewed=False)
     assert not got[0].get("locked")
+
+
+def test_a_step_is_safe_only_when_the_whole_step_is_one_looking_action():                       # T-25 second check
+    from floormon.workorder.generate import _is_safe
+    for bad in ("Check the cable, then unplug it", "Look at it and reset the router", "Check then pull the plug", "Check and power cycle", "Check and u n p l u g",
+                "Check and ＵＮＰＬＵＧ it", "Check, then press and hold reset", "Check and tighten the screws", "Check then toggle the breaker", "Check and run the script",
+                "ดูไฟแล้วกดปุ่มสีแดง", "ตรวจแล้วหมุนสวิตช์", "ตรวจแล้วดับเครื่อง", "Readjust the antenna", "Lookup the thing", "ดูแลเครื่อง", "ตรวจสอบสายแล้วถอดออก"):
+        assert not _is_safe(bad), bad
+    for good in ("Check the power light is on", "Ask the user what changed", "ตรวจสอบไฟสถานะ", "ดูข้อความบนหน้าจอ", "Read the label on the printer", "ถามผู้ใช้ว่าเกิดอะไรขึ้น"):
+        assert _is_safe(good), good

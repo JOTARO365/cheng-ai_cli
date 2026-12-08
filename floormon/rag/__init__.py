@@ -13,7 +13,7 @@ from floormon.kb.book import runs, scrub
 from floormon.setup.drafter import scan
 from floormon.similar import canon
 
-DOC_BYTES_MAX = 1_000_000
+DOC_BYTES_MAX = 200_000        # scrub/redact are slow on long text without spaces (~2.7 s per 30k characters measured): one upload must not hold the server
 CHUNK, STEP = 500, 400
 DOCS_MAX, CHUNKS_MAX = 2000, 100_000            # the whole system
 DEPT_DOCS_MAX, DEPT_CHUNKS_MAX = 200, 20_000     # one department: it cannot use up the room of the others

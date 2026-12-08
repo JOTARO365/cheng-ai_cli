@@ -8,13 +8,29 @@ from floormon.work import triage
 from floormon.workorder.impact import impact
 from floormon.workorder.schema import STEPS_MAX, TEXT_MAX, WorkOrderError, validate
 
-RISKY = re.compile(r"(?i)power|switch off|shut ?down|unplug|disconnect|cable|firmware|flash|format|wipe|delete|erase|reset|factory|reboot|restart|ตัดไฟ|ถอด|ปิดเครื่อง|รีเซ็ต|ฟอร์แมต|ลบ|เฟิร์มแวร์")
-# A step is treated as safe only when it STARTS like looking, asking or noting.  Anything else - including a way of saying "switch it off" that no list thought of
-# ("pull the plug", "R e b o o t") - counts as risky, and an unreviewed risky step is locked until an expert confirms it.
-SAFE_START = re.compile(r"(?i)^\W*(check|look|inspect|verify|note|write down|photograph|take a (photo|picture)|read|ask|observe|count|confirm|see if|find out|listen|note down|"
-                        r"ตรวจ|ดู|ถ่าย|จด|สังเกต|สอบถาม|ถาม|ยืนยัน|นับ|อ่าน|เช็ค|เช็ก|บันทึก)")
-ACTION = re.compile(r"(?i)(unplug|disconnect|power (it )?(off|down|cycle)|switch (it )?off|turn (it )?off|shut ?down|reboot|restart|reset|format|wipe|delete|erase|flash|replace|remove|pull|kill|cut|swap|install|uninstall|"
-                    r"re-?seat|move|drain|short)|ตัดไฟ|ถอด|ปิดเครื่อ|รีเซ็ต|รีสตาร์ท|ลบ|ฟอร์แมต|เปลี่ยน|ย้าย|ดึง|เสียบ")
+# A step is SAFE only when the WHOLE step is one looking / asking / noting action: it starts with such a verb (as a whole word) and has no second action joined to it
+# (no comma, "then", "and", "แล้ว", "และ" ...) and no word of the risky list, also when its letters are spread out ("u n p l u g").  Everything else is risky, and an
+# unreviewed risky step is locked until an expert confirms it.  An allow-list, because a list of bad words always misses one more way to say "switch it off".
+SAFE_START = re.compile(r"(?i)^\W*(check|look|inspect|verify|note|write down|photograph|take a (photo|picture)|read|ask|observe|count|confirm|see if|find out|listen|"
+                        r"ตรวจ|ดู|ถ่าย|จด|สังเกต|สอบถาม|ถาม|ยืนยัน|นับ|อ่าน|เช็ค|เช็ก|บันทึก)(?![A-Za-z]|แล|ดู)")
+JOINED = re.compile(r"(?i)[,;:+&/>]|\b(then|and|after|before|also|while|next|or|if)\b|แล้ว|และ|จากนั้น|ต่อไป|ก่อน|หลังจาก|พร้อม|หรือ|->")
+ACTION_WORDS = ("unplug", "disconnect", "poweroff", "powerdown", "powercycle", "switchoff", "turnoff", "shutdown", "reboot", "restart", "reset", "format", "wipe", "delete", "erase",
+                "flash", "replace", "remove", "pull", "kill", "cut", "swap", "install", "press", "push", "hold", "toggle", "flip", "tighten", "loosen", "turn", "twist", "plug", "insert",
+                "reseat", "move", "drain", "run", "execute", "click", "type", "enter", "open", "close", "clean", "repair", "fix", "update", "upgrade", "change", "set", "disable", "enable",
+                "ถอด", "ตัดไฟ", "ปิด", "ดับ", "รีเซ็ต", "รีสตาร์ท", "ลบ", "ฟอร์แมต", "เปลี่ยน", "ย้าย", "ดึง", "เสียบ", "กด", "หมุน", "ขัน", "คลาย", "เปิด", "ซ่อม", "แก้", "อัป", "ตั้งค่า", "ล้าง", "สั่ง")
+
+
+def _is_safe(text: str) -> bool:
+    import unicodedata
+    plain = unicodedata.normalize("NFKC", text)
+    if not SAFE_START.match(plain) or JOINED.search(plain):
+        return False
+    low = plain.casefold()
+    words = set(re.findall(r"[a-z]+", low))
+    squeezed = "".join(ch for ch in low if ch.isalnum())                        # letters spread out ("u n p l u g") are put back together
+    spread = re.search(r"(?:\b[a-z]\b[\s.\-_]*){4,}", low) is not None           # only when the letters really are spread out, so "information" does not lock a step
+    return not (any(w in words for w in ACTION_WORDS if w.isascii()) or any(w in low for w in ACTION_WORDS if not w.isascii())
+                or (spread and any(w in squeezed for w in ("unplug", "reboot", "shutdown", "poweroff", "powercycle", "switchoff", "delete", "wipe", "format", "reset", "restart"))))
 PRIORITY = {"low": "low", "normal": "normal", "high": "high", "urgent": "urgent"}
 
 
@@ -35,7 +51,7 @@ def _steps_from(lines: list[str], *, reviewed: bool) -> list[dict]:
         text = _clean(re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", line))
         if not text:
             continue
-        risky = bool(ACTION.search(text)) or not SAFE_START.match(text)
+        risky = not _is_safe(text)
         step = {"step_id": f"s{len(out) + 1}", "text": text, "why": "From the reviewed guide" if reviewed else "Drafted by a model: check it before you do it",
                 "est_min": 5, "photo_required": False, "stop_if": "", "risky": risky}
         if risky and not reviewed:

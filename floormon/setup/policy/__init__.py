@@ -48,7 +48,7 @@ def compile_policy(text: object, *, known_tools: frozenset[str], known_clis: fro
             continue
         kind, m = match
         if kind == "label":
-            if ".." in m.group(1).replace("\\", "/").split("/"):
+            if any(part.strip(" .	") == "" and part != "" or part.strip() == ".." for part in m.group(1).replace("\\", "/").split("/")) or ".." in m.group(1).replace("\\", "/").split("/"):
                 reject("not_a_known_sentence")                     # a label path cannot climb out of its folder
                 continue
             out.labels[m.group(1).replace("\\", "/").lower().strip()] = m.group(2)
@@ -115,7 +115,7 @@ def validate(policy: object) -> dict:
             if not isinstance(dp[key], list) or not all(isinstance(x, str) and x for x in dp[key]):
                 raise ValueError("policy_bad")
     for path, label in labels.items():
-        if not isinstance(path, str) or ".." in path.replace("\\", "/").split("/") or label not in ("sensitive", "normal"):
+        if not isinstance(path, str) or any(part.strip() == ".." or (part != "" and not part.strip(" .")) for part in path.replace("\\", "/").split("/")) or label not in ("sensitive", "normal"):
             raise ValueError("policy_bad")
     return policy
 

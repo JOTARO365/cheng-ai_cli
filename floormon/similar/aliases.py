@@ -22,10 +22,16 @@ class AliasError(ValueError):
     pass
 
 
+_LOOKALIKE = str.maketrans({"а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y", "і": "i", "ѕ": "s"})   # Cyrillic letters that look Latin
+
+
 def _who(actor: object) -> str:
     if not isinstance(actor, str) or not actor.strip():
         raise AliasError("bad_actor")
-    return " ".join(actor.split()).casefold()
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", actor)
+    plain = "".join(ch for ch in plain if not unicodedata.category(ch).startswith(("M", "Cf", "Zs", "Cc")) or ch == " ")
+    return " ".join(plain.split()).casefold().translate(_LOOKALIKE)
 
 
 class AliasBook:

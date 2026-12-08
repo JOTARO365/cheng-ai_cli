@@ -84,3 +84,10 @@ def test_an_approver_must_be_a_real_name(approver):
         with pytest.raises(AliasError):
             act(n, approver)
     assert book.approved == {} and book.pending()
+
+
+def test_the_proposer_cannot_approve_with_a_look_alike_spelling():                              # T-111 second check
+    from floormon.similar.aliases import _who
+    base = _who("Rita")
+    for other in ("R​ita", "Ｒｉｔａ", "rita​", "Ritá", "ritа"):
+        assert _who(other) == base, other
