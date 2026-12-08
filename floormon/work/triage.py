@@ -202,6 +202,19 @@ def fingerprint(sent: str) -> str:
     return hashlib.sha256(sent.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+def known_fix(ticket: dict, dept: str, lib: Any, *, allowed_tools: frozenset[str], kind_of: Any = None) -> dict:
+    """The first look (T-109): the ticket's words become fields, and an ACTIVE skill of the department (or a global one) is used with no call to the model.
+    {"source": "card", ...} when one fits; otherwise {"source": "model"|"refused", ...} and the caller goes on to ask the model as before.  Fields that could not be settled
+    are reported in "classified", so a person can pick them; nothing is guessed to make a skill fit."""
+    from floormon.skilllib.hook import plan_for
+    from floormon.work.classify import classify
+    got = classify(ticket.get("title"), ticket.get("detail"), device_id=ticket.get("device_id"), kind_of=kind_of)
+    if got["confidence"] != "sure":
+        return {"source": "model", "note": "fields not settled", "classified": got}
+    plan = plan_for(lib, dept, got["fields"], allowed_tools=allowed_tools, ask_model=lambda: None)
+    return {**plan, "classified": got}
+
+
 class Triage:
     """Proposals on tickets, kept by the work service's repository."""
 
@@ -214,6 +227,9 @@ class Triage:
 
     def ready(self) -> bool:
         return self._repo.ready() and self._repo.ready_triage()
+
+    def known_fix(self, ticket_id: int, dept: str, lib: Any, *, allowed_tools: frozenset[str], kind_of: Any = None) -> dict:
+        return known_fix(self._ticket(ticket_id), dept, lib, allowed_tools=allowed_tools, kind_of=kind_of)
 
     def _need(self) -> None:
         if not self.ready():
