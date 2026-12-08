@@ -307,8 +307,12 @@ def _make_store() -> Any:
     if kind != "postgres":
         raise SystemExit(f"refusing to start: FM_STORE must be memory or postgres, not {kind!r}")
 
-    host = os.getenv("FM_PG_HOST", "127.0.0.1")
-    port = os.getenv("FM_PG_PORT", "5432")
+    from floormon.store.target import TargetError, from_env
+    try:
+        target = from_env()                                   # FM_PG_ADDR (host:port) or FM_PG_HOST + FM_PG_PORT; a remote database needs TLS
+    except TargetError as exc:
+        raise SystemExit(f"refusing to start: the database address is not usable ({exc.code}); set FM_PG_ADDR like 192.168.1.1:5432") from None
+    host, port = target.host, str(target.port)
     dbname = os.getenv("FM_PG_DB", "vissanix_uat")
     user = os.getenv("FM_PG_USER", "fm_control")
     secrets_dir = Path(__file__).resolve().parents[2] / "deploy" / "db" / "secrets"
@@ -330,13 +334,13 @@ def _make_store() -> Any:
     audit_dsn = None
     try:
         audit_dsn = make_conninfo(
-            host=host, port=port, dbname=dbname, user=audit_user,
+            host=host, port=port, dbname=dbname, user=audit_user, sslmode=target.sslmode,
             password=audit_file.read_text(encoding="utf-8").strip())
     except OSError as exc:
         log.warning("run: audit log cannot be written: cannot read %s (%s)",
                     audit_file, type(exc).__name__)
     store = PgStore.from_dsn(make_conninfo(
-        host=host, port=port, dbname=dbname, user=user, password=password),
+        host=host, port=port, dbname=dbname, user=user, password=password, sslmode=target.sslmode),
         audit_dsn=audit_dsn)
     try:
         store.wait_ready()
@@ -344,7 +348,7 @@ def _make_store() -> Any:
         store.close()
         raise SystemExit(
             f"refusing to start: cannot connect to PostgreSQL {user}@{host}:{port}/{dbname} "
-            f"({type(exc).__name__}); is the cheng_pg container running?") from None
+            f"({type(exc).__name__}); is the PostgreSQL service running and reachable at that address?") from None
     log.info("run: using PostgreSQL %s@%s:%s/%s", user, host, port, dbname)
     return store
 

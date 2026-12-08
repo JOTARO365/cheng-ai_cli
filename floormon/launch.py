@@ -36,7 +36,7 @@ START_TIMEOUT_SEC = 60
 # Settings of the person's own that are passed on; every other FM_ variable is
 # dropped, so a leftover test switch (stub sign-in, tunnel) cannot apply.
 KEPT_SETTINGS = (
-    "FM_PG_HOST", "FM_PG_PORT", "FM_PG_DB", "FM_PG_USER", "FM_PG_PASS_FILE",
+    "FM_PG_ADDR", "FM_PG_SSLMODE", "FM_PG_HOST", "FM_PG_PORT", "FM_PG_DB", "FM_PG_USER", "FM_PG_PASS_FILE",
     "FM_PG_AUDIT_USER", "FM_PG_AUDIT_PASS_FILE", "FM_SECRETS_DIR", "FM_GOOGLE_CLIENT_FILE",
     "FM_EMAIL_CONFIG", "FM_USER_FLOORS_DIR", "FM_ALERT_LANG", "FM_CODEX_MODEL",
     "FM_PING_INTERVAL_S", "FM_SNMP_COMMUNITY",
@@ -135,14 +135,17 @@ def check_database(env: dict) -> list[str]:
     except OSError:
         raise LaunchError(f"cannot read the database password file {secret} (docs/DB_SETUP.md)") from None
     try:
-        with psycopg.connect(host=env.get("FM_PG_HOST", "127.0.0.1"),
-                             port=env.get("FM_PG_PORT", "5432"), dbname=env.get("FM_PG_DB", "vissanix_uat"),
+        from floormon.store.target import TargetError, from_env
+        try:
+            target = from_env(env)
+        except TargetError as exc:
+            raise LaunchError(f"the database address is not usable ({exc.code}); set FM_PG_ADDR like 192.168.1.1:5432") from None
+        with psycopg.connect(host=target.host, port=target.port, dbname=env.get("FM_PG_DB", "vissanix_uat"), sslmode=target.sslmode,
                              user=user, password=password, connect_timeout=8) as conn:
             tables = {row[0] for row in conn.execute(
                 "select tablename from pg_tables where schemaname = current_schema()")}
     except psycopg.Error:
-        raise LaunchError("cannot connect to PostgreSQL; is Docker running and the "
-                          "cheng_pg container started? (docs/DB_SETUP.md)") from None
+        raise LaunchError(f"cannot connect to PostgreSQL at {target.addr()}; is the service running and reachable? (docs/DB_SETUP.md)") from None
     if "fm_user" not in tables:
         raise LaunchError("the database has no user table; apply the migrations first (docs/ACCOUNTS.md)")
     notes = []
