@@ -222,3 +222,13 @@ def test_third_round_zone_after_lost_stale_told_reset_and_unknown_room_conflict(
     out = step(c, Observation(True, "10.0.9.9", True, owner_of_ip=MAC), T0, plan=PLAN, where=Where(None))
     assert out.known.state == "ip_conflict" and out.event is None
     assert build_notice({"kind": "ip_mismatch", "room": "A", "ip": "x", "should_be": {"a": 1}, "ot": True}, name="n", kind="plc", plan=PLAN)["level"] == "critical"
+
+
+def test_the_state_machine_reads_the_real_location_book():                                                      # T-90 + T-92 joined
+    from floormon.devices.location.book import LocationBook
+    book = LocationBook(None, rooms=lambda: {"A", "B"})
+    out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=book)
+    assert out.event is None and out.known.state == "normal"                                                    # no source: the room is not guessed from the address
+    book.declare("p1", "B", by="kim", role="it_admin")
+    out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=book)
+    assert out.event["kind"] == "relocated" and out.event["room"] == "B" and out.event["ok"] is True
