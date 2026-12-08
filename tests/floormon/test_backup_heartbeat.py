@@ -83,3 +83,16 @@ def test_defects_found_by_the_checker_stay_fixed():                             
     hb.restore_test(NOW - 10 * DAY, True)
     hb.restore_test(NOW - 1 * DAY, False)
     assert ("(all)", "restore_test_failed") in kinds(hb)
+
+
+def test_old_reports_arriving_late_do_not_push_out_the_newest_and_an_always_empty_backup_is_said():      # third check
+    hb = fresh()
+    hb.report("db", NOW - timedelta(hours=1), 1000, True)
+    for i in range(60):
+        hb.report("db", NOW - timedelta(days=100 + i), 1000, True)
+    assert ("db", "late") not in kinds(hb)
+    empty = Heartbeats([Job("db", DAY)], clock=lambda: NOW)
+    empty.restore_test(NOW - DAY, True)
+    for i in range(5, 0, -1):
+        empty.report("db", NOW - timedelta(hours=i), 0, True)
+    assert ("db", "always_empty") in kinds(empty)

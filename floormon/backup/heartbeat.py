@@ -44,8 +44,7 @@ class Heartbeats:
             raise HeartbeatError("report_bad")
         if at > self._clock() + SKEW:
             raise HeartbeatError("report_from_the_future")             # a wrong clock or a forged report must not hide a backup that stopped
-        self._runs[name].append((at, size, ok))
-        self._runs[name] = self._runs[name][-50:]
+        self._runs[name] = sorted(self._runs[name] + [(at, size, ok)], key=lambda r: r[0])[-50:]          # the newest 50 by time, not by the order they arrived
 
     def restore_test(self, at: datetime, passed: bool) -> None:
         if not isinstance(at, datetime) or at.tzinfo is None or not isinstance(passed, bool):
@@ -77,6 +76,8 @@ class Heartbeats:
                     out.append({"job": name, "kind": "size_odd", "usual": int(usual), "last": last_size})
                 elif usual == 0 and last_size > 0:
                     out.append({"job": name, "kind": "size_odd", "usual": 0, "last": last_size})
+                elif usual == 0:
+                    out.append({"job": name, "kind": "always_empty"})           # every run produced nothing: a backup of nothing
         if self._restore_tests:
             last_at, last_passed = max(self._restore_tests, key=lambda r: r[0])
             if not last_passed:

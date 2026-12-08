@@ -64,3 +64,11 @@ def test_a_port_opened_for_one_machine_is_not_opened_for_the_others_and_odd_list
     assert check_dns(Targets(frozenset({("h.example", 8443)})), "h.example", ["::1"], 8443, resolve=lambda n: ["0:0:0:0:0:0:0:1"])["state"] == "ok"
     naive = check_cert(T, "erp.corp.example", not_after=lambda h, p: datetime(2030, 1, 1))
     assert naive["state"] == "unknown"
+
+
+def test_odd_lists_and_mapped_addresses():                                                              # third check
+    for bad in (frozenset(), frozenset({"abc"}), frozenset({("a", 1, 2)})):
+        with pytest.raises(TargetError):
+            Targets(bad)
+    assert check_dns(T, "erp.corp.example", ["1.2.3.4"], resolve=lambda n: ["::ffff:1.2.3.4"])["state"] == "ok"
+    assert check_dns(T, "erp.corp.example", ["1.2.3.4"], resolve=lambda n: None)["state"] == "bad"

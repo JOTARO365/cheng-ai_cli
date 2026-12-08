@@ -119,8 +119,10 @@ def test_defects_found_by_the_checker_stay_fixed():                             
     b = parse_policy("acct", "public", {"allow": ["local-small"]}, CAT)
     assert a.digest() != b.digest()                                                                              # data class is part of what is approved
     book = PolicyBook(CAT, lambda aid, d: True)
-    book.apply(a, "x1")
-    assert code(book.apply, parse_policy("acct", "public", {"allow": ["local-small"]}, CAT, version=2), "x2") == "data_class_cannot_change_here"
+    first, _ = book.propose("acct", "confidential", {"allow": ["local-small"]}, tier_review_passed=True)
+    book.apply(first, "x1")
+    changed, _ = book.propose("acct", "public", {"allow": ["local-small"]}, tier_review_passed=True)
+    assert code(book.apply, changed, "x2") == "data_class_cannot_change_here"
     assert code(parse_policy, "s", "internal", {"allow": ["local-small"], "budget_tokens_per_dayy": 5}, CAT) == "unknown_key"
     assert code(parse_policy, "s", "internal", {"allow": ["local-small", "local-small"]}, CAT) == "allow_twice"
     assert code(parse_policy, "s", "internal", {"allow": ["local-big"], "tier": "light"}, CAT) == "model_above_tier"
@@ -141,5 +143,15 @@ def test_defects_found_by_the_checker_stay_fixed():                             
     r = ProviderRouter(CAT, {"sales": q}, meter, today=lambda: "d", notify=flaky)
     assert r.pick("sales", "answer").why == "degraded" and r.pick("sales", "answer").why == "degraded" and len(told) == 2     # tried again after the failure, then once
     gone = Catalog.parse({"models": [{"id": "local-small", "provider": "o", "kind": "local", "enabled": False, "tier": "light"}]})
-    stale, _ = PolicyBook(CAT, lambda a, d: True).propose("d1", "internal", {"allow": ["local-small"]})
-    assert code(PolicyBook(gone, lambda a, d: True).apply, stale, "z") == "model_not_enabled"                    # checked again when applied
+    book2 = PolicyBook(CAT, lambda a, d: True)
+    stale, _ = book2.propose("d1", "internal", {"allow": ["local-small"]})
+    book2.catalog = gone                                                                    # the model was switched off after the proposal
+    assert code(book2.apply, stale, "z") == "model_not_enabled"                    # checked again when applied
+
+
+def test_only_a_proposed_policy_can_be_applied_and_it_can_be_hashed():                                  # third check
+    from floormon.llmpolicy import Policy
+    book = PolicyBook(CAT, lambda a, d: True)
+    hand = Policy("hr", "internal", ("local-big",), {}, (), 0, "degrade", "strong", 1)
+    assert code(book.apply, hand, "a1") == "not_proposed"                                              # no tier review was ever passed for it
+    assert isinstance(hash(hand), int)

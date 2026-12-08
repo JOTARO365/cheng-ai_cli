@@ -27,6 +27,8 @@ class Targets:
     pairs: frozenset[tuple[str, int]]            # (host, port): a port opened for one machine is not opened for the others
 
     def __post_init__(self) -> None:
+        if not isinstance(self.pairs, (set, frozenset)) or not self.pairs or not all(isinstance(x, tuple) and len(x) == 2 for x in self.pairs):
+            raise TargetError("targets_bad")
         ok = all(isinstance(h, str) and HOST.fullmatch(h) and ".." not in h and isinstance(p, int) and not isinstance(p, bool) and 0 < p < 65536 for h, p in self.pairs)
         if not ok:
             raise TargetError("targets_bad")
@@ -85,9 +87,13 @@ def check_dns(targets: Targets, host: object, expected: object, port: object = 4
         raise TargetError("expected_bad")
     try:
         got = set(resolve(h))
-    except (OSError, UnicodeError):
+    except (OSError, UnicodeError, TypeError):
         return {"kind": "dns", "host": h, "state": "bad", "why": "no_answer"}
-    norm = lambda a: ipaddress.ip_address(a).compressed if _is_ip(a) else a            # noqa: E731 - "0:0:0:0:0:0:0:1" and "::1" are the same
+    def norm(a: object) -> object:
+        if not isinstance(a, str) or not _is_ip(a.split("%")[0]):
+            return a
+        addr = ipaddress.ip_address(a.split("%")[0])
+        return (getattr(addr, "ipv4_mapped", None) or addr).compressed                   # "0:0:0:0:0:0:0:1" is "::1"; "::ffff:1.2.3.4" is "1.2.3.4"; a zone id is dropped
     got = {norm(a) for a in got}
     if got == {norm(a) for a in expected}:
         return {"kind": "dns", "host": h, "state": "ok"}

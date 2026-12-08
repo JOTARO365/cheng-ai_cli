@@ -85,6 +85,9 @@ class Policy:
     def __post_init__(self) -> None:
         object.__setattr__(self, "purposes", MappingProxyType({k: tuple(v) for k, v in dict(self.purposes).items()}))     # cannot be changed after it is approved
 
+    def __hash__(self) -> int:
+        return hash(self.digest())
+
     def digest(self) -> str:
         body = json.dumps({"dept": self.dept, "data_class": self.data_class, "allow": self.allow, "purposes": {k: list(v) for k, v in sorted(self.purposes.items())}, "fallback": self.fallback,
                            "budget": self.budget_tokens_per_day, "on": self.on_exhausted, "tier": self.tier}, sort_keys=True)
@@ -213,6 +216,8 @@ class PolicyBook:
         self._current: dict[str, Policy] = {}
         self._history: list[Policy] = []
         self._used: set[str] = set()
+        self._proposed: dict[str, int] = {}                         # digest -> version it was proposed for: only what passed `propose` (and its tier review) can be applied
+        self._lock = threading.Lock()
 
     def current(self, dept: str) -> Policy | None:
         return self._current.get(dept)
@@ -226,9 +231,16 @@ class PolicyBook:
         policy = parse_policy(dept, data_class, data, self.catalog, version=(old.version + 1) if old else 1)
         if TIERS.index(policy.tier) > TIERS.index(old.tier if old else "light") and tier_review_passed is not True:      # the review result comes from the caller, never from the proposed text
             raise PolicyError("tier_raise_needs_review")               # a light department is not made strong without the review
+        self._proposed[policy.digest()] = policy.version
         return policy, policy.digest()
 
     def apply(self, policy: Policy, approval_id: str) -> Policy:
+        with self._lock:
+            return self._apply(policy, approval_id)
+
+    def _apply(self, policy: Policy, approval_id: str) -> Policy:
+        if self._proposed.get(policy.digest()) != policy.version:
+            raise PolicyError("not_proposed")                            # a hand-made policy never went through the checks and the tier review
         if not isinstance(approval_id, str) or not approval_id or approval_id in self._used:
             raise PolicyError("approval_missing_or_used")
         if not self._approved(approval_id, policy.digest()):
