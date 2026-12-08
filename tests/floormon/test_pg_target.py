@@ -39,3 +39,14 @@ def test_env_prefers_the_single_address_and_keeps_the_old_pair():
     assert from_env({}) == Target("127.0.0.1", 5432, "prefer") and from_env({"FM_PG_HOST": "::1"}).local
     with pytest.raises(TargetError):
         from_env({"FM_PG_ADDR": "10.1.2.3:5440 extra"})
+
+
+def test_the_old_database_name_in_the_first_role_migration_is_replaced_when_it_runs():
+    import pathlib
+
+    from floormon.store.migration_runner import for_database
+    root = pathlib.Path(__file__).resolve().parents[2] / "floormon" / "store" / "migrations"
+    text = (root / "202411260001_t65_roles_grants.sql").read_text(encoding="utf-8")
+    out = for_database(text, 'vissanix"_uat')
+    assert "ON DATABASE cheng" not in out and out.count('ON DATABASE "vissanix""_uat"') == 2                      # quoted, a quote inside is doubled
+    assert for_database("select 'cheng' as n; GRANT x ON DATABASE chengdu TO y", "d") == "select 'cheng' as n; GRANT x ON DATABASE chengdu TO y"

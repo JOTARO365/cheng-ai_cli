@@ -90,3 +90,25 @@ def test_a_ticket_is_made_for_one_finding_and_a_missing_one_is_refused(tmp_path)
     assert actor == "sam" and data["priority"] == "P2" and "telnet open" in data["title"] and "192.168.1.30" in data["title"]
     for bad in (999, -1, "0", None, True):
         assert client.post("/api/v1/audit/ticket", headers=head("sam:it_staff"), json={"index": bad}).status_code == 404
+
+
+def test_a_script_fingerprint_is_kept_in_the_log_only_under_its_own_key_and_in_its_exact_shape():
+    from floormon.server.audit import AuditTrail
+
+    class Rows:
+        def __init__(self):
+            self.rows = []
+
+        def write_audit(self, actor, action, detail):
+            self.rows.append(detail)
+
+    store = Rows()
+    trail = AuditTrail(store)
+    sha = "59a0182dccff4381e8fa84efe38e8d7cd5a35465c1b881b6d35531f4149a597f"
+    trail.record("u", "job_decide", "j1", runbook_sha=sha, other=sha, note="x" + sha)
+    row = store.rows[0]
+    assert row["runbook_sha"] == sha                              # the one place a 64-hex value is kept
+    assert sha not in str(row["other"]) and sha not in str(row["note"])      # anywhere else it still goes through the secret filter
+    trail.record("u", "job_decide", "j2", runbook_sha=sha.upper())
+    trail.record("u", "job_decide", "j3", runbook_sha=sha + "0")
+    assert sha.upper() not in str(store.rows[1]["runbook_sha"]) and sha not in str(store.rows[2]["runbook_sha"])

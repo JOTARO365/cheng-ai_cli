@@ -29,6 +29,16 @@ def _clean(value: Any) -> Any:
     return scrub(_CONTROL.sub(" ", str(value))[:TEXT_MAX])
 
 
+_PUBLIC_HASHES = frozenset({"runbook_sha"})          # the fingerprint of a script that was approved: a public content hash, kept so the log shows WHICH script ran
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def _detail(key: Any, value: Any) -> Any:
+    if key in _PUBLIC_HASHES and isinstance(value, str) and _HEX64.fullmatch(value):
+        return value                                       # exactly 64 hex characters under this one key; anything else still goes through the secret filter
+    return _clean(value)
+
+
 class AuditTrail:
     def __init__(self, store: Any) -> None:
         self._store = store
@@ -36,7 +46,7 @@ class AuditTrail:
 
     def record(self, actor: str, action: str, target: str = "", **detail: Any) -> bool:
         """Write one row (blocking).  False when it could not be written."""
-        row = {key: ("[secret]" if _SECRET_KEY.search(str(key)) else _clean(value)) for key, value in detail.items()}
+        row = {key: ("[secret]" if _SECRET_KEY.search(str(key)) else _detail(key, value)) for key, value in detail.items()}
         row["target"] = _clean(target)
         try:
             self._store.write_audit(str(_clean(actor)) or "?", action, row)

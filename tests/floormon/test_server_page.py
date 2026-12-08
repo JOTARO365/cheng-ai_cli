@@ -516,6 +516,7 @@ def _secret(name):
 
 @pytest.fixture
 def database():
+    from floormon.store.migration_runner import for_database
     from tests.floormon import pgsuper
     superuser, app_role = (pgsuper.password() if pgsuper.usable() else ""), _secret("fm_control_password")
     with socket.socket() as probe:
@@ -535,7 +536,7 @@ def database():
             admin.execute(f"CREATE DATABASE {name} TEMPLATE template0 ENCODING 'UTF8'")
         with psycopg.connect(dsn("postgres", superuser, name), autocommit=True) as conn:
             for file in sorted((ROOT / "floormon" / "store" / "migrations").glob("*.sql")):
-                conn.execute(file.read_text(encoding="utf-8"))
+                conn.execute(for_database(file.read_text(encoding="utf-8"), name))
         from floormon.accounts.pg_repo import PgRepo
         from floormon.store.pg_store import PgStore
         store = PgStore.from_dsn(dsn("fm_control", app_role, name))

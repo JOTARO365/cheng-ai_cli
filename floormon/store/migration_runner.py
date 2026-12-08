@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import pathlib
 import sys
 from typing import Optional
@@ -46,6 +47,16 @@ CREATE TABLE IF NOT EXISTS _fm_migration_log (
 """
 
 _MIGRATIONS_DEFAULT = pathlib.Path(__file__).parent / "migrations"
+
+
+_OLD_NAME = re.compile(r"(?i)" + chr(92) + "bON" + chr(92) + "s+DATABASE" + chr(92) + "s+cheng" + chr(92) + "b")
+
+
+def for_database(sql_text: str, dbname: str) -> str:
+    """The first role migration was written when the database was still called cheng.  The file may not change (its checksum is logged), so the name is put in
+    at the moment it runs: `ON DATABASE cheng` becomes `ON DATABASE "<the database it runs in>"`."""
+    quoted = '"' + str(dbname).replace('"', '""') + '"'
+    return _OLD_NAME.sub(lambda m: "ON DATABASE " + quoted, sql_text)
 
 
 def _sha256_file(path: pathlib.Path) -> str:
@@ -147,7 +158,7 @@ def run_migrations(
         try:
             with psycopg.connect(dsn) as apply_conn:
                 # autocommit=False is the default → both statements share one tx.
-                apply_conn.execute(sql_text)
+                apply_conn.execute(for_database(sql_text, apply_conn.info.dbname))
                 apply_conn.execute(
                     "INSERT INTO _fm_migration_log (filename, checksum)"
                     " VALUES (%s, %s)",

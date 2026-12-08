@@ -662,6 +662,7 @@ def _reachable():
 @pytest.fixture(scope="module")
 def databases():
     """App role DSNs: every migration, and without the invitation one."""
+    from floormon.store.migration_runner import for_database
     from tests.floormon import pgsuper
     superuser, app_role = (pgsuper.password() if pgsuper.usable() else ""), _secret("fm_control_password")
     if not (_reachable() and superuser and app_role):
@@ -680,7 +681,7 @@ def databases():
                 admin.execute(f"CREATE DATABASE {name} TEMPLATE template0 ENCODING 'UTF8'")
             with psycopg.connect(dsn("postgres", superuser, name), autocommit=True) as conn:
                 for file in wanted:
-                    conn.execute(file.read_text(encoding="utf-8"))
+                    conn.execute(for_database(file.read_text(encoding="utf-8"), name))
         yield tuple(dsn("fm_control", app_role, name) for name in names)
     finally:
         with psycopg.connect(dsn("postgres", superuser, "postgres"), autocommit=True) as admin:
