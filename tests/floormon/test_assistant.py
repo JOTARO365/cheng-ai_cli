@@ -372,3 +372,15 @@ def test_an_unreadable_status_stops_the_question(llm):
     store.list_incidents = broken
     reply = _ask(staff, include_status=True)
     assert reply.status_code == 500 and "secret-detail" not in reply.text and not llm.seen
+
+
+def test_too_many_questions_get_429_and_the_model_is_not_reached(llm):
+    signed, _ = _app()
+    _use(llm)
+    sam = signed("sam")
+    codes = [_ask(sam).status_code for _ in range(25)]
+    assert codes[:20] == [200] * 20 and set(codes[20:]) == {429}
+    assert len(llm.seen) == 20                                     # the five refused never left for the model
+    body = _ask(sam).json()
+    assert body["error"]["code"] == "rate_limited"
+    assert _ask(signed("boss")).status_code == 200                 # another person is not held back

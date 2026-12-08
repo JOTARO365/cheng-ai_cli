@@ -7,6 +7,8 @@ address forgets its key.
 """
 from __future__ import annotations
 
+from floormon.ratelimit import Breaker, Limited
+
 import json
 import logging
 import os
@@ -220,6 +222,9 @@ def test(provider_id: str) -> tuple[bool, str, dict]:
     return True, "", {"models": models}
 
 
+BREAKER = Breaker()
+
+
 def ask(role: str, prompt: object = "", provider_id: object = None) -> dict:
     """Ask the given (or the active) provider one question.  Blocking."""
     chosen = provider_id or ai_config.get_active_provider_id()
@@ -259,9 +264,15 @@ def _send(spec: Spec, messages: list[dict], system: str, data_class: str) -> dic
     key, model = _ready(spec)
     started = time.monotonic()
     try:
+        BREAKER.allow(spec.id)
+    except Limited as exc:
+        raise AIError("provider_busy", 503) from exc               # callers fall back to what needs no model
+    try:
         text, usage = client.ask(spec, key, base_url(spec), model, messages, system)
     except client.ClientError as exc:
+        BREAKER.done(spec.id, False)
         raise AIError(exc.code, 502) from None
+    BREAKER.done(spec.id, True)
     if spec.external:
         log.info("AUDIT external_llm_call provider=%s model=%s data_class=%s",
                  spec.id, model, data_class)

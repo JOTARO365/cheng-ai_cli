@@ -151,7 +151,7 @@ def test_the_gate_on_this_repository_passes_and_lists_every_sec_item_honestly():
     ids = [i["id"] for i in report["items"]]
     assert ids == [f"SEC-{n}" for n in range(1, 11)]
     states = {i["id"]: i["state"] for i in report["items"]}
-    assert states["SEC-6"] == "missing"                                          # nothing is shown for it, so it is not claimed
+    assert states["SEC-6"] == "partial"                                          # built and tested for the assistant page only; the note says what is not covered
     assert all(i["not_covered"] for i in report["items"] if i["state"] == "partial")
     assert any(c["id"] == "dependencies" and "NOT checked" in c["detail"] or "pip-audit is installed" in c["detail"] for c in report["checks"])
 

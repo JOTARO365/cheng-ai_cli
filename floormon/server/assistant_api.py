@@ -19,6 +19,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from floormon.ai import assistant, service
+from floormon.ratelimit import Limited, Limiter
 from floormon.origin import is_origin_allowed
 from floormon.server import audit
 from floormon.server.api_v1 import _err, _is_direct_local_browser, _ok, _read_object
@@ -58,6 +59,8 @@ def create_router(
             rows = addresses.annotate(rows)
         return assistant.snapshot(rows, list(active_incidents(store)), datetime.now(timezone.utc))
 
+    rate = Limiter({"user": (20, 60), "ip": (40, 60), "dept": (60, 60)})
+
     @router.get("")
     async def state(request: Request) -> JSONResponse:
         session, refused = _refuse(request, write=False)
@@ -75,6 +78,10 @@ def create_router(
             return bad
         attach = body.get("include_status") is True
         user = str(session.get("user_id"))
+        try:
+            rate.check(user=user, ip=request.client.host if request.client else "", dept=str(session.get("dept") or ""))
+        except Limited as exc:                                          # SEC-6: before anything reaches the model
+            return _err("rate_limited", f"too many questions ({exc.scope}); wait {exc.retry_after}s", 429)
         try:
             messages = assistant.check_messages(body.get("messages"))
             limiter.start(user)
