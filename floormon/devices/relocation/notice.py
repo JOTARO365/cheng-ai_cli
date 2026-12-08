@@ -93,7 +93,7 @@ def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, take
         lines = [f"IP {ip}"]
     else:
         return {"subject": "", "lines": [], "level": "info", "advice_ip": ""}
-    if ot and k in ("relocated", "zone_breach", "ip_conflict", "ip_mismatch"):
+    if ot and k in ("relocated", "zone_breach", "ip_conflict", "ip_mismatch", "zone_cleared"):
         lines.append("เป็นอุปกรณ์ควบคุมการผลิต (OT): ระบบไม่เปลี่ยนค่าใดๆ ให้ ต้องให้คนทำเอง")
         level = "critical"
     return {"subject": subject, "lines": lines, "level": level, "advice_ip": advice}
