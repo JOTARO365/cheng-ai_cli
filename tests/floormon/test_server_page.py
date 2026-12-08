@@ -516,12 +516,13 @@ def _secret(name):
 
 @pytest.fixture
 def database():
-    superuser, app_role = _secret("pg_superuser_password"), _secret("fm_control_password")
+    from tests.floormon import pgsuper
+    superuser, app_role = (pgsuper.password() if pgsuper.usable() else ""), _secret("fm_control_password")
     with socket.socket() as probe:
         probe.settimeout(1)
         up = probe.connect_ex(("127.0.0.1", 5432)) == 0
     if not (up and superuser and app_role):
-        pytest.skip("cheng_pg not available")
+        pytest.skip("no PostgreSQL where the superuser password works (set FM_TEST_PG_SUPERUSER_FILE)")
     import psycopg
     from psycopg.conninfo import make_conninfo
 

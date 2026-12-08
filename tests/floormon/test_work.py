@@ -769,9 +769,10 @@ def _reachable():
 @pytest.fixture(scope="module")
 def databases():
     """App role DSNs: every migration, none of the work ones, tickets without approvals."""
-    superuser, app_role = _secret("pg_superuser_password"), _secret("fm_control_password")
+    from tests.floormon import pgsuper
+    superuser, app_role = (pgsuper.password() if pgsuper.usable() else ""), _secret("fm_control_password")
     if not (_reachable() and superuser and app_role):
-        pytest.skip("cheng_pg not available")
+        pytest.skip("no PostgreSQL where the superuser password works (set FM_TEST_PG_SUPERUSER_FILE)")
     import psycopg
     from psycopg.conninfo import make_conninfo
 

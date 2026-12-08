@@ -36,33 +36,22 @@ def _read_secret(role_name: str) -> str:
 
 
 def _container_reachable() -> bool:
-    """Return True if cheng_pg is accepting TCP connections on the expected port."""
-    # WHY "pg_superuser" not "pg_superuser_password": _read_secret appends _password,
-    # so the file looked up is pg_superuser_password (which is the actual filename).
-    pw = _read_secret("pg_superuser")
-    if not pw:
-        return False
-    try:
-        conn = psycopg.connect(
-            host=PG_HOST, port=PG_PORT, dbname=PG_DB,
-            user="postgres", password=pw, connect_timeout=3
-        )
-        conn.close()
-        return True
-    except Exception:
-        return False
+    """True when the VISSANIX database on 127.0.0.1:5432 accepts the superuser password (see tests/floormon/pgsuper.py)."""
+    from tests.floormon import pgsuper
+    return pgsuper.usable(PG_PORT)
 
 
 SKIP_IF_NO_CONTAINER = pytest.mark.skipif(
     not _container_reachable(),
-    reason="cheng_pg not running on 127.0.0.1:5432 — skipped (T-65 container required)"
+    reason="no PostgreSQL where the superuser password works - set FM_TEST_PG_SUPERUSER_FILE"
 )
 
 
 @pytest.fixture(scope="module")
 def su_conn():
     """Superuser connection; closed after the module's tests run."""
-    pw = _read_secret("pg_superuser")
+    from tests.floormon import pgsuper
+    pw = pgsuper.password()
     conn = psycopg.connect(
         host=PG_HOST, port=PG_PORT, dbname=PG_DB,
         user="postgres", password=pw
