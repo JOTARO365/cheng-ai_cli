@@ -15,6 +15,11 @@ _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}")
 RANGES_MAX = 512
 
 
+def _plain(addr):
+    """An IPv4 address written as ::ffff:a.b.c.d is the IPv4 address."""
+    return addr.ipv4_mapped if getattr(addr, "ipv4_mapped", None) else addr
+
+
 class PlanError(ValueError):
     def __init__(self, code: str, detail: str = "") -> None:
         super().__init__(code + (":" + detail if detail else ""))
@@ -36,8 +41,10 @@ class IpPlan:
 
     def range_of(self, ip: object) -> Range | None:
         try:
-            addr = ipaddress.ip_address(ip)                        # type: ignore[arg-type]
-        except (ValueError, TypeError):
+            if not isinstance(ip, str):
+                return None
+            addr = _plain(ipaddress.ip_address(ip))
+        except ValueError:
             return None
         for r in self.ranges:
             if addr in r.net:
@@ -47,8 +54,8 @@ class IpPlan:
     def is_reserved(self, ip: object) -> bool:
         r = self.range_of(ip)
         try:
-            return bool(r and ipaddress.ip_address(ip) in r.reserved)      # type: ignore[arg-type]
-        except (ValueError, TypeError):
+            return bool(r and _plain(ipaddress.ip_address(ip)) in r.reserved)      # type: ignore[arg-type]
+        except ValueError:
             return False
 
 
@@ -66,23 +73,31 @@ def parse_ip_plan(data: object, *, real_subnets: Callable[[], list[str]] | None 
         if not isinstance(name, str) or not _NAME.fullmatch(name) or any(r.name == name for r in out):
             raise PlanError("name_bad_or_twice", str(name)[:40])
         cidr = row.get("cidr")
-        if not isinstance(cidr, str) or "/" not in cidr:
-            raise PlanError("cidr_bad", name)
+        if not isinstance(cidr, str) or not re.fullmatch(r"[0-9a-fA-F:.]+/[0-9]{1,3}", cidr):
+            raise PlanError("cidr_bad", name)                         # not a netmask form, not a bare address
         try:
             net = ipaddress.ip_network(cidr, strict=True)             # 10.0.0.5/24 (host bits set) is refused
+            if net.version == 6 and net.network_address.ipv4_mapped:
+                net = ipaddress.ip_network(str(net.network_address.ipv4_mapped) + "/" + str(net.prefixlen - 96), strict=True)
         except ValueError:
             raise PlanError("cidr_bad", name) from None
+        if net.prefixlen < (8 if net.version == 4 else 16):
+            raise PlanError("range_too_wide", name)
         reserved_in = row.get("reserved", [])
         if not isinstance(reserved_in, list) or len(reserved_in) > 4096:
             raise PlanError("reserved_bad", name)
         reserved = set()
         for text in reserved_in:
             try:
-                addr = ipaddress.ip_address(text)
-            except (ValueError, TypeError):
+                if not isinstance(text, str):
+                    raise ValueError
+                addr = _plain(ipaddress.ip_address(text))
+            except ValueError:
                 raise PlanError("reserved_bad", name) from None
             if addr not in net:
                 raise PlanError("reserved_outside_range", f"{name}:{addr}")
+            if net.version == 4 and net.prefixlen < 31 and addr in (net.network_address, net.broadcast_address):
+                raise PlanError("reserved_is_network_or_broadcast", f"{name}:{addr}")
             reserved.add(addr)
         purpose, dept = row.get("purpose", ""), row.get("dept", "")
         if not isinstance(purpose, str) or not isinstance(dept, str) or len(purpose) > 80 or len(dept) > 32:
@@ -95,7 +110,7 @@ def parse_ip_plan(data: object, *, real_subnets: Callable[[], list[str]] | None 
     if real_subnets is not None:
         try:
             real = [ipaddress.ip_network(s, strict=False) for s in real_subnets()]
-        except ValueError:
+        except (ValueError, TypeError):
             raise PlanError("real_subnets_bad") from None
         for r in out:
             if not any(r.net.version == n.version and r.net.subnet_of(n) for n in real):
@@ -131,9 +146,9 @@ def parse_location_map(data: object, room_ids: set[str]) -> LocationMap:
             raise PlanError("place_bad")
         if room not in room_ids:
             raise PlanError("room_not_on_the_floor_plan", room[:40])
-        if key in places:
-            raise PlanError("key_twice", key)
-        if key in uplinks:
+        if key.casefold() in {k.casefold() for k in places}:
+            raise PlanError("key_twice", key)                          # Gi1/0/1 and gi1/0/1 are the same port
+        if key.casefold() in {k.casefold() for k in uplinks}:
             raise PlanError("uplink_used_as_a_place", key)
         places[key] = room
     return LocationMap(places, frozenset(uplinks))

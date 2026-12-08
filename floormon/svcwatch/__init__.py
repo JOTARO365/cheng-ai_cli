@@ -4,6 +4,7 @@ calls are injected (`connect`, `resolve`) and have timeouts; the tests use fakes
 rules that read these results."""
 from __future__ import annotations
 
+import ipaddress
 import re
 import socket
 import ssl
@@ -23,13 +24,18 @@ class TargetError(ValueError):
 @dataclass(frozen=True)
 class Targets:
     """Hosts and ports a person listed.  Nothing else is ever contacted."""
-    hosts: frozenset[str]
-    ports: frozenset[int] = frozenset({443})
+    pairs: frozenset[tuple[str, int]]            # (host, port): a port opened for one machine is not opened for the others
+
+    def __post_init__(self) -> None:
+        ok = all(isinstance(h, str) and HOST.fullmatch(h) and ".." not in h and isinstance(p, int) and not isinstance(p, bool) and 0 < p < 65536 for h, p in self.pairs)
+        if not ok:
+            raise TargetError("targets_bad")
+        object.__setattr__(self, "pairs", frozenset((h.lower(), p) for h, p in self.pairs))
 
     def check(self, host: object, port: object = 443) -> tuple[str, int]:
         if not isinstance(host, str) or not HOST.fullmatch(host) or isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
             raise TargetError("target_bad")
-        if host.lower() not in self.hosts or port not in self.ports:
+        if (host.lower(), port) not in self.pairs:
             raise TargetError("target_not_listed")
         return host.lower(), port
 
@@ -55,6 +61,8 @@ def check_cert(targets: Targets, host: object, port: object = 443, *, not_after:
         return {"kind": "cert", "host": h, "port": p, "state": "bad", "why": "not_trusted_or_wrong_name"}      # an expired certificate also lands here
     except (OSError, ValueError, KeyError):
         return {"kind": "cert", "host": h, "port": p, "state": "unknown", "why": "unreachable"}
+    if end.tzinfo is None:
+        return {"kind": "cert", "host": h, "port": p, "state": "unknown", "why": "no_timezone"}
     days = (end - now()).total_seconds() / 86400
     return {"kind": "cert", "host": h, "port": p, "state": cert_state(days), "days_left": round(days, 1)}
 
@@ -63,15 +71,25 @@ def real_resolve(name: str) -> list[str]:
     return sorted({info[4][0] for info in socket.getaddrinfo(name, None, proto=socket.IPPROTO_TCP)})
 
 
-def check_dns(targets: Targets, host: object, expected: object, *, resolve: Callable[[str], list[str]] = real_resolve) -> dict[str, Any]:
-    h, _ = targets.check(host, 443)
+def _is_ip(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+        return True
+    except ValueError:
+        return False
+
+
+def check_dns(targets: Targets, host: object, expected: object, port: object = 443, *, resolve: Callable[[str], list[str]] = real_resolve) -> dict[str, Any]:
+    h, _ = targets.check(host, port)
     if not isinstance(expected, (list, tuple, set, frozenset)) or not expected or not all(isinstance(e, str) for e in expected):
         raise TargetError("expected_bad")
     try:
         got = set(resolve(h))
-    except OSError:
+    except (OSError, UnicodeError):
         return {"kind": "dns", "host": h, "state": "bad", "why": "no_answer"}
-    if got == set(expected):
+    norm = lambda a: ipaddress.ip_address(a).compressed if _is_ip(a) else a            # noqa: E731 - "0:0:0:0:0:0:0:1" and "::1" are the same
+    got = {norm(a) for a in got}
+    if got == {norm(a) for a in expected}:
         return {"kind": "dns", "host": h, "state": "ok"}
     return {"kind": "dns", "host": h, "state": "bad", "why": "answer_differs", "got": sorted(got)[:8]}
 

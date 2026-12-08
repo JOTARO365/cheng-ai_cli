@@ -55,3 +55,17 @@ def test_the_location_map_needs_real_rooms_no_repeats_and_no_uplink_as_a_place()
                       ({"places": [{"key": "bad key", "room": "r1"}]}, "place_bad"), ({"places": []}, "places_bad"), ("x", "location_map_bad"),
                       ({"places": [{"key": "a", "room": "r1"}], "uplink_ports": "x"}, "uplinks_bad")):
         assert code(parse_location_map, data, rooms) == why
+
+
+def test_defects_found_by_the_checker_stay_fixed():                                                   # second check
+    plan = parse_ip_plan({"ranges": [{"name": "a", "cidr": "10.0.0.0/24", "reserved": ["10.0.0.1"]}]})
+    assert plan.is_reserved("::ffff:10.0.0.1") and plan.range_of("::ffff:10.0.0.9").name == "a" and plan.range_of(167772161) is None
+    assert code(parse_ip_plan, {"ranges": [{"name": "a", "cidr": "10.0.0.0/24"}, {"name": "b", "cidr": "::ffff:10.0.0.0/120"}]}) == "ranges_overlap"
+    for reserved in (["10.0.0.0"], ["10.0.0.255"]):
+        assert code(parse_ip_plan, {"ranges": [{"name": "a", "cidr": "10.0.0.0/24", "reserved": reserved}]}) == "reserved_is_network_or_broadcast"
+    assert code(parse_ip_plan, {"ranges": [{"name": "a", "cidr": "10.0.0.0/24", "reserved": [167772161]}]}) == "reserved_bad"
+    assert code(parse_ip_plan, {"ranges": [{"name": "a", "cidr": "0.0.0.0/0"}]}) == "range_too_wide"
+    assert code(parse_ip_plan, {"ranges": [{"name": "a", "cidr": "10.0.0.0/255.255.255.0"}]}) == "cidr_bad"
+    assert code(parse_ip_plan, {"ranges": [{"name": "a", "cidr": "10.0.0.0/24"}]}, real_subnets=lambda: None) == "real_subnets_bad"
+    assert code(parse_location_map, {"places": [{"key": "Gi1/0/1", "room": "r1"}, {"key": "gi1/0/1", "room": "r1"}]}, {"r1"}) == "key_twice"
+    assert code(parse_location_map, {"places": [{"key": "gi1/0/1", "room": "r1"}], "uplink_ports": ["Gi1/0/1"]}, {"r1"}) == "uplink_used_as_a_place"

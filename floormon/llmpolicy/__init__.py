@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import threading
+from types import MappingProxyType
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
 KINDS = ("local", "external")
 ON_EXHAUSTED = ("degrade", "block")
 TIERS = ("light", "standard", "strong")
+log = logging.getLogger(__name__)
 PURPOSES = ("answer", "triage", "draft", "analyze", "propose_action")
 ID_MAX = 80
 
@@ -79,8 +82,11 @@ class Policy:
     tier: str = "light"
     version: int = 1
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "purposes", MappingProxyType({k: tuple(v) for k, v in dict(self.purposes).items()}))     # cannot be changed after it is approved
+
     def digest(self) -> str:
-        body = json.dumps({"dept": self.dept, "allow": self.allow, "purposes": {k: list(v) for k, v in sorted(self.purposes.items())}, "fallback": self.fallback,
+        body = json.dumps({"dept": self.dept, "data_class": self.data_class, "allow": self.allow, "purposes": {k: list(v) for k, v in sorted(self.purposes.items())}, "fallback": self.fallback,
                            "budget": self.budget_tokens_per_day, "on": self.on_exhausted, "tier": self.tier}, sort_keys=True)
         return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
@@ -89,10 +95,14 @@ def parse_policy(dept: str, data_class: str, data: object, catalog: Catalog, *, 
     """Everything that must hold is checked here, when the policy is read or proposed.  Any doubt is an error, never a quiet default."""
     if not isinstance(data, dict) or not isinstance(dept, str) or not dept or data_class not in ("public", "internal", "confidential"):
         raise PolicyError("policy_bad")
+    if set(data) - {"allow", "fallback", "purposes", "budget_tokens_per_day", "on_exhausted", "tier"}:
+        raise PolicyError("unknown_key")                          # a typo is an error, not a quiet default
     allow = data.get("allow")
     if not isinstance(allow, list) or not allow or len(allow) > 50:
         raise PolicyError("allow_bad")
     allow_t = tuple(_id(m) for m in allow)
+    if len(set(allow_t)) != len(allow_t):
+        raise PolicyError("allow_twice")
     fb = data.get("fallback", [])
     purposes = data.get("purposes", {})
     if not isinstance(fb, list) or not isinstance(purposes, dict):
@@ -114,6 +124,8 @@ def parse_policy(dept: str, data_class: str, data: object, catalog: Catalog, *, 
             raise PolicyError("model_not_enabled")
         if data_class == "confidential" and model.kind != "local":
             raise PolicyError("confidential_needs_a_local_model")    # also through a fallback or a purpose list
+        if TIERS.index(model.tier) > TIERS.index(tier):
+            raise PolicyError("model_above_tier")                    # a light department is not given a strong model
     if not set(fb_t) <= set(allow_t) or any(not set(ids) <= set(allow_t) for ids in purposes_t.values()):
         raise PolicyError("outside_allow")
     return Policy(dept, data_class, allow_t, purposes_t, fb_t, budget, on, tier, version)
@@ -127,6 +139,8 @@ class UsageMeter:
         self._lock = threading.Lock()
 
     def add(self, dept: str, day: str, tokens: int) -> int:
+        if not isinstance(dept, str) or not isinstance(day, str) or isinstance(tokens, bool) or not isinstance(tokens, int):
+            raise PolicyError("usage_bad")
         with self._lock:
             key = (dept, day)
             self._used[key] = self._used.get(key, 0) + max(0, int(tokens))
@@ -146,6 +160,7 @@ class ProviderRouter:
     def __init__(self, catalog: Catalog, policies: dict[str, Policy], meter: UsageMeter, *, today: Callable[[], str], notify: Callable[[str, str], None] = lambda dept, what: None) -> None:
         self.catalog, self._policies, self.meter, self._today, self._notify = catalog, dict(policies), meter, today, notify
         self._told: set[tuple[str, str]] = set()
+        self._lock = threading.Lock()
 
     def models_for(self, dept: object) -> list[str]:
         """What the web page may show: only the enabled models this department is allowed."""
@@ -161,13 +176,22 @@ class ProviderRouter:
             return Choice(None, "blocked")
         if requested is not None:
             model = self.catalog.get(requested)
-            if requested not in policy.allow or model is None or not model.enabled:
+            listed = policy.purposes.get(purpose, policy.allow)
+            if requested not in policy.allow or requested not in listed or model is None or not model.enabled:
                 raise PolicyError("model_not_allowed")                # also for an id that exists but is not this department's
         today = self._today()
         if policy.budget_tokens_per_day and self.meter.used(policy.dept, today) >= policy.budget_tokens_per_day:
-            if (policy.dept, today) not in self._told:
-                self._told.add((policy.dept, today))
-                self._notify(policy.dept, "budget_exhausted")           # IT is told once a day
+            with self._lock:
+                first = (policy.dept, today) not in self._told
+                if first:
+                    self._told.add((policy.dept, today))
+            if first:
+                try:
+                    self._notify(policy.dept, "budget_exhausted")       # IT is told once a day
+                except Exception:  # noqa: BLE001
+                    log.warning("llmpolicy: could not tell IT about %s", policy.dept)
+                    with self._lock:
+                        self._told.discard((policy.dept, today))        # so the next call tries again
             return Choice(None, "blocked" if policy.on_exhausted == "block" else "degraded")     # no model is called either way
         order = [requested] if requested else list(policy.purposes.get(purpose, policy.allow))
         order += [m for m in policy.fallback if m not in order]
@@ -200,7 +224,7 @@ class PolicyBook:
         """Validates the proposal.  The approver sees `digest`; approving it approves exactly this text."""
         old = self._current.get(dept)
         policy = parse_policy(dept, data_class, data, self.catalog, version=(old.version + 1) if old else 1)
-        if old and TIERS.index(policy.tier) > TIERS.index(old.tier) and tier_review_passed is not True:      # the review result comes from the caller, never from the proposed text
+        if TIERS.index(policy.tier) > TIERS.index(old.tier if old else "light") and tier_review_passed is not True:      # the review result comes from the caller, never from the proposed text
             raise PolicyError("tier_raise_needs_review")               # a light department is not made strong without the review
         return policy, policy.digest()
 
@@ -210,6 +234,12 @@ class PolicyBook:
         if not self._approved(approval_id, policy.digest()):
             raise PolicyError("not_approved")
         old = self._current.get(policy.dept)
+        if old and old.data_class != policy.data_class:
+            raise PolicyError("data_class_cannot_change_here")
+        fresh = parse_policy(policy.dept, policy.data_class, {"allow": list(policy.allow), "fallback": list(policy.fallback), "purposes": {k: list(v) for k, v in policy.purposes.items()},
+                                                              "budget_tokens_per_day": policy.budget_tokens_per_day, "on_exhausted": policy.on_exhausted, "tier": policy.tier}, self.catalog, version=policy.version)
+        if fresh.digest() != policy.digest():
+            raise PolicyError("policy_changed")                          # checked again now: a model may have been switched off since the proposal
         if (old.version + 1 if old else 1) != policy.version:
             raise PolicyError("version_moved_on")
         self._used.add(approval_id)

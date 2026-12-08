@@ -9,7 +9,7 @@ import pytest
 from floormon.svcwatch import TargetError, Targets, check_cert, check_dns, check_port, cert_state
 
 NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)
-T = Targets(frozenset({"erp.corp.example", "mail.corp.example"}), frozenset({443, 25}))
+T = Targets(frozenset({("erp.corp.example", 443), ("mail.corp.example", 443), ("mail.corp.example", 25)}))
 
 
 def test_certificate_states_follow_the_days_left():
@@ -52,3 +52,15 @@ def test_dns_must_give_exactly_the_expected_answer():
 
 def test_a_closed_port_is_bad():
     assert check_port(T, "mail.corp.example", 25, connect=lambda h, p: False)["state"] == "bad"
+
+
+def test_a_port_opened_for_one_machine_is_not_opened_for_the_others_and_odd_lists_are_refused():       # second check
+    with pytest.raises(TargetError):
+        check_port(T, "erp.corp.example", 25, connect=lambda h, p: True)
+    for bad in ({("a..b", 443)}, {("x", 0)}, {("127.0.0.1\n", 443)}, {(5, 443)}, {("x", True)}):
+        with pytest.raises(TargetError):
+            Targets(frozenset(bad))
+    assert Targets(frozenset({("Erp.Corp.Example", 8443)})).check("erp.corp.example", 8443) == ("erp.corp.example", 8443)
+    assert check_dns(Targets(frozenset({("h.example", 8443)})), "h.example", ["::1"], 8443, resolve=lambda n: ["0:0:0:0:0:0:0:1"])["state"] == "ok"
+    naive = check_cert(T, "erp.corp.example", not_after=lambda h, p: datetime(2030, 1, 1))
+    assert naive["state"] == "unknown"

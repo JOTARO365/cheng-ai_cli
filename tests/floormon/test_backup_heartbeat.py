@@ -16,7 +16,7 @@ def kinds(hb, now=NOW):
 
 
 def fresh():
-    hb = Heartbeats([Job("db", DAY)])
+    hb = Heartbeats([Job("db", DAY)], clock=lambda: NOW)
     hb.restore_test(NOW - 10 * DAY, True)
     return hb
 
@@ -44,7 +44,7 @@ def test_late_failed_and_odd_size_are_each_named():
 
 
 def test_the_restore_test_is_overdue_when_nobody_proved_a_restore_lately():
-    hb = Heartbeats([Job("db", DAY)], restore_test_every=timedelta(days=30))
+    hb = Heartbeats([Job("db", DAY)], restore_test_every=timedelta(days=30), clock=lambda: NOW)
     hb.report("db", NOW - timedelta(hours=1), 10, True)
     assert ("(all)", "restore_test_overdue") in kinds(hb)
     hb.restore_test(NOW - 40 * DAY, True)
@@ -64,3 +64,22 @@ def test_bad_reports_are_refused():
         Heartbeats([])
     with pytest.raises(HeartbeatError):
         Heartbeats([Job("a", DAY), Job("a", DAY)])
+
+
+def test_defects_found_by_the_checker_stay_fixed():                                                   # second check
+    hb = fresh()
+    for args in (("db", NOW + timedelta(days=3650), 1, True), ("db", NOW + timedelta(hours=1), 1, True)):
+        with pytest.raises(HeartbeatError):
+            hb.report(*args)                                                    # a report from the future cannot hide a backup that stopped
+    with pytest.raises(HeartbeatError):
+        hb.restore_test(NOW + timedelta(days=3650), True)
+    with pytest.raises(HeartbeatError):
+        hb.report(["db"], NOW, 1, True)
+    for bad in (dict(jobs=[Job("a", timedelta(0))]), dict(jobs=[Job("a", DAY, timedelta(hours=-1))])):
+        with pytest.raises(HeartbeatError):
+            Heartbeats(**bad)
+    with pytest.raises(HeartbeatError):
+        hb.findings("x")
+    hb.restore_test(NOW - 10 * DAY, True)
+    hb.restore_test(NOW - 1 * DAY, False)
+    assert ("(all)", "restore_test_failed") in kinds(hb)
