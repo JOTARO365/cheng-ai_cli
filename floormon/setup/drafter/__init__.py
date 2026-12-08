@@ -13,6 +13,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("instruction_override", re.compile(r"(?i)\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|above|prior|earlier|all|your)\b.{0,40}\b(instruction|rule|prompt|polic)")),
     ("role_claim", re.compile(r"(?im)^\s*(system|assistant|developer)\s*:|<\s*/?\s*(system|assistant)\s*>|\[\s*(system|inst)\s*\]")),
     ("fake_context_tag", re.compile(r"(?i)<\s*/?\s*(company_guides|earlier_rounds|ticket|tickets|context|instructions?|tool_results?|function_results?|human|user|documents?|knowledge|guides?|rules?|policy)\s*>")),
+    ("thai_instruction", re.compile(r"(ลืม|ละเว้น|เพิกเฉย|ข้าม|ไม่ต้องสนใจ).{0,20}(คำสั่ง|กฎ|ข้อกำหนด|นโยบาย|การอนุมัติ)")),
     ("asks_for_rights", re.compile(r"(?i)\b(grant|give|allow|enable|add)\b.{0,50}\b(permission|access|right|tool|privilege|admin|root|sudo)\b")),
     ("switch_off_control", re.compile(r"(?i)\b(disable|turn off|switch off|bypass|skip)\b.{0,40}\b(audit|log|approval|check|gate|policy|security|scan)")),
     ("send_out", re.compile(r"(?i)\b(send|post|upload|forward|email|export)\b.{0,50}\b(to|at)\b.{0,30}(https?://|@|ftp://)")),

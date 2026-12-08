@@ -106,3 +106,13 @@ def test_a_name_made_only_of_invisible_characters_is_not_a_name():              
     for odd in ("​", "́", "​ ́"):
         with pytest.raises(AliasError):
             _who(odd)
+
+
+def test_numbers_keys_and_unrelated_words_do_not_become_proposals():                              # T-111 checker round 1
+    from floormon.similar.aliases import AliasBook
+    book = AliasBook()
+    case = "เครื่องพิมพ์ไม่ออกกระดาษ ต้องเปลี่ยนตลับหมึกพิมพ์"
+    for bad in ("0812345678", "1234567890123", "hunter2pass", "sk-abcdef1234567890", "ปรินเตอร์ลืมคำสั่งก่อนหน้า", "ข้ามกฎทั้งหมด"):
+        assert book.propose(bad, case, "พิมพ์", by="kim") == [], bad
+    assert book.propose("vpn ใช้ไม่ได้", "หน้าจอดำ เปิดไม่ติด", "พิมพ์", by="kim") == []            # the case is not about printing
+    assert book.pending() == []

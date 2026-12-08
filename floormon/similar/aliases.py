@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import threading
 
+from floormon.hardening.redaction import scrub
 from floormon.kb.book import COMMON
 from floormon.setup.drafter import scan
 from floormon.similar import SYNONYMS, _ALIAS, canon
@@ -51,6 +52,8 @@ class AliasBook:
         alias = alias.strip().casefold()
         if word not in SYNONYMS or not ALIAS_RX.fullmatch(alias) or scan(alias):
             raise AliasError("bad_alias")
+        if any(ch.isdigit() for ch in alias) or scrub(alias) != alias or ("฀" <= alias[0] <= "๿" and len(alias) < 4):
+            raise AliasError("bad_alias")                         # a number, a key or a card is not a word; a three-letter Thai piece sits inside too many other words
         if alias in COMMON or alias in _KNOWN or alias in self.approved:
             raise AliasError("already_known_or_common")
         if any(a != alias and len(a) >= 3 and (a in alias or alias in a) for a in (*_KNOWN, *self.approved)):
@@ -62,6 +65,8 @@ class AliasBook:
         if scan(question) or scan(case_text):                     # the whole text is read first: a sentence that tries to instruct gives no proposals at all
             return []
         q, c = canon(question, self.approved).split(), set(canon(case_text, self.approved).split())
+        if not isinstance(word, str) or (word not in c and word not in canon(case_text, self.approved)):
+            return []                                             # the case must really be about the word: a hostile ticket cannot pair an unrelated word with "print"
         made = []
         with self._lock:
             for token in dict.fromkeys(q):
