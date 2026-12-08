@@ -98,3 +98,80 @@ def test_the_timeout_of_the_policy_is_what_the_sender_gets():
     send, calls = make_send([(200, {}, b"")])
     fetch("https://api.example.com/", Policy(allow_hosts=frozenset({"api.example.com"}), timeout_s=2.5), send, dns({"api.example.com": ["8.8.8.8"]}))
     assert calls[0][2] == 2.5
+
+
+# ── the connectors built on the guard ───────────────────────────────────────
+
+from floormon.connectors.core import ConnectorError, Hub, Run, Vault, parse
+from floormon.connectors.notify import NotifyConnector
+from floormon.connectors.rest import RestConnector
+
+CFG = parse({"connectors": {"rest": {"enabled": True, "departments": {"it": ["get", "post"]}}, "notify": {"enabled": True, "departments": {"it": ["send"]}}}})
+TABLE = {"api.example.com": ["93.184.216.34"], "hooks.example.org": ["8.8.4.4"]}
+
+
+def world(deliver_ok=True):
+    sent, posted, delivered = [], [], []
+
+    def send(url, ip, timeout):
+        sent.append((url, ip))
+        return 200, {}, b"hello from api"
+
+    def post_send(url, ip, body, timeout, credential):
+        posted.append((url, ip, body, credential))
+        return 200, {}, b"ok"
+
+    hub = Hub([RestConnector(P, send, resolve=dns(TABLE), post_send=post_send), NotifyConnector(lambda c, t, b: delivered.append((c, t, b)) or deliver_ok, frozenset({"teams", "line"}))], CFG,
+              Vault({"rest": "REST-CANARY-4321"}), approved=lambda a, c, x: a == "ok")
+    return hub, sent, posted, delivered
+
+
+def refused(fn, *a):
+    with pytest.raises(ConnectorError) as err:
+        fn(*a)
+    return err.value.code
+
+
+def test_rest_get_goes_through_the_guard_and_returns_text_as_data():
+    hub, sent, _, _ = world()
+    run = Run("r")
+    out = hub.call(run, "it", "rest", "get", {"url": "https://api.example.com/v1/x"})
+    assert out == {"status": 200, "text": "hello from api", "as": "data"} and sent == [("https://api.example.com/v1/x", "93.184.216.34")] and run.tainted
+    for url, why in (("http://169.254.169.254/", "http_not_allowed"), ("https://evil.com/", "host_not_allowed"), ("https://api.example.com@127.0.0.1/", "bad_url")):
+        assert refused(hub.call, Run("r"), "it", "rest", "get", {"url": url}) == why
+    assert len(sent) == 1 and "rest" in hub.visible("it")                       # refusals did not close it
+
+
+def test_a_post_needs_approval_a_clean_run_and_goes_only_where_the_guard_allows():
+    hub, _, posted, _ = world()
+    args = {"url": "https://hooks.example.org/in", "json": {"a": 1}}
+    assert refused(hub.call, Run("r"), "it", "rest", "post", args) == "approval_needed"
+    assert hub.call(Run("r"), "it", "rest", "post", args, "ok") == {"status": 200, "bytes": 2} and posted[0][1] == "8.8.4.4" and posted[0][3] == "REST-CANARY-4321"
+    read_first = Run("r2")
+    hub.call(read_first, "it", "rest", "get", {"url": "https://api.example.com/x"})
+    assert refused(hub.call, read_first, "it", "rest", "post", args, "ok") == "private_data_cannot_leave"
+    for bad, why in (({"url": "https://10.0.0.1/", "json": {}}, "host_not_allowed"), ({"url": "https://hooks.example.org/in", "json": "text"}, "bad_body"),
+                     ({"url": "https://hooks.example.org/in", "json": {"x": "y" * 30000}}, "bad_body")):
+        assert refused(hub.call, Run("r"), "it", "rest", "post", bad, "ok") == why
+    assert len(posted) == 1
+
+
+def test_notify_sends_only_to_named_channels_and_only_with_approval_from_a_clean_run():
+    hub, _, _, delivered = world()
+    msg = {"channel": "teams", "title": "Disk full", "body": "srv-01"}
+    assert refused(hub.call, Run("r"), "it", "notify", "send", msg) == "approval_needed"
+    assert hub.call(Run("r"), "it", "notify", "send", msg, "ok") == {"sent": "teams"} and delivered == [("teams", "Disk full", "srv-01")]
+    for bad, why in (({**msg, "channel": "https://evil.com"}, "channel_not_listed"), ({**msg, "title": ""}, "bad_message"), ({**msg, "body": "x" * 2000}, "bad_message")):
+        assert refused(hub.call, Run("r"), "it", "notify", "send", bad, "ok") == why
+    dirty = Run("d")
+    hub.call(dirty, "it", "rest", "get", {"url": "https://api.example.com/x"})
+    assert refused(hub.call, dirty, "it", "notify", "send", msg, "ok") == "private_data_cannot_leave"
+    assert len(delivered) == 1
+
+
+def test_a_failed_delivery_counts_against_the_notify_connector_only():
+    hub, _, _, _ = world(deliver_ok=False)
+    msg = {"channel": "line", "title": "t", "body": ""}
+    for _ in range(3):
+        assert refused(hub.call, Run("r"), "it", "notify", "send", msg, "ok") == "connector_failed"
+    assert refused(hub.call, Run("r"), "it", "notify", "send", msg, "ok") == "connector_closed" and "rest" in hub.visible("it") and "notify" not in hub.visible("it")
