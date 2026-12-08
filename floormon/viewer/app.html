@@ -217,6 +217,10 @@
           <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l1 2h3v14H5V6h3z"/><path d="M9 12l2 2 4-4"/></svg>
           <span data-i18n="feat.fo">ใบงานหน้างาน</span>
         </button>
+        <button class="feat" data-view="v-pol" role="tab" aria-selected="false">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span data-i18n="feat.pol">นโยบาย</span>
+        </button>
       </div>
       <button class="arrow" data-dir="1" data-i18n-aria="map.scroll_right" aria-label="เลื่อนขวา">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
@@ -512,6 +516,10 @@
       <section class="view" id="v-dvp" hidden>
         <div class="title"><h1 data-i18n="view.dv_title">หน้าอุปกรณ์</h1><span class="code">FM-DV</span></div>
         <div class="list" id="dvCards"></div>
+      </section>
+      <section class="view" id="v-pol" hidden>
+        <div class="title"><h1 data-i18n="view.pol_title">นโยบายสิทธิ์</h1><span class="code">FM-POL</span></div>
+        <div class="list" id="polCards"></div>
       </section>
 
       <section class="view" id="v-files" hidden>
@@ -930,6 +938,7 @@
 <script src="app-depts.js"></script>
 <script src="app-fieldorder.js"></script>
 <script src="app-device.js"></script>
+<script src="app-policy.js"></script>
 <script src="pwa.js"></script>
 <script src="app-location.js"></script>
 <script src="app-assets.js"></script>

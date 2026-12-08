@@ -884,6 +884,20 @@ def create_app(
         app.include_router(_create_dept_router(
             config_file=_dept_dir / "departments.yaml", commands=_dept_dir / "commands", approvals=getattr(app.state, "approvals", None),
             verifier=_verifier, allowed_origins=_allowed_origins, members=_dept_members))
+        from floormon.server.policy_api import create_router as _create_policy_router
+        from floormon.departments.core import load_departments as _load_departments
+        from floormon.setup.policy import DEFAULT_TOOLS as _DEFAULT_TOOLS
+
+        def _dept_config():
+            try:
+                return _load_departments(_dept_dir / "departments.yaml")
+            except Exception:  # noqa: BLE001 - no usable file: nothing is known
+                return None
+
+        app.include_router(_create_policy_router(
+            verifier=_verifier, allowed_origins=_allowed_origins, known_clis=lambda: frozenset({"claude", "codex"}),
+            known_departments=lambda: frozenset((_dept_config().departments if _dept_config() else {}).keys()),
+            known_tools=lambda: frozenset(_DEFAULT_TOOLS) | frozenset(t for d in (_dept_config().departments.values() if _dept_config() else ()) for t in d.tools)))
         from floormon.server.fieldorder_api import create_router as _create_fieldorder_router
         from floormon.workorder.service import WorkOrders as _WorkOrders
         _wo_file = Path(assets_file).parents[1] / "workorders" / "fieldorders.json" if assets_file else None
