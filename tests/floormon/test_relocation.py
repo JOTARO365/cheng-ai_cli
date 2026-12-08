@@ -165,7 +165,7 @@ def test_odd_input_is_refused_or_treated_as_not_known_and_ot_gets_no_advice():
     assert out.known.state == "zone_breach"                                                                       # cannot tell the zone: not safe
     plc = Known("plc1", MAC, "10.0.1.20", "A", ot=True)
     out = step(plc, Observation(True, "10.0.1.20", True), T0, plan=PLAN, where=Where("B"))
-    assert out.event["ot"] is True and out.event["should_be"] == []
+    assert out.event["ot"] is True and out.event["should_be"] == ["10.0.2.0/24"]
     from floormon.devices.relocation.notice import build_notice
     note = build_notice(out.event, name="PLC", kind="plc", plan=PLAN)
     assert note["advice_ip"] == "" and note["level"] == "critical"
@@ -258,3 +258,16 @@ def test_the_notice_says_only_what_the_event_says():                            
     real, _ = run(printer(), [Observation(True, "10.0.2.31", True)], Where("B"))
     out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=Where("B"))
     assert out.event["range_known"] is True
+
+
+def test_an_ot_notice_shows_the_range_but_gives_no_advice_and_an_unknown_address_is_not_called_the_old_one():             # T-91 round 2
+    from floormon.devices.relocation.notice import build_notice
+    plc = Known("plc1", MAC, "10.0.1.5", "A", ot=True)
+    out = step(plc, Observation(True, "10.0.1.5", True), T0, plan=PLAN, where=Where("B"))
+    note = build_notice(out.event, name="PLC", kind="plc", plan=PLAN)
+    joined = " ".join(note["lines"])
+    assert out.event["should_be"] == ["10.0.2.0/24"] and "10.0.2.0/24" in joined and note["advice_ip"] == "" and "DHCP" not in joined and note["level"] == "critical"
+    odd = step(printer(), Observation(True, "bad", True), T0, plan=PLAN, where=Where("B"))
+    assert odd.event["ip_unknown"] is True and "ตรวจ IP ไม่ได้" in build_notice(odd.event, name="P", kind="printer", plan=PLAN)["subject"]
+    mismatch = step(Known("plc1", MAC, "10.0.1.5", "A", ot=True), Observation(True, "10.0.9.9", True), T0, plan=PLAN, where=Where("A"))
+    assert mismatch.event["should_be"] == ["10.0.1.0/24"] and mismatch.event["ot"] is True

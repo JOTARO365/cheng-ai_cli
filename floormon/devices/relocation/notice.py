@@ -78,12 +78,12 @@ def build_notice(event: dict, *, name: object, kind: object, plan: IpPlan | None
     elif k == "relocated":
         level = "warning"
         advice = suggest()
-        subject = f"ย้ายที่แต่ IP ยังเป็นของเดิม: {what}"
+        subject = f"ย้ายที่ แต่ตรวจ IP ไม่ได้: {what}" if event.get("ip_unknown") else f"ย้ายที่แต่ IP ยังเป็นของเดิม: {what}"
         now = f"IP ที่ใช้อยู่ {ip}" if ip and not event.get("ip_unknown") else "ไม่ทราบ IP ที่ใช้อยู่ตอนนี้"
         lines = [f"จาก {was or '?'} ไปที่ {room}", f"IP เดิม {old or '?'}; {now}; ช่วงของห้องใหม่คือ {_should(event)}"]
         if advice:
             lines.append(f"IP ว่างที่แนะนำ (คำแนะนำเท่านั้น ระบบไม่ได้ตั้งให้): {advice}")
-        lines.append("ก่อนใช้งาน: ตรวจว่าเครื่องควรอยู่ห้องนี้จริง, เปลี่ยน IP ให้ถูกช่วงหรือแก้ DHCP แล้วตรวจซ้ำ, อัปเดตผัง")
+        lines.append("ก่อนใช้งาน: ตรวจว่าเครื่องควรอยู่ห้องนี้จริง แล้วตรวจซ้ำ" if ot else "ก่อนใช้งาน: ตรวจว่าเครื่องควรอยู่ห้องนี้จริง, เปลี่ยน IP ให้ถูกช่วงหรือแก้ DHCP แล้วตรวจซ้ำ, อัปเดตผัง")
     elif k == "ip_mismatch":
         level = "warning"
         advice = suggest()
