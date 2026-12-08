@@ -29,6 +29,7 @@ class Desk:
 
 def make(**kw):
     desk, clock, events = Desk(), [T0], []
+    kw.setdefault("watched", lambda device_id: True)                       # the tests that are not about the setting watch every device
     tickets = MoveTickets(desk.open_ticket, desk.list_tickets, clock=lambda: clock[0], audit=lambda e, **f: events.append((e, f)), **kw)
     return tickets, desk, clock, events
 
@@ -108,3 +109,17 @@ def test_a_move_cannot_be_announced_without_its_ticket_and_the_ticket_is_opened_
     with pytest.raises(LocationError) as err:
         blocked.declare("pc-1", "room-b", by="kim", role="it_admin")
     assert err.value.code == "ticket_needed" and blocked.current("pc-1")["source"] == "unknown"           # nothing was announced
+
+
+def test_only_devices_that_were_set_up_get_a_ticket_and_a_broken_setting_opens_nothing():
+    desk = Desk()
+    tickets = MoveTickets(desk.open_ticket, desk.list_tickets, clock=lambda: T0, watched=lambda d: d == "plc-1")
+    assert tickets.ensure("pc-9", MOVED, name="PC", kind="pc") == {"ticket": None, "created": False, "held_back": False, "skipped": "not_watched"}
+    assert tickets.ensure("plc-1", MOVED, name="PLC", kind="plc")["created"] and len(desk.rows) == 1
+    for broken in (lambda d: 1, lambda d: "yes", lambda d: None):
+        assert MoveTickets(desk.open_ticket, desk.list_tickets, watched=broken).ensure("pc-2", MOVED, name="PC", kind="pc")["ticket"] is None
+    def raises(d):
+        raise RuntimeError("settings unreadable")
+    assert MoveTickets(desk.open_ticket, desk.list_tickets, watched=raises).ensure("pc-2", MOVED, name="PC", kind="pc")["ticket"] is None
+    assert MoveTickets(desk.open_ticket, desk.list_tickets).ensure("pc-2", MOVED, name="PC", kind="pc")["skipped"] == "not_watched"      # the default: nothing is watched
+    assert len(desk.rows) == 1

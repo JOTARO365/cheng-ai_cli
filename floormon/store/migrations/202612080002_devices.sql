@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS fm_device (
     kind                 text        NOT NULL CHECK (kind ~ '^[a-z_]{2,24}$'),
     dept                 text        NOT NULL DEFAULT '' CHECK (char_length(dept) <= 40),
     ot                   boolean     NOT NULL DEFAULT false,
+    ticket_on_move       boolean     NOT NULL DEFAULT false,      -- set per device: only these get a ticket opened by the system when they are found elsewhere (no spam)
     expected_location_id text        NOT NULL DEFAULT '' CHECK (char_length(expected_location_id) <= 64),
     expected_ip          inet,
     ip_assignment        text        NOT NULL DEFAULT 'dhcp' CHECK (ip_assignment IN ('static', 'dhcp_reservation', 'dhcp')),

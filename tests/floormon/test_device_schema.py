@@ -42,6 +42,7 @@ def test_the_device_tables():
             assert refused(ins, "pc-3", "AA:BB:CC:00:00:03", "pc")                    # upper case is not the stored form
             assert refused(ins, "pc-4", "not a mac", "pc") and refused(ins, "bad id!", None, "pc") and refused(ins, "pc-5", None, "PC 1")
             assert conn.execute("SELECT fails, oks, stale_told, lost_since FROM fm_device WHERE device_id = 'pc-1'").fetchone() == (0, 0, False, None)     # the checker's own memory
+            assert conn.execute("SELECT ticket_on_move FROM fm_device WHERE device_id = 'pc-1'").fetchone()[0] is False      # no ticket on its own unless it was set
             assert refused("UPDATE fm_device SET fails = -1 WHERE device_id = 'pc-1'")
             conn.execute(ins, ("pc-6", None, "pc"))
             conn.execute(ins, ("pc-7", None, "pc"))                                   # devices with no MAC seen yet may be several
