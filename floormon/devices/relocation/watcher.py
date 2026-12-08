@@ -1,0 +1,70 @@
+"""Feeds the relocation checker (T-90) with what the monitor already knows and hands its events to the move tickets.
+
+Every round, for each monitored device that has an address: ping_ok comes from the monitor's own status (OK/WARN = answers, DOWN = does not, UNKNOWN = this round is skipped, not
+guessed), the address from the device row, the room from the location book (so a device is only judged "somewhere else" when a socket scan, an announcement or IT said where).
+No MAC table and no address plan are fed yet (mac_seen is None, plan is None): so "lost" needs 3 silent rounds and an address is never called wrong for a room, until those
+are wired.  The checker's memory (Known) is kept in this object only: it starts again from "normal" after a restart (the device table has columns for it; no reader yet)."""
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from floormon.devices.relocation import Known, Observation, step
+from floormon.devices.relocation.tickets import MoveTicketError, MoveTickets
+
+log = logging.getLogger(__name__)
+WATCH_SEC = 60.0
+ANSWERING = frozenset({"OK", "WARN"})
+
+
+class RelocationWatcher:
+    def __init__(self, rows: Callable[[], list[dict]], where: Any, tickets: MoveTickets, *, plan: Callable[[], Any] = lambda: None,
+                 zone_trusted: Callable[[str], bool] = lambda room: True, ot: Callable[[str], bool] = lambda device_id: False,
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
+        self._rows, self._where, self._tickets, self._plan, self._zone, self._ot, self._clock = rows, where, tickets, plan, zone_trusted, ot, clock
+        self._known: dict[str, Known] = {}
+
+    def state_of(self, device_id: str) -> str:
+        k = self._known.get(device_id)
+        return k.state if k else "normal"
+
+    def check(self) -> list[dict]:
+        """One round.  Returns what happened: {"device_id", "event", "ticket"} for each event (ticket is the ensure() answer, or {"error": code})."""
+        out: list[dict] = []
+        now = self._clock()
+        for row in self._rows():
+            device_id, ip, status = row.get("id"), row.get("ip") or "", row.get("status")
+            if not isinstance(device_id, str) or not device_id or not ip or status not in ANSWERING | {"DOWN"}:
+                continue
+            known = self._known.get(device_id) or Known(device_id, expected_ip=ip, ot=self._ot(device_id))
+            try:
+                result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip), now, plan=self._plan(), where=self._where, zone_trusted=self._zone)
+            except Exception:  # noqa: BLE001 - one device must not stop the round
+                log.exception("relocation: %s skipped this round", device_id[:64])
+                continue
+            self._known[device_id] = replace(result.known, ot=known.ot)
+            if result.event is None:
+                continue
+            try:
+                ticket = self._tickets.ensure(device_id, result.event, name=row.get("name", ""), kind=row.get("kind", ""), plan=self._plan(), ot=known.ot)
+            except MoveTicketError as err:
+                ticket = {"error": err.code}
+            out.append({"device_id": device_id, "event": result.event, "ticket": ticket})
+        return out
+
+
+async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC) -> None:
+    import asyncio
+    failing = False
+    while True:
+        try:
+            for item in await asyncio.to_thread(watcher.check):
+                log.info("relocation: %s %s", item["device_id"][:64], item["event"].get("kind"))
+            failing = False
+        except Exception:  # noqa: BLE001 - keep watching
+            if not failing:
+                log.exception("relocation: round failed; will keep trying")
+            failing = True
+        await asyncio.sleep(every)

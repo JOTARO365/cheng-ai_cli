@@ -952,6 +952,8 @@ def create_app(
             ticket_gate=lambda device_id, room, by: app.state.move_tickets.for_declared_move(device_id, room, by=by),
             rooms=lambda: {r.get("id") for r in _floor.get("rooms", []) if r.get("id")} | {d.get("room") for d in _device_rows(_floor, user_floors, store) if d.get("room")},
             audit=lambda event, **fields: log.info("location: %s %s", event, sorted(fields)))
+        from floormon.devices.relocation.watcher import RelocationWatcher as _RelocationWatcher
+        app.state.relocation = _RelocationWatcher(lambda: _device_rows(_floor, user_floors, store), app.state.location, app.state.move_tickets)
         app.include_router(_create_location_router(book=app.state.location, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))

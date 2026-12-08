@@ -579,6 +579,10 @@ def main() -> None:
             irc_tasks.append(asyncio.create_task(watch_addresses(
                 book, lambda kind, params: send_notice(app.state, kind, params)),
                 name="address-watch"))
+        relocation = getattr(getattr(app, "state", None), "relocation", None)
+        if relocation is not None:
+            from floormon.devices.relocation.watcher import watch as watch_relocation
+            irc_tasks.append(asyncio.create_task(watch_relocation(relocation), name="relocation-watch"))
         # Announced moves: back, or not back in time.
         moves = getattr(getattr(app, "state", None), "moves", None)
         if moves is not None:

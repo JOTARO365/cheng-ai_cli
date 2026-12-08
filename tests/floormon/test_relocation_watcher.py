@@ -1,0 +1,71 @@
+"""The relocation watcher: what the monitor knows goes into the T-90 checker, and a move event reaches the move tickets (only for devices that were set up)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from floormon.devices.relocation.tickets import MoveTickets
+from floormon.devices.relocation.watcher import RelocationWatcher
+
+T0 = datetime(2026, 12, 9, 9, 0, tzinfo=timezone.utc)
+
+
+class Where:
+    def __init__(self):
+        self.room = None
+
+    def current(self, device_id):
+        return {"location_id": self.room, "source": "device" if self.room else "unknown", "confidence": 1.0}
+
+
+class Desk:
+    def __init__(self):
+        self.rows = []
+
+    def open_ticket(self, actor, data):
+        row = {"ticket_id": len(self.rows) + 1, "status": "open", "created_by": actor, **data}
+        self.rows.append(row)
+        return row, True
+
+
+def make(watch_ids=("pc-1",)):
+    desk, where, rows, now = Desk(), Where(), [{"id": "pc-1", "name": "PC 1", "kind": "pc", "ip": "10.0.1.5", "status": "OK"}], [T0]
+    tickets = MoveTickets(desk.open_ticket, lambda: list(desk.rows), watched=lambda d: d in watch_ids, clock=lambda: now[0])
+    return RelocationWatcher(lambda: rows, where, tickets, clock=lambda: now[0]), desk, where, rows, now
+
+
+def test_a_device_that_answers_in_its_room_is_quiet_then_found_elsewhere_gets_one_ticket():
+    w, desk, where, rows, now = make()
+    where.room = "room-a"
+    assert w.check() == [] and w.check() == []
+    where.room = "room-b"                                                       # a socket scan says it is somewhere else
+    got = w.check()
+    assert [g["event"]["kind"] for g in got] == ["relocated"] and got[0]["ticket"]["created"] and len(desk.rows) == 1
+    assert w.check() == [] and len(desk.rows) == 1                              # told once, no second ticket
+
+
+def test_a_device_that_was_not_set_up_gets_the_event_but_no_ticket():
+    w, desk, where, *_ = make(watch_ids=())
+    where.room = "room-a"
+    w.check()
+    where.room = "room-b"
+    got = w.check()
+    assert got[0]["event"]["kind"] == "relocated" and got[0]["ticket"]["skipped"] == "not_watched" and desk.rows == []
+
+
+def test_silence_for_three_rounds_is_lost_and_lost_opens_no_ticket_and_unknown_status_is_skipped():
+    w, desk, where, rows, now = make()
+    where.room = "room-a"
+    w.check()
+    rows[0]["status"] = "UNKNOWN"
+    for _ in range(5):
+        assert w.check() == []                                                  # not a guess: no round counted
+    rows[0]["status"] = "DOWN"
+    kinds = [[g["event"]["kind"] for g in w.check()] for _ in range(3)]
+    assert kinds == [[], [], ["lost"]] and w.state_of("pc-1") == "lost" and desk.rows == []
+
+
+def test_a_row_without_an_address_or_with_a_broken_id_is_skipped_and_one_bad_round_does_not_stop_the_rest():
+    w, desk, where, rows, now = make()
+    rows += [{"id": "", "ip": "10.0.1.9", "status": "OK"}, {"id": "pc-2", "ip": "", "status": "OK"}, {"id": None, "ip": "1.1.1.1", "status": "OK"}, {"id": "pc-3", "ip": "10.0.1.7", "status": "OK"}]
+    where.room = "room-a"
+    assert w.check() == [] and w.state_of("pc-3") == "normal"
