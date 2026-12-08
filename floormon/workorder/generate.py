@@ -15,24 +15,28 @@ SAFE_START = re.compile(r"(?i)^\W*(check|look|inspect|verify|note|write down|pho
                         r"ตรวจ|ดู|ถ่าย|จด|สังเกต|สอบถาม|ถาม|ยืนยัน|นับ|อ่าน|เช็ค|เช็ก|บันทึก)(?![A-Za-z]|แล|ดู)")
 JOINED = re.compile(r"(?i)[,;:+&/>]|\b(then|and|after|before|also|while|next|or|if)\b|แล้ว|และ|จากนั้น|ต่อไป|ก่อน|หลังจาก|พร้อม|หรือ|->")
 # English: a word starting with one of these stems (so "unplugging", "rebooted", "deletes" are caught) or equal to one of the short words.  Thai: the word anywhere in the step.
-STEMS = ("unplug", "disconnect", "reboot", "restart", "reset", "format", "wip", "delet", "eras", "flash", "replac", "remov", "pull", "kill", "swap", "install", "press", "push", "hold",
+STEMS = ("unplug", "disconnect", "poweroff", "powerdown", "halt", "dismantl", "shred", "zero", "drop", "truncat", "chmod", "sudo", "nuke", "smash", "hammer", "unseat", "repartition", "wiggl", "jiggl", "shak", "reboot", "restart", "reset", "format", "wip", "delet", "eras", "flash", "replac", "remov", "pull", "kill", "swap", "install", "press", "push", "hold",
          "toggl", "flip", "tighten", "loosen", "turn", "twist", "plug", "insert", "reseat", "move", "drain", "execut", "click", "enter", "open", "clos", "clean", "repair", "updat", "upgrad",
          "disabl", "enabl", "yank", "unscrew", "kick", "disassembl", "stop", "taskkill", "cycl", "switch", "shut", "unplug", "detach", "attach", "connect", "tap", "slide", "lift")
 EXACT = frozenset({"by", "via", "using", "use", "rm", "off", "set", "run", "cut", "fix", "type", "net", "sc", "del", "kill", "tap", "hit", "poke", "reconnect"})
-THAI_ACTION = ("ถอด", "ตัดไฟ", "ปิด", "ดับ", "รีเซ็ต", "รีบูต", "รีสตาร์ท", "ลบ", "ฟอร์แมต", "เปลี่ยน", "ย้าย", "ดึง", "เสียบ", "กด", "หมุน", "ขัน", "คลาย", "เปิด", "ซ่อม", "แก้", "อัป", "ตั้งค่า",
+THAI_ACTION = ("รื้อ", "แกะ", "ทุบ", "ทำลาย", "ติดตั้ง", "เพาเวอร์", "เคลียร์", "ลงใหม่", "ขยับ", "ถอด", "ตัดไฟ", "ปิด", "ดับ", "รีเซ็ต", "รีบูต", "รีสตาร์ท", "ลบ", "ฟอร์แมต", "เปลี่ยน", "ย้าย", "ดึง", "เสียบ", "กด", "หมุน", "ขัน", "คลาย", "เปิด", "ซ่อม", "แก้", "อัป", "ตั้งค่า",
                "ล้าง", "สั่ง", "เอาออก", "ปลด", "หยุด", "โดย", "ด้วย", "ผ่าน", "ต่อ", "ยก", "งัด", "เคาะ", "เขย่า")
+THAI_ACTION = tuple(__import__("unicodedata").normalize("NFKC", t) for t in THAI_ACTION)       # sara am splits in two under NFKC: compare in the same form
+
 
 
 def _is_safe(text: str) -> bool:
     import unicodedata
     plain = unicodedata.normalize("NFKC", text)
-    if not SAFE_START.match(plain) or JOINED.search(plain):
+    # every sentence (split at . ! ? and line breaks) must itself begin like looking/asking/noting: "Check the cable. Smash it" is not one safe step
+    sentences = [part for part in re.split(r"[.!?\n\r;]+\s*|(?<=[a-z])\.(?=[A-Z])", plain) if part.strip(" \t-")]
+    if not sentences or not all(SAFE_START.match(part) for part in sentences) or JOINED.search(plain):
         return False
     low = plain.casefold()
     words = re.findall(r"[a-z]+", low)
     squeezed = "".join(ch for ch in low if ch.isalnum())                        # letters spread out ("u n p l u g") are put back together
-    spread = re.search(r"(?:[a-z][\s.\-_]*){4,}", low) is not None           # only when the letters really are spread out, so "information" does not lock a step
-    if any(w in EXACT or w.startswith(STEMS) for w in words) or any(t in low for t in THAI_ACTION):
+    spread = re.search(r"(?:\b[a-z]\b[\s.\-_]*){4,}", low) is not None           # only when the letters really are spread out, so "information" does not lock a step
+    if re.search(r"power\W{0,3}(it\W+)?(off|down|cycle)|factory\W?default", low) or any(w in EXACT or w.startswith(STEMS) for w in words) or any(t in low for t in THAI_ACTION):
         return False
     return not (spread and any(w in squeezed for w in ("unplug", "reboot", "shutdown", "poweroff", "powercycle", "switchoff", "delete", "wipe", "format", "reset", "restart")))
 

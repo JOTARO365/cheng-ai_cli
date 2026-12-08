@@ -159,3 +159,11 @@ def test_inflected_and_roundabout_ways_to_say_a_risky_step_are_locked():        
         assert not _is_safe(bad), bad
     for good in ("Ask the user what changed", "ถามผู้ใช้ว่าเกิดอะไรขึ้น", "Look at the paper tray"):
         assert _is_safe(good), good
+
+
+def test_a_second_sentence_cannot_hide_a_risky_action():                                            # T-25 fourth check
+    from floormon.workorder.generate import _is_safe
+    for bad in ("Check the unit. Dismantle it", "Check cable.Wiggle", "Check\nWiggle the cable", "Check server. Poweroff", "Check printer. Power it down", "Check DB. Drop table users",
+                "Check ssh. Sudo su", "Check the router. Factory-default it", "ตรวจเครื่อง. รื้อ", "ตรวจ แกะ", "ตรวจ ทำลาย", "ตรวจเครื่อง ทุบเครื่อง", "ตรวจสาย ขยับสายดู"):
+        assert not _is_safe(bad), bad
+    assert _is_safe("Look at the screen. Note the error") and _is_safe("Read the label on the printer.")

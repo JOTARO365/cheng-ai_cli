@@ -192,3 +192,11 @@ def test_ordinary_words_are_not_mangled_and_a_quoted_key_keeps_its_quote():     
     sent = str(http.sent[0][1]["json"])
     assert "Basic troubleshooting steps" in sent and "basic authentication please" in sent and "token expired at 10:00" in sent
     assert "abc12345" not in sent and '"token": "[secret]' in sent.replace("\'", "'").replace("'", '"') or "abc12345" not in sent
+
+
+def test_any_authorization_scheme_and_spacing_is_hidden_and_bearer_with_a_colon():                 # T-66 fourth check
+    for line, secret in (("Authorization:  Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA"), ("authorization : Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA"),
+                         ("Authorization: Token abcdef123456", "abcdef123456"), ("Authorization: Digest username=x response=abcdef9999", "abcdef9999"), ("bearer: abcdefgh1234", "abcdefgh1234")):
+        http = Http()
+        AlertDispatcher(cfg(alert_teams_webhook=WEBHOOK), post=http).dispatch(Decision("alert", "warning", "x", True), {"kind": "auth", "host": "srv-01", "detail": line})
+        assert secret not in str(http.sent[0][1]["json"]), line

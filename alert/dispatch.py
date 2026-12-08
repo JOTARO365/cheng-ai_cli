@@ -32,7 +32,8 @@ TIMEOUT = 8
 LINE_PUSH = "https://api.line.me/v2/bot/message/push"
 LINE_MAX = 4900                                   # a LINE text message holds up to 5000 characters
 _SECRETISH = re.compile(r"(?i)(?<![A-Za-z0-9])(password|passwd|pwd|pw|passcode|token|secret|api[_-]?key|authorization|รหัสผ่าน|รหัส)(?![A-Za-z0-9])([\"']?\s*[:=]\s*|\s+is\s+|คือ\s*)(\"[^\"]{1,200}\"|'[^']{1,200}'|(?:bearer\s+)?\S+)")
-_BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{6,}|(?<=authorization:\s)basic\s+[A-Za-z0-9+/=]{6,}|(?<=authorization=)basic\s+[A-Za-z0-9+/=]{6,}")   # "basic" only after Authorization
+_BEARER = re.compile(r"(?i)\bbearer(?:\s+|\s*[:=]\s*)[A-Za-z0-9._~+/=-]{6,}")
+_AUTHZ = re.compile(r"(?i)(?<![A-Za-z0-9])(authorization\s*[:=]\s*)(?:basic|bearer|token|digest|negotiate|apikey)\s+[^\r\n]{4,300}")   # a scheme word counts only after "Authorization"
 _USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{1,12}://)[^\s/@:]+:[^\s/@]+@")
 _LONGKEY = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})\b")
 _LOCAL = {"localhost", "127.0.0.1", "::1"}
@@ -94,7 +95,8 @@ class AlertDispatcher:
         def one(text: str) -> str:
             for secret in self._secrets():
                 text = text.replace(secret, "[secret]")
-            text = _BEARER.sub("Bearer [secret]", text)                       # first, so "Authorization: Basic xxx" is hidden whole
+            text = _AUTHZ.sub(lambda m: m.group(1) + "[secret]", text)
+            text = _BEARER.sub("Bearer [secret]", text)                      # first, so "Authorization: Basic xxx" is hidden whole
             text = _SECRETISH.sub(lambda m: f"{m.group(1)}{m.group(2)}[secret]", text)
             text = _USERINFO.sub(lambda m: f"{m.group(1)}[secret]@", text)
             return _LONGKEY.sub("[secret]", text)

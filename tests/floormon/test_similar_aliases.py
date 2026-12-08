@@ -98,3 +98,11 @@ def test_two_thai_names_that_differ_only_by_a_vowel_mark_are_two_people():      
     for a, b in (("ศิริ", "ศรี"), ("สุดา", "สดา"), ("น้ำ", "นำ"), ("กิตติ", "กตติ")):
         assert _who(a) != _who(b), (a, b)
     assert _who("Rita") == _who("Rïta") and _who("Rita") == _who("R​ita")
+
+
+def test_a_name_made_only_of_invisible_characters_is_not_a_name():                                 # T-111 fourth check
+    import pytest
+    from floormon.similar.aliases import AliasError, _who
+    for odd in ("​", "́", "​ ́"):
+        with pytest.raises(AliasError):
+            _who(odd)
