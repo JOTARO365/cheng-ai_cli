@@ -53,26 +53,23 @@ def _read_secret(role_name: str) -> str:
     return pw_file.read_text().strip()
 
 
+def _for(sql_text: str, dsn: str) -> str:
+    """The first role migration names the old database: put in the name of the temp database the file runs in."""
+    from psycopg.conninfo import conninfo_to_dict
+
+    from floormon.store.migration_runner import for_database
+    return for_database(sql_text, conninfo_to_dict(dsn)["dbname"])
+
+
 def _container_reachable() -> bool:
-    """Check container is reachable using psycopg (v3, the driver in requirements.txt)."""
-    pw = _read_secret("pg_superuser")
-    if not pw:
-        return False
-    try:
-        import psycopg
-        conn = psycopg.connect(
-            host=PG_HOST, port=PG_PORT, dbname=PG_DB,
-            user="postgres", password=pw, connect_timeout=3,
-        )
-        conn.close()
-        return True
-    except Exception:
-        return False
+    """True when the database on 127.0.0.1:5432 accepts the superuser password (tests/floormon/pgsuper.py; set FM_TEST_PG_SUPERUSER_FILE)."""
+    from tests.floormon import pgsuper
+    return pgsuper.usable(PG_PORT)
 
 
 SKIP_NO_CONTAINER = pytest.mark.skipif(
     not _container_reachable(),
-    reason="cheng_pg not running on 127.0.0.1:5432 — skipped",
+    reason="no PostgreSQL where the superuser password works (set FM_TEST_PG_SUPERUSER_FILE)",
 )
 SKIP_NO_PSYCOPG3 = pytest.mark.skipif(
     not _psycopg3_available(),
@@ -80,7 +77,7 @@ SKIP_NO_PSYCOPG3 = pytest.mark.skipif(
 )
 SKIP = pytest.mark.skipif(
     not _container_reachable() or not _psycopg3_available(),
-    reason="cheng_pg unreachable or psycopg3 missing",
+    reason="no PostgreSQL where the superuser password works, or psycopg3 missing",
 )
 
 
@@ -94,7 +91,7 @@ def test_db():
     The temp DB is named fm_test_<short-uuid> so parallel runs don't collide.
     """
     if not _container_reachable():
-        pytest.skip("cheng_pg not running")
+        pytest.skip("no PostgreSQL where the superuser password works")
     if not _psycopg3_available():
         pytest.skip("psycopg3 not installed")
 
@@ -103,8 +100,10 @@ def test_db():
 
     su_pw = os.environ.get("FM_TEST_DSN", "")
     if not su_pw:
-        su_pw_raw = _read_secret("pg_superuser")
-        base_dsn = f"postgresql://postgres:{su_pw_raw}@{PG_HOST}:{PG_PORT}/{PG_DB}"
+        from psycopg.conninfo import make_conninfo
+
+        from tests.floormon import pgsuper
+        base_dsn = make_conninfo(host=PG_HOST, port=PG_PORT, user="postgres", password=pgsuper.password(), dbname="postgres")
     else:
         base_dsn = su_pw
 
@@ -115,7 +114,8 @@ def test_db():
 
     # Build a DSN pointing at the temp DB (superuser for migrations).
     # Strip the trailing /cheng and replace with /db_name.
-    temp_dsn = base_dsn.rsplit("/", 1)[0] + f"/{db_name}"
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo as _mk
+    temp_dsn = _mk(**{**conninfo_to_dict(base_dsn), "dbname": db_name})
 
     # Apply T-02 (and T-65) migrations to the temp DB.
     migrations_dir = (
@@ -124,7 +124,8 @@ def test_db():
     )
     with psycopg.connect(temp_dsn, autocommit=True, row_factory=dict_row) as mig:
         for sql_file in sorted(migrations_dir.glob("*.sql")):
-            mig.execute(sql_file.read_text(encoding="utf-8"))
+            from floormon.store.migration_runner import for_database
+            mig.execute(for_database(sql_file.read_text(encoding="utf-8"), db_name))
 
     yield temp_dsn
 
@@ -155,7 +156,7 @@ def test_migration_idempotent(test_db):
     with psycopg.connect(test_db, autocommit=True) as conn:
         for sql_file in sorted(migrations_dir.glob("*.sql")):
             # Must complete without raising; NOTICE-level messages are ignored.
-            conn.execute(sql_file.read_text(encoding="utf-8"))
+            conn.execute(_for(sql_file.read_text(encoding="utf-8"), test_db))
 
 
 # ─── Migration runner (FX-56) ─────────────────────────────────────────────────
@@ -173,23 +174,22 @@ def empty_db():
     applied, so they cannot share a module-scoped fixture.
     """
     if not _container_reachable():
-        pytest.skip("cheng_pg not running")
+        pytest.skip("no PostgreSQL where the superuser password works")
     if not _psycopg3_available():
         pytest.skip("psycopg3 not installed")
 
     import psycopg
 
-    su_pw = _read_secret("pg_superuser")
-    if not su_pw:
-        pytest.skip("superuser password file not found")
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-    base_dsn = f"postgresql://postgres:{su_pw}@{PG_HOST}:{PG_PORT}/{PG_DB}"
+    from tests.floormon import pgsuper
+    base_dsn = make_conninfo(host=PG_HOST, port=PG_PORT, user="postgres", password=pgsuper.password(), dbname="postgres")
     db_name = f"fm_test_{uuid.uuid4().hex[:12]}"
 
     with psycopg.connect(base_dsn, autocommit=True) as admin:
         admin.execute(f"CREATE DATABASE {db_name} TEMPLATE template0 ENCODING 'UTF8'")
 
-    temp_dsn = base_dsn.rsplit("/", 1)[0] + f"/{db_name}"
+    temp_dsn = make_conninfo(**{**conninfo_to_dict(base_dsn), "dbname": db_name})
     yield temp_dsn
 
     with psycopg.connect(base_dsn, autocommit=True) as admin:
@@ -575,8 +575,7 @@ def test_restart_recovery_with_postgres(pg_store):
 def test_outbox_as_the_server_role(test_db):
     """Add, retry and mark sent with only the rights the server's role has."""
     from floormon.store.pg_store import PgStore
-    sep = "&" if "?" in test_db else "?"
-    store = PgStore.from_dsn(f"{test_db}{sep}options=-c%20role%3Dfm_control")
+    store = PgStore.from_dsn(_as_role(test_db, "fm_control"))
     kind = f"email-{uuid.uuid4().hex[:6]}"
     try:
         first = store.outbox_add(kind, {"root": "sw-core", "summary": "ล่ม"})
@@ -599,8 +598,9 @@ def test_outbox_as_the_server_role(test_db):
 # ─── Audit log as the server writes it (two roles) ───────────────────────────
 
 def _as_role(dsn: str, role: str, extra: str = "") -> str:
-    sep = "&" if "?" in dsn else "?"
-    return f"{dsn}{sep}options=-c%20role%3D{role}{extra}"
+    """The temp-database address (a key=value string) with the session role set; *extra* is more `-c` options in URL style, e.g. "%20-c%20x%3Dy"."""
+    from urllib.parse import unquote
+    return f"{dsn} options='-c role={role}{unquote(extra)}'"
 
 
 @SKIP
@@ -741,7 +741,7 @@ def test_accounts_work_before_the_google_migration(empty_db):
     with psycopg.connect(empty_db, autocommit=True) as conn:
         for path in sorted(folder.glob("*.sql")):
             if not path.name.startswith("202612010003"):
-                conn.execute(path.read_text(encoding="utf-8"))
+                conn.execute(_for(path.read_text(encoding="utf-8"), empty_db))
     store = PgStore.from_dsn(_as_role(empty_db, "fm_control"))
     try:
         repo = PgRepo(store.pool)
