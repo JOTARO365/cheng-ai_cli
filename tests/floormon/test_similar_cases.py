@@ -66,3 +66,27 @@ def test_the_synthetic_measurement_never_shows_another_department_or_invents_an_
     from eval.floormon_similar.measure import run
     r = run()
     assert r["other_departments_shown"] == 0 and r["found_something_wrongly"] == 0          # the rates of right answers are in MEASUREMENTS.md, not asserted here
+
+
+@pytest.mark.parametrize("flag", ["false", "no", "0", 1, "yes", None, [], "True"])
+def test_only_a_real_true_counts_as_reviewed_or_shared(flag):                             # found by task-checker: a string "false" was true
+    b = SimilarCases()
+    assert not b.add(ticket_id=1, dept="hr", title="เครื่องพิมพ์ไม่ออก", resolution="รีสตาร์ท Print Spooler", reviewed=flag)
+    assert b.add(ticket_id=2, dept="hr", title="เครื่องพิมพ์ไม่ออก", resolution="รีสตาร์ท Print Spooler", reviewed=True, shared=flag)
+    assert b.find("sales", "เครื่องพิมพ์ไม่ออก") == []
+
+
+@pytest.mark.parametrize("limit", ["abc", None, -5, 2.5, [], True])
+def test_a_bad_limit_does_not_crash(limit):
+    assert isinstance(book().find("it", "เครื่องพิมพ์ไม่ออก", limit=limit), list)
+
+
+def test_a_full_book_still_lets_a_ticket_replace_its_own_case(monkeypatch):
+    import floormon.similar as sim
+    monkeypatch.setattr(sim, "CASES_MAX", 2)
+    b = SimilarCases()
+    assert b.add(ticket_id=1, dept="it", title="เครื่องพิมพ์ไม่ออก", resolution="วิธีเก่า", reviewed=True)
+    assert b.add(ticket_id=2, dept="it", title="ไวไฟต่อไม่ติด", resolution="วิธีเก่า", reviewed=True)
+    assert not b.add(ticket_id=3, dept="it", title="สแกนเนอร์ไม่ทำงาน", resolution="วิธีใหม่", reviewed=True)
+    assert b.add(ticket_id=1, dept="it", title="เครื่องพิมพ์ไม่ออก", resolution="วิธีใหม่ล่าสุด", reviewed=True)
+    assert "ล่าสุด" in b.find("it", "เครื่องพิมพ์ไม่ออก")[0]["resolution"]

@@ -208,6 +208,8 @@ def known_fix(ticket: dict, dept: str, lib: Any, *, allowed_tools: frozenset[str
     are reported in "classified", so a person can pick them; nothing is guessed to make a skill fit."""
     from floormon.skilllib.hook import plan_for
     from floormon.work.classify import classify
+    if not isinstance(ticket, dict) or not isinstance(dept, str) or not dept:
+        return {"source": "model", "note": "no ticket or department to look up"}
     got = classify(ticket.get("title"), ticket.get("detail"), device_id=ticket.get("device_id"), kind_of=kind_of)
     if got["confidence"] != "sure":
         return {"source": "model", "note": "fields not settled", "classified": got}

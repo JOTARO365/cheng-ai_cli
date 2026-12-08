@@ -1,6 +1,6 @@
 """Ticket words → the structured fields the skill library looks up by (T-108).
 
-Plain code, no model.  Only values from a closed list can come out, so whatever a person writes (an instruction, a sentence) never becomes a field value.
+Plain code, no model.  Words of two different kinds of device in one ticket (a printer AND the wifi) are never settled by counting: they are "unsure".  Only values from a closed list can come out, so whatever a person writes (an instruction, a sentence) never becomes a field value.
 When the words fit two different kinds of device, or no symptom at all, the answer is "unsure" and the fields that could not be settled are left empty: a
 person picks them.  The kind of device can also come from the device a ticket is linked to, which beats the words.
 
@@ -55,13 +55,14 @@ def classify(title: object, detail: object = "", *, device_id: object = None, ki
             linked = kind_of(str(device_id))
         except Exception:  # noqa: BLE001 - a lookup that fails is the same as no device
             linked = None
+    if not isinstance(linked, str):
+        linked = None                                                # a list, a number: not a kind
     if linked in KINDS:
         fields["device_kind"] = linked
         why.append("kind_from_device")
     else:
-        scores = {k: _hits(text, w) for k, w in KINDS.items()}
-        top = max(scores.values(), default=0)
-        best = [k for k, n in scores.items() if n and n == top]
+        best = [k for k, w in KINDS.items() if _hits(text, w)]       # every kind the words touch: two kinds is two problems, whatever the counts
+
         if len(best) == 1:
             fields["device_kind"] = best[0]
         elif best:

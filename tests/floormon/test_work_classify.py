@@ -61,3 +61,14 @@ def test_known_gap_a_negation_is_not_understood():
 def test_a_noise_is_not_a_broken_device():                                         # found by the measurement in eval/floormon_classify
     assert classify("ปริ้นเตอร์มีเสียงดังผิดปกติ")["fields"] == {"device_kind": "printer"}
     assert classify("ปริ้นเตอร์เสีย")["fields"] == PRINTER
+
+
+@pytest.mark.parametrize("text", ["printer and wifi not working", "ปริ้นท์ไม่ออก และ เน็ตหลุด", "เครื่องพิมพ์เสียและไวไฟช้า"])
+def test_two_kinds_of_device_in_one_ticket_are_never_settled_by_counting(text):         # found by task-checker
+    got = classify(text)
+    assert "device_kind" not in got["fields"] and got["confidence"] != "sure" and any(w.startswith("kind_ambiguous") for w in got["why"])
+
+
+@pytest.mark.parametrize("bad", [["printer"], {"a": 1}, 5, b"printer", "Printer ", None])
+def test_a_lookup_that_returns_something_odd_is_the_same_as_no_device(bad):
+    assert classify("เน็ตช้า", device_id="x", kind_of=lambda d: bad)["fields"]["device_kind"] == "network"

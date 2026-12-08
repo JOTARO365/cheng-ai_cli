@@ -63,3 +63,13 @@ def test_a_problem_with_no_skill_is_noted_for_later_and_the_model_is_not_called_
     assert lib.problem_count("it", fp) == 1 and lib.problem_count("sales", fp) == 0         # counted for this department only
     look(lib, "it", "เน็ตช้า")
     assert lib.problem_count("it", fp) == 2
+
+
+@pytest.mark.parametrize("ticket,dept", [(None, "it"), ([], "it"), ("printer", "it"), ({"title": "printer not printing"}, None), ({"title": "printer not printing"}, ["it"]), ({"title": "printer not printing"}, ""), ({}, "it")])
+def test_odd_input_goes_to_the_model_path_and_never_crashes(ticket, dept):
+    assert known_fix(ticket, dept, make(), allowed_tools=frozenset({"ping"}))["source"] == "model"
+
+
+def test_a_ticket_with_two_kinds_of_problem_is_not_given_one_skill():
+    got = look(make(), "it", "printer and wifi not working")
+    assert got["source"] == "model"

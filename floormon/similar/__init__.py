@@ -41,13 +41,14 @@ class SimilarCases:
     def add(self, *, ticket_id: int, dept: str, title: str, resolution: str, reviewed: bool, shared: bool = False) -> bool:
         """Only a reviewed case with a department and some text is kept."""
         title, resolution = scrub(title, 200), scrub(resolution, 600, lines=True)
-        if not reviewed or not isinstance(dept, str) or not dept or type(ticket_id) is not int or not title or not resolution:
+        if reviewed is not True or not isinstance(dept, str) or not dept or type(ticket_id) is not int or not title or not resolution:
             return False
         with self._lock:
-            if len(self._cases) >= CASES_MAX:
+            kept = [c for c in self._cases if c["ticket_id"] != ticket_id]                  # the newest note of a ticket wins
+            if len(kept) >= CASES_MAX:
                 return False
-            self._cases = [c for c in self._cases if c["ticket_id"] != ticket_id]            # the newest note of a ticket wins
-            self._cases.append({"ticket_id": ticket_id, "dept": dept, "title": title, "resolution": resolution, "shared": bool(shared),
+            self._cases = kept
+            self._cases.append({"ticket_id": ticket_id, "dept": dept, "title": title, "resolution": resolution, "shared": shared is True,
                                 "runs": runs(canon(f"{title} {resolution}"))})
         return True
 
@@ -65,4 +66,4 @@ class SimilarCases:
                     found.append((score, c))
         found.sort(key=lambda p: (-p[0], p[1]["ticket_id"]))
         return [{"ticket_id": c["ticket_id"], "title": c["title"], "resolution": c["resolution"], "score": round(score, 2), "own_department": c["dept"] == dept}
-                for score, c in found[:max(1, min(int(limit), LIMIT_MAX))]]
+                for score, c in found[:max(1, min(limit, LIMIT_MAX)) if type(limit) is int else 3]]
