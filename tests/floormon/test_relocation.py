@@ -128,7 +128,8 @@ def test_one_event_per_move_after_resolved_lost_and_flapping_and_the_binding_fol
     assert k.expected_room == "B" and [e["kind"] for e in ev] == ["relocated"]
     k, ev = run(k, [Observation(True, "10.0.2.31", True)] * 3, Where("B"))
     assert [e["kind"] for e in ev] == ["resolved"] and k.state == "normal" and k.expected_ip == "10.0.2.31"        # quiet return to normal, no second relocated
-    k, ev = run(k, [DOWN] * 3 + [UP_A] * 2, Where("B"))
+    up_b = Observation(True, "10.0.2.31", True)
+    k, ev = run(k, [DOWN] * 3 + [up_b] * 2, Where("B"))
     kinds = [e["kind"] for e in ev]
     assert kinds == ["lost", "returned"]                                                                            # back in B: returned, not relocated again
 
@@ -168,3 +169,25 @@ def test_odd_input_is_refused_or_treated_as_not_known_and_ot_gets_no_advice():
     from floormon.devices.relocation.notice import build_notice
     note = build_notice(out.event, name="PLC", kind="plc", plan=PLAN)
     assert note["advice_ip"] == "" and note["level"] == "critical"
+
+
+def test_the_second_checker_round_defects_stay_fixed():
+    # a zone that becomes trusted again lets the device follow the state underneath
+    k, ev = run(printer(), [Observation(True, "10.0.2.31", True)], Where("B"), plan=PLAN)
+    out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=Where("B"), zone_trusted=lambda r: False)
+    assert out.known.state == "zone_breach"
+    out2 = step(out.known, Observation(True, "10.0.2.31", True), T0 + timedelta(minutes=1), plan=PLAN, where=Where("B"))
+    assert out2.known.state == "relocated_ok" and out2.event["kind"] == "zone_cleared"
+    # stale at B, then moved on to C (an untrusted room): a new move, and the zone is looked at
+    stale, _ = run(printer(), [Observation(True, "10.0.1.20", True)], Where("B"))
+    moved = step(stale, Observation(True, "10.0.1.20", True), T0, plan=PLAN, where=Where("C"), zone_trusted=lambda r: r != "C")
+    assert moved.known.state == "zone_breach" and moved.known.expected_room == "C"
+    # a conflict that clears while the device sits in the wrong range is not "resolved and in the right range"
+    conflict, _ = run(Known("p1", MAC, "10.0.1.20", "B"), [Observation(True, "10.0.1.20", True, owner_of_ip="de:ad:be:ef:00:09")], Where("B"))
+    after = step(conflict, Observation(True, "10.0.1.20", True, owner_of_ip=MAC), T0, plan=PLAN, where=Where("B"))
+    assert after.known.state == "relocated_stale_ip" and after.event["kind"] == "ip_mismatch"
+    # an address that does not belong to the room it stays in is reported once
+    odd, ev = run(printer(), [Observation(True, "10.0.9.9", True)] * 3, Where("A"))
+    assert [e["kind"] for e in ev] == ["ip_mismatch"] and odd.state == "relocated_stale_ip"
+    from floormon.devices.relocation.notice import build_notice
+    assert "10.0.9.9" in " ".join(build_notice(ev[0], name="P", kind="printer", plan=PLAN)["lines"])

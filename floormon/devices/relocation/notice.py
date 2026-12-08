@@ -49,6 +49,15 @@ def build_notice(event: dict, *, name: str, kind: str, plan: IpPlan | None, take
         if advice:
             lines.append(f"IP ว่างที่แนะนำ (คำแนะนำเท่านั้น ระบบไม่ได้ตั้งให้): {advice}")
         lines.append("ก่อนใช้งาน: ตรวจว่าเครื่องควรอยู่ห้องนี้จริง, เปลี่ยน IP ให้ถูกช่วง แล้วตรวจซ้ำ")
+    elif k == "ip_mismatch":
+        level = "warning"
+        advice = "" if (ot or event.get("ot")) else free_address(plan, event.get("room", ""), taken or set())
+        should = ", ".join(clean(x, 40) for x in (event.get("should_be") or [])[:4]) or "?"
+        subject = f"IP ไม่ตรงกับช่วงของห้อง: {what}"
+        lines = [f"อยู่ที่ {room} ใช้ IP {ip} แต่ช่วงของห้องนี้คือ {should}"] + ([f"IP ว่างที่แนะนำ (คำแนะนำเท่านั้น): {advice}"] if advice else [])
+    elif k == "zone_cleared":
+        subject = f"โซนกลับมาเชื่อถือได้: {what}"
+        lines = [f"อยู่ที่ {room}"]
     elif k == "lost":
         level = "critical" if ot else "warning"
         subject = f"อุปกรณ์หายจากเครือข่าย: {what}"
