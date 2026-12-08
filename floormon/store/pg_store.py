@@ -526,6 +526,17 @@ class PgStore:
             ).fetchall()
         return [AuditEntry(**r) for r in rows]
 
+    def audit_head(self) -> tuple[int, str] | None:
+        """(id, row_hash) of the newest audit row, for pinning outside the database (T-36)."""
+        with self._pool.connection() as conn:
+            row = conn.execute("SELECT id, row_hash FROM fm_audit ORDER BY id DESC LIMIT 1").fetchone()
+        return (int(row["id"]), str(row["row_hash"])) if row else None
+
+    def audit_hash_at(self, row_id: int) -> str | None:
+        with self._pool.connection() as conn:
+            row = conn.execute("SELECT row_hash FROM fm_audit WHERE id = %s", (int(row_id),)).fetchone()
+        return str(row["row_hash"]) if row else None
+
     def verify_audit_chain(self, limit: int = 1000) -> bool:
         """Walk the last ``limit`` rows and confirm prev_hash linkage. Returns True if intact."""
         with self._pool.connection() as conn:

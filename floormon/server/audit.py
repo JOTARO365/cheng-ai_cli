@@ -18,13 +18,15 @@ log = logging.getLogger(__name__)
 
 TEXT_MAX = 200
 CHAIN_CHECK_ROWS = 500
+_SECRET_KEY = re.compile(r"(?i)(^|[_-])(pass(word|wd)?|secret|token|credentials?|api[_-]?key|private[_-]?key|cookie|authorization)($|[_-])")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f  ]+")
 
 
 def _clean(value: Any) -> Any:
     if isinstance(value, (bool, int)):
         return value
-    return _CONTROL.sub(" ", str(value))[:TEXT_MAX]
+    from floormon.hardening.redaction import scrub          # a secret that reached an audit detail by mistake is hidden before the row is written (T-36)
+    return scrub(_CONTROL.sub(" ", str(value))[:TEXT_MAX])
 
 
 class AuditTrail:
@@ -34,7 +36,7 @@ class AuditTrail:
 
     def record(self, actor: str, action: str, target: str = "", **detail: Any) -> bool:
         """Write one row (blocking).  False when it could not be written."""
-        row = {key: _clean(value) for key, value in detail.items()}
+        row = {key: ("[secret]" if _SECRET_KEY.search(str(key)) else _clean(value)) for key, value in detail.items()}
         row["target"] = _clean(target)
         try:
             self._store.write_audit(str(_clean(actor)) or "?", action, row)
