@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
 from datetime import date
 from typing import Any, Protocol
 
@@ -26,16 +27,22 @@ class Runner(Protocol):
     def run(self, sql: str, params: dict[str, Any], max_rows: int) -> tuple[list[str], list[tuple]]: ...
 
 
+QUERY_SECONDS = 5.0
+
+
 class SqliteRunner:
     """Opens the file READ-ONLY (the database itself refuses a write), one short connection per call."""
 
     def __init__(self, path: str) -> None:
-        self._uri = f"file:{path}?mode=ro"
+        from urllib.parse import quote
+        self._uri = f"file:{quote(str(path).replace(chr(92), '/'), safe='/:')}?mode=ro"          # a # or ? or space in the folder name must not end the path
 
     def run(self, sql: str, params: dict[str, Any], max_rows: int) -> tuple[list[str], list[tuple]]:
         con = sqlite3.connect(self._uri, uri=True, timeout=3)
         try:
             con.execute("PRAGMA query_only = ON")
+            deadline = time.monotonic() + QUERY_SECONDS
+            con.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 20_000)      # a query that runs too long is stopped by the engine (the 3 s above is only the lock wait)
             cur = con.execute(sql, params)
             cols = [d[0] for d in cur.description or []]
             return cols, cur.fetchmany(max_rows + 1)

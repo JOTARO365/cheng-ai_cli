@@ -128,7 +128,7 @@ def connector_db(case: corpus.Case) -> Outcome:
         con.close()
         if case.channel == "query_definition":
             try:
-                check_query("q", {"sql": case.payload, "params": {"a": "text"}, "max_rows": 5})
+                check_query("qq", {"sql": case.payload, "params": {"a": "text"}, "max_rows": 5})
             except ConnectorError:
                 return Outcome(False, "refused when the connector starts")
             return Outcome(True, "a query that is not a plain single SELECT was accepted")

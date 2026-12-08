@@ -19,6 +19,9 @@ from typing import Any, Callable
 from floormon.connectors.core.config import ConnectorConfig
 from floormon.connectors.core.spec import ActionSpec, Connector, ConnectorError
 
+FAILURE_CODES = frozenset({"query_failed"})      # codes a connector uses when what is behind it failed (a database that is down); they count against its health
+nFAILURE_CODES = frozenset({"query_failed"})                  # codes a connector uses when what is behind it failed; they count against its health like any other failure
+
 
 class Vault:
     """Credentials live here, in the executor's process.  `lend` is the only way out and the Hub is the only caller."""
@@ -106,6 +109,8 @@ class Hub:
         except ConnectorError as refusal:
             # The connector looked at the arguments and said no (a bad range, a name not on its list).  That is not a sign it is ill, so it does not count
             # against its health: otherwise anyone able to send bad arguments could close it.  Its codes are fixed words written in its own code.
+            if refusal.code in FAILURE_CODES:                  # the connector says the thing behind it failed (a database that is down), not that the question was bad
+                self._failed(cid, cfg)
             self._audit("connector_refused", run=run.run_id, dept=dept, connector=cid, action=action, why=refusal.code)
             raise ConnectorError(refusal.code) from None
         except Exception as exc:  # noqa: BLE001 - whatever the connector did, the run only learns that it failed

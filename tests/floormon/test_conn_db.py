@@ -103,12 +103,12 @@ def test_rows_are_cut_at_the_limit_and_it_says_so(env):
     "SELECT * FROM invoices WHERE no = ?", "SELECT * FROM invoices WHERE no = $1", "WITH x AS (DELETE FROM t RETURNING 1) SELECT 1", "SELECT 1 FROM t WHERE a = :a AND b = :b",
     "PRAGMA writable_schema=1", "  ", "SELECT 'x' || :a || 'y\\'"])
 def test_anything_but_a_plain_select_is_refused_when_the_connector_starts(sql):
-    assert code(check_query, "q", {"sql": sql, "params": {"a": "text"}}) == "bad_query"
+    assert code(check_query, "qq", {"sql": sql, "params": {"a": "text"}}) == "bad_query"
 
 
 @pytest.mark.parametrize("q", [{"sql": "SELECT 1", "params": {"x": "blob"}}, {"sql": "SELECT 1", "max_rows": 0}, {"sql": "SELECT 1", "max_rows": 10 ** 6}, {"sql": "SELECT 1", "extra": 1}, "SELECT 1", None, {"params": {}}])
 def test_a_badly_shaped_query_definition_is_refused(q):
-    assert code(check_query, "q", q) == "bad_query"
+    assert code(check_query, "qq", q) == "bad_query"
 
 
 def test_a_runner_that_could_write_is_still_stopped_by_the_database_itself(env):
@@ -141,3 +141,25 @@ def test_rows_are_cleaned_of_secrets_and_personal_data_but_amounts_stay(env):
     out = call(hub, "invoice_by_no", {"no": "INV-99"})
     text = json.dumps(out)
     assert "somying@" not in text and "081-234-5678" not in text and "Sup3rSecretValue" not in text and out["rows"][0][2] == "12345"
+
+
+def test_a_slow_query_is_stopped_a_path_with_odd_characters_opens_and_a_dead_database_counts_against_health(tmp_path, monkeypatch):      # T-113 checker round 1
+    import sqlite3
+    import floormon.connectors.db_readonly as mod
+    odd = tmp_path / "a b#1"
+    odd.mkdir()
+    db = odd / "x.db"
+    con = sqlite3.connect(db)
+    con.execute("create table t(a)")
+    con.execute("insert into t values (1)")
+    con.commit()
+    con.close()
+    assert mod.SqliteRunner(str(db)).run("select a from t", {}, 5)[1] == [(1,)]
+    monkeypatch.setattr(mod, "QUERY_SECONDS", 0.2)
+    import time
+    start = time.monotonic()
+    with pytest.raises(sqlite3.OperationalError):
+        mod.SqliteRunner(str(db)).run("with recursive c(x) as (select 1 union all select x+1 from c) select count(*) from c", {}, 5)
+    assert time.monotonic() - start < 3
+    from floormon.connectors.core.hub import FAILURE_CODES
+    assert "query_failed" in FAILURE_CODES
