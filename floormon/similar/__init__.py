@@ -26,15 +26,18 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
 _ALIAS = sorted(((alias, canon) for canon, aliases in SYNONYMS.items() for alias in aliases), key=lambda p: -len(p[0]))
 
 
-def canon(text: object) -> str:
+def canon(text: object, extra: dict[str, str] | None = None) -> str:
+    """One spelling per meaning.  *extra* = aliases a person approved (alias -> canonical word)."""
     out = " ".join(str(text or "")[:2000].casefold().split())
-    for alias, word in _ALIAS:
+    pairs = sorted([*_ALIAS, *(extra or {}).items()], key=lambda p: -len(p[0])) if extra else _ALIAS
+    for alias, word in pairs:
         out = out.replace(alias, " " + word + " ") if not alias.isascii() else re.sub(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", " " + word + " ", out)
     return out
 
 
 class SimilarCases:
-    def __init__(self) -> None:
+    def __init__(self, aliases: dict[str, str] | None = None) -> None:
+        self.aliases = aliases if aliases is not None else {}                 # shared with AliasBook: what a person approved
         self._cases: list[dict] = []
         self._lock = threading.Lock()
 
@@ -49,11 +52,11 @@ class SimilarCases:
                 return False
             self._cases = kept
             self._cases.append({"ticket_id": ticket_id, "dept": dept, "title": title, "resolution": resolution, "shared": shared is True,
-                                "runs": runs(canon(f"{title} {resolution}"))})
+                                "runs": runs(canon(f"{title} {resolution}", self.aliases))})
         return True
 
     def find(self, dept: str, title: object, detail: object = "", limit: int = 3) -> list[dict]:
-        asked = runs(canon(f"{scrub(title, 200)} {scrub(detail, 600)}"))
+        asked = runs(canon(f"{scrub(title, 200)} {scrub(detail, 600)}", self.aliases))
         if len(asked) < RUNS_MIN:
             return []
         found = []

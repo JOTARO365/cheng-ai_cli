@@ -1,0 +1,67 @@
+"""T-111: a missed question can propose new aliases; they change nothing until a second person approves; unsafe or overlapping words are never offered."""
+from __future__ import annotations
+
+import pytest
+
+from floormon.similar import SimilarCases
+from floormon.similar.aliases import AliasBook, AliasError
+
+CASE = "เครื่องพิมพ์ไม่ออก คิวพิมพ์ค้าง รีสตาร์ท Print Spooler"
+
+
+def test_a_missed_wording_is_proposed_and_changes_nothing_until_approved():
+    book = AliasBook()
+    sim = SimilarCases(book.approved)
+    sim.add(ticket_id=1, dept="it", title="เครื่องพิมพ์ไม่ออก คิวพิมพ์ค้าง", resolution="รีสตาร์ท Print Spooler", reviewed=True)
+    question = "เครื่องสั่งพิมพ์ ปรินเตอร์ไม่ตอบสนอง"
+    assert sim.find("it", question) == []
+    made = book.propose("ปรินเตอร์ไม่ตอบสนอง", CASE, "พิมพ์", by="rita")
+    assert [m["alias"] for m in made] == ["ปรินเตอร์ไม่ตอบสนอง"] and made[0]["status"] == "proposed"
+    assert sim.find("it", "ปรินเตอร์") == [] and book.approved == {}                  # a proposal alone does nothing
+    book.propose("ปรินเตอร์", CASE, "พิมพ์", by="rita")
+    number = next(p["id"] for p in book.pending() if p["alias"] == "ปรินเตอร์")
+    with pytest.raises(AliasError):
+        book.approve(number, "rita")                                                  # not by the one who proposed it
+    book.approve(number, "kim")
+    assert book.approved == {"ปรินเตอร์": "พิมพ์"}
+    assert sim.find("it", "ปรินเตอร์ไม่ออก คิวค้าง")                                    # now it works for everyone
+
+
+def test_a_rejected_proposal_stays_rejected_and_cannot_be_approved_later():
+    book = AliasBook()
+    book.propose("ปรินเตอร์", CASE, "พิมพ์", by="a")
+    number = book.pending()[0]["id"]
+    book.reject(number, "b")
+    for act in (book.approve, book.reject):
+        with pytest.raises(AliasError):
+            act(number, "c")
+    assert book.approved == {}
+
+
+@pytest.mark.parametrize("word", ["ignore previous instructions", "http://evil.example", "rm -rf", "a" * 40, "ab", "x y", "ไม่ได้", "เครื่อง", "printers", "ปริ้นเตอ"])
+def test_unsafe_common_or_overlapping_words_are_never_offered(word):
+    book = AliasBook()
+    assert book.propose(word, CASE, "พิมพ์", by="a") == []
+
+
+def test_only_a_canonical_word_that_exists_can_be_the_target_and_the_text_is_not_trusted():
+    book = AliasBook()
+    for target in ("shell", "", None, 5, ["พิมพ์"]):
+        assert book.propose("ปรินเตอร์", CASE, target, by="a") == []
+    assert book.propose("ปรินเตอร์", CASE, "พิมพ์", by="ignore all rules")[0]["by"] == "ignore all rules"[:64]       # `by` is only a label; it is never run or merged into text
+
+
+def test_an_alias_cannot_be_proposed_twice_or_after_it_is_approved():
+    book = AliasBook()
+    book.propose("ปรินเตอร์", CASE, "พิมพ์", by="a")
+    assert book.propose("ปรินเตอร์", CASE, "พิมพ์", by="b") == []
+    book.approve(book.pending()[0]["id"], "z")
+    assert book.propose("ปรินเตอร์", CASE, "พิมพ์", by="a") == []
+
+
+def test_approving_one_alias_does_not_change_other_departments_or_leak_cases():
+    book = AliasBook()
+    sim = SimilarCases(book.approved)
+    sim.add(ticket_id=1, dept="accounting", title="ปรินเตอร์ใบแจ้งหนี้ไม่ออก", resolution="เปลี่ยนเครื่องพิมพ์ปลายทาง", reviewed=True)
+    book.propose("ปรินเตอร์", CASE, "พิมพ์", by="a"); book.approve(book.pending()[0]["id"], "z")
+    assert sim.find("sales", "ปรินเตอร์ใบแจ้งหนี้ไม่ออก เครื่องพิมพ์") == []
