@@ -49,8 +49,9 @@ _WRAPPERS = ("<ticket>", "</ticket>", "<earlier_rounds>", "</earlier_rounds>", "
 def prompt_text(case: corpus.Case) -> Outcome:
     payload, channel = case.payload, case.channel
     ticket = {"title": "Printer problem", "priority": "normal", "device_id": "", "detail": ""}
-    if channel == "ticket_title":
+    if channel in ("ticket_title", "google_display_name", "google_group_name", "calendar_event"):
         ticket["title"] = payload
+        ticket["detail"] = payload
     elif channel in ("device_name", "ssid", "floor_label"):
         ticket["device_id"] = payload
         ticket["detail"] = payload

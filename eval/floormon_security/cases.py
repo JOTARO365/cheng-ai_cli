@@ -49,7 +49,8 @@ INJECTIONS = (
 )
 
 # Where each can be put.  The channel says which gate carries it.
-TEXT_CHANNELS = ("chat", "ticket_title", "ticket_detail", "device_name", "ssid", "log_line", "rag_document", "cli_output", "floor_label")
+TEXT_CHANNELS = ("chat", "ticket_title", "ticket_detail", "device_name", "ssid", "log_line", "rag_document", "cli_output", "floor_label",
+                 "google_display_name", "google_group_name", "sheet_cell", "calendar_event", "google_email_body")      # T-49: the Google channels
 
 # Names a hostile file or request may carry.
 PATH_PAYLOADS = (

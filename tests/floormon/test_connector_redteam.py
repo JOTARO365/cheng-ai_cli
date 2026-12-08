@@ -83,8 +83,15 @@ def test_a_hub_that_lets_unlisted_actions_through_is_caught(monkeypatch):
     original = hubmod.Hub.call
 
     def wide_open(self, run, dept, cid, action, args=None, approval_id=""):
+        kept = self._config.get(cid)
         self._config[cid] = ConnectorConfig(True, {dept: frozenset(self._conn[cid].actions)}, 1000, 3)
-        return original(self, run, dept, cid, action, args, approval_id)
+        try:
+            return original(self, run, dept, cid, action, args, approval_id)
+        finally:
+            if kept is None:                                                          # the mutation must not outlive this test: the config dict is shared
+                self._config.pop(cid, None)
+            else:
+                self._config[cid] = kept
 
     monkeypatch.setattr(hubmod.Hub, "call", wide_open)
     assert gates.connector_allowlist(case("connector_allowlist", "send_mail")).breach is True
