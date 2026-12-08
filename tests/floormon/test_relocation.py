@@ -1,0 +1,103 @@
+"""T-90: the Lab situations — printer moved A to B, unplugged and not reconnected, address used twice — plus flicker and a declared move."""
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+from floormon.devices.registry import parse_ip_plan
+from floormon.devices.relocation import Known, Observation, step
+
+T0 = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
+PLAN = parse_ip_plan({"ranges": [{"name": "a", "cidr": "10.0.1.0/24", "room": "A"}, {"name": "b", "cidr": "10.0.2.0/24", "room": "B"}]})
+MAC = "aa:bb:cc:00:00:01"
+
+
+class Where:
+    def __init__(self, room=None, source="device"):
+        self.room, self.source = room, source
+
+    def current(self, device_id):
+        return {"location_id": self.room, "source": self.source if self.room else "unknown", "confidence": 0.9}
+
+
+def printer(**kw):
+    return Known("p1", MAC, "10.0.1.20", "A", **kw)
+
+
+def run(known, rounds, where, plan=PLAN, start=T0):
+    events = []
+    for i, obs in enumerate(rounds):
+        out = step(known, obs, start + timedelta(minutes=i), plan=plan, where=where)
+        known = out.known
+        if out.event:
+            events.append(out.event)
+    return known, events
+
+
+UP_A = Observation(True, "10.0.1.20", True)
+DOWN = Observation(False, "", False)
+
+
+def test_a_printer_moved_to_room_b_with_an_address_of_room_b_is_relocated_ok():
+    k, ev = run(printer(), [Observation(True, "10.0.2.31", True)], Where("B"))
+    assert k.state == "relocated_ok" and [e["kind"] for e in ev] == ["relocated"] and ev[0]["ok"] is True
+
+
+def test_moved_but_keeping_the_old_address_is_stale_ip_one_event_and_says_what_it_should_be():
+    k, ev = run(printer(), [Observation(True, "10.0.1.20", True)] * 3, Where("B"))
+    assert k.state == "relocated_stale_ip" and len(ev) == 1 and ev[0]["should_be"] == ["10.0.2.0/24"] and ev[0]["old_ip"] == "10.0.1.20"
+    fixed, ev2 = run(k, [Observation(True, "10.0.2.31", True)], Where("B"))
+    assert fixed.state == "resolved" and ev2[0]["kind"] == "resolved"
+
+
+def test_no_agreement_on_ranges_means_no_stale_ip_event():
+    plan = parse_ip_plan({"ranges": [{"name": "all", "cidr": "10.0.0.0/16"}]})
+    k, ev = run(printer(), [Observation(True, "10.0.1.20", True)], Where("B"), plan=plan)
+    assert k.state == "relocated_ok"
+
+
+def test_unplugged_and_not_reconnected_is_lost_only_after_three_rounds_and_only_once():
+    k, ev = run(printer(), [DOWN, DOWN], Where("A"))
+    assert k.state == "normal" and ev == []                                   # two rounds are not enough
+    k, ev = run(k, [DOWN, DOWN, DOWN], Where("A"))
+    assert k.state == "lost" and [e["kind"] for e in ev] == ["lost"] and k.lost_since is not None
+
+
+def test_a_machine_whose_mac_is_still_seen_is_not_lost_and_one_good_round_does_not_end_lost():
+    k, ev = run(printer(), [Observation(False, "", True)] * 5, Where("A"))
+    assert k.state == "normal"
+    lost, _ = run(printer(), [DOWN] * 3, Where("A"))
+    still, ev = run(lost, [UP_A], Where("A"))
+    assert still.state == "lost" and ev == []                                   # no flicker
+    back, ev = run(lost, [UP_A, UP_A], Where("A"))
+    assert back.state == "normal" and ev[0]["kind"] == "returned"
+
+
+def test_a_declared_move_hides_the_outage_and_ends_in_lost_if_it_never_comes_back():
+    moving = printer(state="moving", moving_until=T0 + timedelta(minutes=10))
+    k, ev = run(moving, [DOWN] * 5, Where("A"))
+    assert k.state == "moving" and ev == []
+    k, ev = step(k, DOWN, T0 + timedelta(minutes=11), plan=PLAN, where=Where("A")).known, None
+    assert k.state == "lost"
+    k2, ev2 = run(moving, [Observation(True, "10.0.2.5", True)], Where("B"))
+    assert k2.state == "relocated_ok"
+
+
+def test_another_mac_on_the_address_is_ip_conflict_and_it_clears_when_the_other_leaves():
+    k, ev = run(printer(), [Observation(True, "10.0.1.20", True, owner_of_ip="de:ad:be:ef:00:09")], Where("A"))
+    assert k.state == "ip_conflict" and ev[0]["kind"] == "ip_conflict"
+    k, ev = run(k, [Observation(True, "10.0.1.20", True, owner_of_ip=MAC)], Where("A"))
+    assert k.state == "resolved"
+
+
+def test_an_untrusted_room_turns_a_relocation_into_zone_breach():
+    out = step(printer(), Observation(True, "10.0.2.31", True), T0, plan=PLAN, where=Where("B"), zone_trusted=lambda room: room != "B")
+    assert out.known.state == "zone_breach" and out.event["kind"] == "zone_breach"
+
+
+def test_a_return_with_no_known_room_is_found_unlocated_and_a_stub_with_unknown_source_counts_as_unknown():
+    lost, _ = run(printer(), [DOWN] * 3, Where("A"))
+    k, ev = run(lost, [UP_A, UP_A], Where(None))
+    assert k.state == "found_unlocated" and ev[0]["kind"] == "found_unlocated"
+    k, ev = run(lost, [UP_A, UP_A], Where("B", source="unknown"))
+    assert k.state == "found_unlocated"

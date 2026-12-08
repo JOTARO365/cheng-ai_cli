@@ -33,6 +33,7 @@ class Range:
     purpose: str
     dept: str
     reserved: frozenset
+    room: str = ""                     # the room this range belongs to, when the company has such an agreement
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,10 @@ def parse_ip_plan(data: object, *, real_subnets: Callable[[], list[str]] | None 
         purpose, dept = row.get("purpose", ""), row.get("dept", "")
         if not isinstance(purpose, str) or not isinstance(dept, str) or len(purpose) > 80 or len(dept) > 32:
             raise PlanError("text_bad", name)
-        out.append(Range(name, net, purpose, dept, frozenset(reserved)))
+        room = row.get("room", "")
+        if not isinstance(room, str) or len(room) > 64:
+            raise PlanError("text_bad", name)
+        out.append(Range(name, net, purpose, dept, frozenset(reserved), room))
     for i, a in enumerate(out):
         for b in out[i + 1:]:
             if a.net.version == b.net.version and a.net.overlaps(b.net):
