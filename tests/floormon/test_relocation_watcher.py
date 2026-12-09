@@ -69,3 +69,17 @@ def test_a_row_without_an_address_or_with_a_broken_id_is_skipped_and_one_bad_rou
     rows += [{"id": "", "ip": "10.0.1.9", "status": "OK"}, {"id": "pc-2", "ip": "", "status": "OK"}, {"id": None, "ip": "1.1.1.1", "status": "OK"}, {"id": "pc-3", "ip": "10.0.1.7", "status": "OK"}]
     where.room = "room-a"
     assert w.check() == [] and w.state_of("pc-3") == "normal"
+
+
+def test_a_ticket_desk_that_raises_does_not_stop_the_other_devices_of_the_round():
+    w, desk, where, rows, now = make(watch_ids=("pc-1", "pc-2"))
+    rows.append({"id": "pc-2", "name": "PC 2", "kind": "pc", "ip": "10.0.1.6", "status": "OK"})
+    where.room = "room-a"
+    w.check()
+
+    def boom(*a, **k):
+        raise RuntimeError("desk down")
+    w._tickets.ensure = boom
+    where.room = "room-b"
+    got = w.check()
+    assert sorted(g["device_id"] for g in got) == ["pc-1", "pc-2"] and all(g["ticket"] == {"error": "ticket_failed"} for g in got)

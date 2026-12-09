@@ -51,6 +51,9 @@ class RelocationWatcher:
                 ticket = self._tickets.ensure(device_id, result.event, name=row.get("name", ""), kind=row.get("kind", ""), plan=self._plan(), ot=known.ot)
             except MoveTicketError as err:
                 ticket = {"error": err.code}
+            except Exception:  # noqa: BLE001 - a broken ticket desk must not drop the other devices of this round
+                log.exception("relocation: ticket for %s failed", device_id[:64])
+                ticket = {"error": "ticket_failed"}
             out.append({"device_id": device_id, "event": result.event, "ticket": ticket})
         return out
 
