@@ -1,0 +1,93 @@
+"""Where the relocation checker's memory (T-90 `Known`) is kept between restarts: the `fm_device` row of each device (migration 202612080002), and the history of events in
+`fm_device_event` (INSERT-only).  Two stores with the same four methods: MemoryStore (tests, the lab) and PgStore.
+
+Only what the checker owns is written: state, expected room/address, last seen address/room, lost/moving times, the miss/answer counters and stale_told.  What a person sets (`ot`,
+`ticket_on_move`, `mac`, `ip_assignment`) is read, never overwritten.  Nothing is written to the network from here."""
+from __future__ import annotations
+
+import ipaddress
+import json
+import re
+from dataclasses import replace
+from datetime import datetime
+from typing import Any
+
+from floormon.devices.relocation import STATES, Known
+
+EVENT_KINDS = frozenset({"lost", "found", "relocated", "ip_mismatch", "ip_conflict", "resolved", "moving", "declared", "zone_breach", "returned", "zone_cleared", "found_unlocated"})
+_KIND = re.compile(r"[a-z_]{2,24}")
+_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+_MAC = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
+
+
+def durable(known: Known) -> tuple:
+    """What is worth a write: the counters are saved along with a change of this, not on their own (a restart may forget a miss or two, never a state)."""
+    return (known.state, known.expected_ip, known.expected_room, known.last_seen_ip, known.last_seen_room, known.lost_since, known.moving_until, known.stale_told)
+
+
+def _ip(value: str) -> str | None:
+    try:
+        return str(ipaddress.ip_address(value)) if value else None
+    except ValueError:
+        return None
+
+
+def _clip(text: object, limit: int) -> str:
+    return "".join(c if c.isprintable() else " " for c in str(text or ""))[:limit]
+
+
+class MemoryStore:
+    def __init__(self) -> None:
+        self.rows: dict[str, Known] = {}
+        self.events: list[tuple[str, dict, datetime]] = []
+
+    def load(self) -> dict[str, Known]:
+        return dict(self.rows)
+
+    def save(self, known: Known, *, name: str = "", kind: str = "") -> None:
+        self.rows[known.device_id] = known
+
+    def add_event(self, device_id: str, event: dict, at: datetime) -> None:
+        self.events.append((device_id, event, at))
+
+
+class PgStore:
+    def __init__(self, pool: Any) -> None:
+        self._pool = pool
+
+    def ready(self) -> bool:
+        with self._pool.connection() as conn:
+            return bool(conn.execute("SELECT to_regclass('fm_device') AS t").fetchone()["t"])
+
+    def load(self) -> dict[str, Known]:
+        out: dict[str, Known] = {}
+        with self._pool.connection() as conn:
+            for r in conn.execute("SELECT device_id, mac, ot, state, expected_location_id, host(expected_ip) AS expected_ip, host(last_seen_ip) AS last_seen_ip, last_seen_location, "
+                                  "lost_since, moving_until, fails, oks, stale_told FROM fm_device").fetchall():
+                if r["state"] not in STATES:
+                    continue
+                out[r["device_id"]] = Known(r["device_id"], mac=r["mac"] or "", expected_ip=r["expected_ip"] or "", expected_room=r["expected_location_id"], state=r["state"],
+                                            moving_until=r["moving_until"], lost_since=r["lost_since"], fails=r["fails"], oks=r["oks"], ot=bool(r["ot"]),
+                                            last_seen_ip=r["last_seen_ip"] or "", last_seen_room=r["last_seen_location"], stale_told=bool(r["stale_told"]))
+        return out
+
+    def save(self, known: Known, *, name: str = "", kind: str = "") -> None:
+        if not _ID.fullmatch(known.device_id):
+            return
+        kind = kind if _KIND.fullmatch(str(kind)) else "unknown"
+        with self._pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO fm_device (device_id, name, kind, ot, state, expected_location_id, expected_ip, last_seen_ip, last_seen_location, lost_since, moving_until, fails, oks, stale_told) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "ON CONFLICT (device_id) DO UPDATE SET name = EXCLUDED.name, kind = EXCLUDED.kind, state = EXCLUDED.state, expected_location_id = EXCLUDED.expected_location_id, "
+                "expected_ip = EXCLUDED.expected_ip, last_seen_ip = EXCLUDED.last_seen_ip, last_seen_location = EXCLUDED.last_seen_location, lost_since = EXCLUDED.lost_since, "
+                "moving_until = EXCLUDED.moving_until, fails = EXCLUDED.fails, oks = EXCLUDED.oks, stale_told = EXCLUDED.stale_told, updated = now()",
+                (known.device_id, _clip(name, 120), kind, known.ot, known.state, _clip(known.expected_room, 64), _ip(known.expected_ip), _ip(known.last_seen_ip),
+                 _clip(known.last_seen_room, 64), known.lost_since, known.moving_until, min(known.fails, 1000), min(known.oks, 1000), known.stale_told))
+
+    def add_event(self, device_id: str, event: dict, at: datetime) -> None:
+        kind = event.get("kind") if isinstance(event, dict) else None
+        if kind not in EVENT_KINDS or not _ID.fullmatch(device_id):
+            return
+        with self._pool.connection() as conn:
+            conn.execute("INSERT INTO fm_device_event (device_id, kind, at, detail) VALUES (%s, %s, %s, %s::jsonb)", (device_id, kind, at, json.dumps(event, default=str)[:4000] if len(json.dumps(event, default=str)) <= 4000 else "{}"))

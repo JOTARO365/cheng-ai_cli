@@ -144,3 +144,48 @@ def test_the_device_event_notice_renders_in_both_languages():
     from floormon.work.notices import render
     for lang in ("th", "en"):
         assert render("device_event", {"title": "ย้ายที่แล้ว: PC 1", "detail": "จาก a ไป b", "device": "pc-1"}, lang) == ("ย้ายที่แล้ว: PC 1", "จาก a ไป b")
+
+
+def _with_store(store, **kw):
+    w, desk, where, rows, now = make()
+    w._store, w._loaded = store, False
+    return w, desk, where, rows, now
+
+
+def test_a_restart_does_not_forget_a_lost_device_and_every_event_is_in_the_history():
+    from floormon.devices.relocation.store import MemoryStore
+    store = MemoryStore()
+    w, desk, where, rows, now = _with_store(store)
+    where.room = "room-a"
+    w.check()
+    rows[0]["status"] = "DOWN"
+    for _ in range(3):
+        w.check()
+    assert w.state_of("pc-1") == "lost" and store.rows["pc-1"].state == "lost" and [e[1]["kind"] for e in store.events] == ["lost"]
+    again, *_ = _with_store(store)                                              # the server starts again
+    again._rows = lambda: rows
+    again.check()
+    assert again.state_of("pc-1") == "lost"
+
+
+def test_nothing_is_written_until_the_old_state_has_been_read_and_a_failing_store_does_not_stop_the_round():
+    from floormon.devices.relocation.store import MemoryStore
+
+    class Down(MemoryStore):
+        up = False
+
+        def load(self):
+            if not self.up:
+                raise RuntimeError("database down")
+            return super().load()
+
+        def save(self, *a, **k):
+            raise RuntimeError("database down")
+    store = Down()
+    store.rows["pc-1"] = __import__("floormon.devices.relocation", fromlist=["Known"]).Known("pc-1", state="lost", expected_ip="10.0.1.5")
+    w, desk, where, rows, now = _with_store(store)
+    where.room = "room-a"
+    assert w.check() == [] and w._loaded is False and w.state_of("pc-1") == "normal"    # still memory-only, and no write happened (save would have raised)
+    store.up = True
+    w.check()
+    assert w._loaded is True and w.state_of("pc-1") == "lost"  # the old row was read (one answer is not a return); save failing is only logged
