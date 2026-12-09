@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable
 
 from floormon.devices.relocation import Known, Observation, step
+from floormon.devices.relocation.notice import build_notice
 from floormon.devices.relocation.tickets import MoveTicketError, MoveTickets
 
 log = logging.getLogger(__name__)
@@ -63,17 +64,29 @@ class RelocationWatcher:
             except Exception:  # noqa: BLE001 - a broken ticket desk must not drop the other devices of this round
                 log.exception("relocation: ticket for %s failed", device_id[:64])
                 ticket = {"error": "ticket_failed"}
-            out.append({"device_id": device_id, "event": result.event, "ticket": ticket})
+            try:
+                note = build_notice(result.event, name=row.get("name", ""), kind=row.get("kind", ""), plan=self._plan(), ot=known.ot)
+            except Exception:  # noqa: BLE001 - the message is extra; the event and its ticket stand without it
+                log.exception("relocation: message for %s failed", device_id[:64])
+                note = {"subject": "", "lines": []}
+            out.append({"device_id": device_id, "event": result.event, "ticket": ticket, "notice": note})
         return out
 
 
-async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC) -> None:
+async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: Callable[[str, dict], Any] | None = None) -> None:
+    """Runs a round every `every` seconds.  `tell("device_event", {"title", "detail", "device"})` hands each event's message to e-mail/chat (it must return quickly)."""
     import asyncio
     failing = False
     while True:
         try:
             for item in await asyncio.to_thread(watcher.check):
                 log.info("relocation: %s %s", item["device_id"][:64], item["event"].get("kind"))
+                note = item.get("notice") or {}
+                if tell is not None and note.get("subject"):
+                    try:
+                        tell("device_event", {"title": note["subject"], "detail": " · ".join(note.get("lines") or []), "device": item["device_id"]})
+                    except Exception:  # noqa: BLE001 - a channel trouble must not stop the watch
+                        log.exception("relocation: message could not be handed on")
             failing = False
         except Exception:  # noqa: BLE001 - keep watching
             if not failing:

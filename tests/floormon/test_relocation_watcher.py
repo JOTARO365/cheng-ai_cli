@@ -117,3 +117,30 @@ def test_another_machine_on_the_address_of_a_device_with_a_declared_mac_is_an_ip
     rows[0]["mac"] = "AA-BB-CC-00-00-01"
     got = w.check()
     assert asked == ["10.0.1.5"] and [g["event"]["kind"] for g in got] == ["ip_conflict"] and len(desk.rows) == 1
+
+
+def test_each_event_is_handed_to_the_channels_once_with_its_message_and_a_failing_channel_does_not_stop_the_watch():
+    import asyncio
+    from floormon.devices.relocation.watcher import watch
+    w, desk, where, rows, now = make()
+    where.room = "room-a"
+    w.check()
+    where.room = "room-b"
+    told = []
+
+    def tell(kind, params):
+        told.append((kind, params))
+        raise RuntimeError("chat down")
+
+    async def go():
+        task = asyncio.create_task(watch(w, every=0.01, tell=tell))
+        await asyncio.sleep(0.1)
+        task.cancel()
+    asyncio.run(go())
+    assert len(told) == 1 and told[0][0] == "device_event" and told[0][1]["device"] == "pc-1" and "PC 1" in told[0][1]["title"] and told[0][1]["detail"]
+
+
+def test_the_device_event_notice_renders_in_both_languages():
+    from floormon.work.notices import render
+    for lang in ("th", "en"):
+        assert render("device_event", {"title": "ย้ายที่แล้ว: PC 1", "detail": "จาก a ไป b", "device": "pc-1"}, lang) == ("ย้ายที่แล้ว: PC 1", "จาก a ไป b")

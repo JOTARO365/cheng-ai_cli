@@ -34,6 +34,7 @@ _TEXT = {
         "wo_escalated": ("ช่างเรียกคนช่วย ใบงาน {wo}", "{by} · อุปกรณ์ {device}"),
         "move_returned": ("เครื่องที่ย้ายกลับมาแล้ว: {device}", "ย้ายไป {room} · IP {ip} · ตรวจ IP และแก้ผัง"),
         "move_missing": ("ยังไม่กลับมาหลังการย้าย: {device}", "ย้ายไป {room} และเลยเวลาที่คาดไว้"),
+        "device_event": ("{title}", "{detail}"),
         "digest": ("สรุปงาน IT {date}", "แจ้งใหม่ {opened} · ปิด {closed} · ค้าง {open} (เกินกำหนด {overdue}) · เหตุการณ์ใหม่ {incidents} · รูปแบบที่เกิดซ้ำ {signals}"),
         "digest_quiet": ("สรุปงาน IT {date}", "วันนี้ไม่มีเคสใหม่ · ค้าง {open} (เกินกำหนด {overdue}) · รูปแบบที่เกิดซ้ำ {signals}"),
         "codes": {"backup_late": "ไม่มีไฟล์สำรองใหม่ตามกำหนด", "backup_none": "ไม่พบไฟล์สำรอง", "backup_empty": "ไฟล์สำรองล่าสุดว่างเปล่า", "backup_small": "ไฟล์สำรองล่าสุดเล็กผิดปกติ", "restore_due": "ถึงกำหนดทดสอบกู้คืน", "folder_unreachable": "เปิดโฟลเดอร์ไม่ได้", "share_not_local": "แชร์นี้ไม่ได้อยู่ในวง LAN จึงไม่เปิด", "cert_soon": "ใบรับรองใกล้หมดอายุ", "cert_expired": "ใบรับรองหมดอายุแล้ว", "unreachable": "ต่อไม่ได้", "port_closed": "พอร์ตไม่รับการเชื่อมต่อ", "dns_no_answer": "แปลงชื่อไม่ได้", "dns_unexpected": "ชื่อชี้ไปคนละที่อยู่", "date_soon": "ใกล้ถึงวันหมดอายุ", "date_passed": "เลยวันหมดอายุแล้ว", "no_reply_in_time": "ไม่ตอบในเวลา"},
@@ -63,6 +64,7 @@ _TEXT = {
         "wo_escalated": ("Help wanted, work order {wo}", "{by} · device {device}"),
         "move_returned": ("A moved device is back: {device}", "moved to {room} · address {ip} · check it and update the floor plan"),
         "move_missing": ("Not back after a move: {device}", "moving to {room}, past the expected time"),
+        "device_event": ("{title}", "{detail}"),             # the text is written by the relocation checker (Thai)
         "digest": ("IT summary {date}", "new {opened} · closed {closed} · waiting {open} (overdue {overdue}) · new incidents {incidents} · repeated patterns {signals}"),
         "digest_quiet": ("IT summary {date}", "no new case today · waiting {open} (overdue {overdue}) · repeated patterns {signals}"),
         "codes": {"backup_late": "no new backup in time", "backup_none": "no backup file found", "backup_empty": "the newest backup is empty", "backup_small": "the newest backup is unusually small", "restore_due": "a restore test is due", "folder_unreachable": "the folder cannot be opened", "share_not_local": "the share is not on the local network and is not opened", "cert_soon": "the certificate runs out soon", "cert_expired": "the certificate has expired", "unreachable": "cannot connect", "port_closed": "the port does not accept connections", "dns_no_answer": "the name does not resolve", "dns_unexpected": "the name points somewhere else", "date_soon": "the date is near", "date_passed": "the date has passed", "no_reply_in_time": "no reply in time"},
