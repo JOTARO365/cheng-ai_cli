@@ -38,13 +38,19 @@ class RelocationWatcher:
             device_id, ip, status = row.get("id"), row.get("ip") or "", row.get("status")
             if not isinstance(device_id, str) or not device_id or not ip or status not in ANSWERING | {"DOWN"}:
                 continue
-            known = self._known.get(device_id) or Known(device_id, expected_ip=ip, ot=self._ot(device_id))
+            if status == "DOWN" and row.get("sleeps") is True:
+                continue                                                        # a device that sleeps when idle: silence is not a miss
+            ot = bool(row.get("ot")) or self._ot(device_id)
+            known = self._known.get(device_id) or Known(device_id, expected_ip=ip)
+            known = replace(known, ot=ot)
+            if known.state in ("normal", "resolved") and known.expected_ip != ip:
+                known = replace(known, expected_ip=ip)                          # the row's address is the plan's: an edit there is not a move
             try:
                 result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip), now, plan=self._plan(), where=self._where, zone_trusted=self._zone)
             except Exception:  # noqa: BLE001 - one device must not stop the round
                 log.exception("relocation: %s skipped this round", device_id[:64])
                 continue
-            self._known[device_id] = replace(result.known, ot=known.ot)
+            self._known[device_id] = result.known
             if result.event is None:
                 continue
             try:

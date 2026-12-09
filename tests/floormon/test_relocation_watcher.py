@@ -83,3 +83,25 @@ def test_a_ticket_desk_that_raises_does_not_stop_the_other_devices_of_the_round(
     where.room = "room-b"
     got = w.check()
     assert sorted(g["device_id"] for g in got) == ["pc-1", "pc-2"] and all(g["ticket"] == {"error": "ticket_failed"} for g in got)
+
+
+def test_a_sleeping_device_is_not_counted_lost_and_an_edit_of_its_address_in_the_plan_is_followed():
+    w, desk, where, rows, now = make()
+    where.room = "room-a"
+    w.check()
+    rows[0]["sleeps"], rows[0]["status"] = True, "DOWN"
+    assert [w.check() for _ in range(5)] == [[]] * 5 and w.state_of("pc-1") == "normal"
+    rows[0]["sleeps"], rows[0]["status"], rows[0]["ip"] = False, "OK", "10.0.1.99"
+    w.check()
+    assert w._known["pc-1"].expected_ip == "10.0.1.99"
+    where.room = "room-b"
+    assert w.check()[0]["event"]["old_ip"] == "10.0.1.99"
+
+
+def test_the_ot_flag_of_a_row_reaches_the_event():
+    w, desk, where, rows, now = make()
+    rows[0]["ot"] = True
+    where.room = "room-a"
+    w.check()
+    where.room = "room-b"
+    assert w.check()[0]["event"]["ot"] is True
