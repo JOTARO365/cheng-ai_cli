@@ -17,7 +17,7 @@ import logging
 import sys
 from typing import Optional
 
-__all__ = ["arp_alive"]
+__all__ = ["arp_alive", "arp_owner"]
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +77,24 @@ def resolve_mac(address: ipaddress.IPv4Address, interface: int) -> Optional[byte
 
 def _resolve(address: ipaddress.IPv4Address, interface: int) -> bool:
     return resolve_mac(address, interface) is not None
+
+
+def arp_owner(host: str) -> str:
+    """The hardware address (aa:bb:cc:dd:ee:ff) that answers a fresh ARP request for *host*, or "" when it cannot be told.
+
+    Same limits as arp_alive (Windows, on-link IPv4 only).  A fresh request, never the cache: an old entry cannot name a machine that is gone."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        address = ipaddress.IPv4Address(host)
+        if address.is_loopback or address.is_multicast or address.is_unspecified:
+            return ""
+        interface = _direct_interface(address)
+        mac = resolve_mac(address, interface) if interface is not None else None
+        return ":".join(f"{b:02x}" for b in mac) if mac and len(mac) == 6 else ""
+    except (ValueError, OSError, AttributeError) as exc:
+        log.debug("arp: cannot name the owner of %s: %s", host, exc)
+        return ""
 
 
 def arp_alive(host: str) -> Optional[bool]:

@@ -105,3 +105,15 @@ def test_the_ot_flag_of_a_row_reaches_the_event():
     w.check()
     where.room = "room-b"
     assert w.check()[0]["event"]["ot"] is True
+
+
+def test_another_machine_on_the_address_of_a_device_with_a_declared_mac_is_an_ip_conflict_and_a_device_without_one_is_never_asked():
+    asked = []
+    w, desk, where, rows, now = make()
+    where.room = "room-a"
+    w._owner = lambda ip: asked.append(ip) or "aa:bb:cc:00:00:02"
+    w.check()
+    assert asked == []                                                          # no MAC entered by a person: nothing to compare, no ARP sent
+    rows[0]["mac"] = "AA-BB-CC-00-00-01"
+    got = w.check()
+    assert asked == ["10.0.1.5"] and [g["event"]["kind"] for g in got] == ["ip_conflict"] and len(desk.rows) == 1

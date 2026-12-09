@@ -21,9 +21,9 @@ ANSWERING = frozenset({"OK", "WARN"})
 
 class RelocationWatcher:
     def __init__(self, rows: Callable[[], list[dict]], where: Any, tickets: MoveTickets, *, plan: Callable[[], Any] = lambda: None,
-                 zone_trusted: Callable[[str], bool] = lambda room: True, ot: Callable[[str], bool] = lambda device_id: False,
+                 zone_trusted: Callable[[str], bool] = lambda room: True, owner_of: Callable[[str], str] = lambda ip: "", ot: Callable[[str], bool] = lambda device_id: False,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
-        self._rows, self._where, self._tickets, self._plan, self._zone, self._ot, self._clock = rows, where, tickets, plan, zone_trusted, ot, clock
+        self._rows, self._where, self._tickets, self._plan, self._zone, self._owner, self._ot, self._clock = rows, where, tickets, plan, zone_trusted, owner_of, ot, clock
         self._known: dict[str, Known] = {}
 
     def state_of(self, device_id: str) -> str:
@@ -43,10 +43,13 @@ class RelocationWatcher:
             ot = bool(row.get("ot")) or self._ot(device_id)
             known = self._known.get(device_id) or Known(device_id, expected_ip=ip)
             known = replace(known, ot=ot)
+            if not known.mac and isinstance(row.get("mac"), str):
+                known = replace(known, mac=row["mac"].strip().lower().replace("-", ":"))    # only a MAC a person entered; never learned from the network
             if known.state in ("normal", "resolved") and known.expected_ip != ip:
                 known = replace(known, expected_ip=ip)                          # the row's address is the plan's: an edit there is not a move
             try:
-                result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip), now, plan=self._plan(), where=self._where, zone_trusted=self._zone)
+                owner = self._owner(ip) if status in ANSWERING and known.mac else ""         # asked only when there is a MAC to compare with
+                result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip, owner_of_ip=owner), now, plan=self._plan(), where=self._where, zone_trusted=self._zone)
             except Exception:  # noqa: BLE001 - one device must not stop the round
                 log.exception("relocation: %s skipped this round", device_id[:64])
                 continue
