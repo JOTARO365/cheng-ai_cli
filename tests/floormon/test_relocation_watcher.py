@@ -107,13 +107,13 @@ def test_the_ot_flag_of_a_row_reaches_the_event():
     assert w.check()[0]["event"]["ot"] is True
 
 
-def test_another_machine_on_the_address_of_a_device_with_a_declared_mac_is_an_ip_conflict_and_a_device_without_one_is_never_asked():
+def test_another_machine_on_the_address_of_a_device_with_a_declared_mac_is_an_ip_conflict_and_without_a_store_a_device_with_no_mac_is_never_asked():
     asked = []
     w, desk, where, rows, now = make()
     where.room = "room-a"
     w._owner = lambda ip: asked.append(ip) or "aa:bb:cc:00:00:02"
     w.check()
-    assert asked == []                                                          # no MAC entered by a person: nothing to compare, no ARP sent
+    assert asked == []                                                          # no MAC, nowhere to keep one: nothing to compare, no ARP sent
     rows[0]["mac"] = "AA-BB-CC-00-00-01"
     got = w.check()
     assert asked == ["10.0.1.5"] and [g["event"]["kind"] for g in got] == ["ip_conflict"] and len(desk.rows) == 1
@@ -189,3 +189,47 @@ def test_nothing_is_written_until_the_old_state_has_been_read_and_a_failing_stor
     store.up = True
     w.check()
     assert w._loaded is True and w.state_of("pc-1") == "lost"  # the old row was read (one answer is not a return); save failing is only logged
+
+
+def _learning(owner_mac):
+    from floormon.devices.relocation.store import MemoryStore
+    store = MemoryStore()
+    w, desk, where, rows, now = _with_store(store)
+    where.room = "room-a"
+    answer = [owner_mac]
+    w._owner = lambda ip: answer[0]
+    return w, store, answer, desk, rows, now
+
+
+def test_the_first_mac_that_answers_is_kept_and_a_different_one_later_is_an_ip_conflict():
+    w, store, answer, desk, rows, now = _learning("a4:bb:cc:00:00:01")
+    w.check()                                                                   # row made by the first save, then the MAC is learned in the next round
+    w.check()
+    assert store.rows["pc-1"].mac == "a4:bb:cc:00:00:01"
+    answer[0] = "a4:bb:cc:00:00:99"
+    assert [g["event"]["kind"] for g in w.check()] == ["ip_conflict"]
+
+
+def test_a_randomised_mac_is_never_learned_and_a_mac_held_by_another_device_is_refused_and_a_silent_device_is_not_asked_every_round():
+    w, store, answer, desk, rows, now = _learning("02:bb:cc:00:00:01")          # locally administered bit: randomised
+    asked = []
+    w._owner = lambda ip: asked.append(ip) or answer[0]
+    w.check(); w.check()
+    assert store.rows["pc-1"].mac == "" and len(asked) == 1                     # not kept, and the next round did not ask again
+    now[0] += timedelta(minutes=11)
+    answer[0] = "a4:bb:cc:00:00:01"
+    from floormon.devices.relocation import Known
+    store.rows["pc-9"] = Known("pc-9", mac="a4:bb:cc:00:00:01")
+    w.check()
+    assert store.rows["pc-1"].mac == ""                                         # another device already holds it: one identity per MAC
+
+
+def test_the_ot_flag_in_the_device_table_is_read_every_round_and_can_be_cleared():
+    w, store, answer, desk, rows, now = _learning("")
+    w.check()
+    assert store.set_ot("pc-1", True) and store.set_ot("nobody", True) is False
+    w.check()
+    assert w._known["pc-1"].ot is True
+    store.set_ot("pc-1", False)
+    w.check()
+    assert w._known["pc-1"].ot is False

@@ -334,3 +334,42 @@ def test_restart_keeps_acknowledged_incidents():
     restarted.rebuild_cache({"sw-core"})
     assert restarted.process_status_changed(_event("sw-core", "DOWN")) == []
     assert len(store.list_incidents()) == 1
+
+
+class _RoleVerifier:
+    def __init__(self, role):
+        self.role = role
+
+    def verify(self, request):
+        return {"user_id": "u1", "role": self.role, "dept": "IT", "session_id": "s"}
+
+
+def _ot_client(role, flags):
+    from fastapi import FastAPI
+    from floormon.server.monitor_api import create_router
+    app = FastAPI()
+    app.include_router(create_router(store=_LabStore(), bus=Bus(), floor_data={"rooms": [], "devices": []}, user_floors=None, verifier=_RoleVerifier(role),
+                                     allowed_origins=frozenset({ORIGIN}), device_flags=flags))
+    return TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000))
+
+
+def _put(client, device, body, origin=ORIGIN):
+    return client.put(f"/api/v1/devices/{device}/ot", json=body, headers={"origin": origin})
+
+
+def test_only_the_owner_and_an_it_admin_can_set_the_ot_flag_and_only_for_a_known_device_with_a_real_boolean():
+    from floormon.devices.relocation import Known
+    from floormon.devices.relocation.store import MemoryStore
+    flags = MemoryStore()
+    flags.rows["plc-1"] = Known("plc-1")
+    for role in ("it_staff", "dept_member", "guest"):
+        assert _put(_ot_client(role, flags), "plc-1", {"ot": True}).status_code == 403
+    assert flags.rows["plc-1"].ot is False
+    for role in ("owner", "it_admin"):
+        assert _put(_ot_client(role, flags), "plc-1", {"ot": True}).status_code == 200 and flags.rows["plc-1"].ot is True
+        assert _put(_ot_client(role, flags), "plc-1", {"ot": False}).status_code == 200 and flags.rows["plc-1"].ot is False
+    admin = _ot_client("it_admin", flags)
+    assert _put(admin, "nobody", {"ot": True}).status_code == 404
+    assert _put(admin, "plc-1", {"ot": "yes"}).status_code == 400 and _put(admin, "plc-1", {"ot": 1}).status_code == 400 and _put(admin, "plc-1", {}).status_code == 400
+    assert _put(admin, "plc-1", {"ot": True}, origin="http://evil.example").status_code == 403
+    assert _put(_ot_client("it_admin", None), "plc-1", {"ot": True}).status_code == 503

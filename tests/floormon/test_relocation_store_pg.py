@@ -56,6 +56,10 @@ def test_the_checker_memory_survives_a_restart():
         store.save(Known("bad id!"), name="", kind="pc")                           # an id the table refuses is skipped, no error
         assert "bad id!" not in store.load()
 
+        assert store.set_mac("pc-1", "a4:bb:cc:00:00:01") is True and store.set_mac("pc-1", "a4:bb:cc:00:00:02") is False   # a MAC is kept once, by the first answer
+        assert store.set_mac("pc-2", "a4:bb:cc:00:00:01") is False and store.set_mac("pc-2", "not a mac") is False       # one identity per MAC
+        assert store.load()["pc-1"].mac == "a4:bb:cc:00:00:01"
+        assert store.set_ot("pc-1", False) is True and store.set_ot("nobody", True) is False and store.flags()["pc-1"] is False
         store.add_event("pc-1", {"kind": "lost", "why": "no_answer"}, T0)
         store.add_event("pc-1", {"kind": "not_a_kind"}, T0)                        # not in the history's list: skipped
         with pytest.raises(psycopg.errors.InsufficientPrivilege):

@@ -973,7 +973,8 @@ def create_app(
         app.include_router(_create_monitor_router(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,
-            irc_configured=irc_configured))
+            irc_configured=irc_configured,
+            device_flags=getattr(getattr(app.state, "relocation", None), "store", None)))
     if accounts is not None:
         # Before the mock routes: users and departments must be the real ones.
         from floormon.server.audit import AuditTrail

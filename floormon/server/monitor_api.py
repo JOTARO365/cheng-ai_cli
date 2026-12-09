@@ -3,6 +3,7 @@
     GET  /api/v1/devices                    every monitored device with its status
     GET  /api/v1/incidents/history          incidents of every state, newest first
                                             (?state=active: open and acknowledged only)
+    PUT  /api/v1/devices/{id}/ot            mark/unmark a control device (OT); owner and IT admin only
     POST /api/v1/incidents/{id}/ack         someone is looking at it
     POST /api/v1/incidents/{id}/close       close it by hand
     GET  /api/v1/notifications              where alerts go and whether they arrive
@@ -59,6 +60,9 @@ def incident_row(incident: Any, down: set[str]) -> dict:
 
 def active_incidents(store: Any, limit: int = HISTORY_MAX) -> list:
     return [i for state in ACTIVE for i in store.list_incidents(status=state, limit=limit)]
+
+
+OT_SETTERS = frozenset({"owner", "it_admin", "admin"})     # "a head and above" among the roles that exist (it_staff is below)
 
 
 def device_rows(floor_data: dict, user_floors: Any, store: Any) -> list[dict]:
@@ -124,6 +128,7 @@ def create_router(
     verifier: Any,
     allowed_origins: frozenset[str],
     irc_configured: bool = False,
+    device_flags: Any = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
@@ -153,6 +158,34 @@ def create_router(
             return _ok({"devices": device_rows(floor_data, user_floors, store)})
         except Exception as exc:  # noqa: BLE001 - e.g. the database is unreachable
             return _store_failed(exc)
+
+    @router.put("/devices/{device_id}/ot")
+    async def set_ot(device_id: str, request: Request) -> JSONResponse:
+        """A control device (OT) is reported at a higher level and never given advice about changing its address.  Setting it is a decision of a head of IT (owner, IT admin):
+        an IT staff account may look but not set.  The device must already be known to the relocation checker (it makes the row the first time it sees the device)."""
+        session, refused = _refuse(request, write=True)
+        if refused:
+            return refused
+        if session.get("role") not in OT_SETTERS:
+            return _err("forbidden", "only the owner or an IT admin may set this", 403)
+        if device_flags is None:
+            return _err("not_available", "the device table is not in use", 503)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        value = body.get("ot") if isinstance(body, dict) else None
+        if not isinstance(value, bool):
+            return _err("bad_request", "send {\"ot\": true} or {\"ot\": false}", 400)
+        try:
+            found = await asyncio.to_thread(device_flags.set_ot, device_id, value)
+        except Exception as exc:  # noqa: BLE001 - e.g. the database is unreachable
+            return _store_failed(exc)
+        if not found:
+            return _err("not_found", "the device is not known to the checker yet", 404)
+        log.info("AUDIT device_ot device=%s ot=%s by=%s", device_id[:64], value, session.get("user_id"))
+        await audit.record(request, session, "device_ot", device_id[:64], ot=value)
+        return _ok({"device_id": device_id, "ot": value})
 
     @router.get("/incidents/history")
     async def history(request: Request, limit: int = 50, state: str = "") -> JSONResponse:

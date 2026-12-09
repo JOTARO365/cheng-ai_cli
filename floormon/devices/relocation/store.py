@@ -50,6 +50,21 @@ class MemoryStore:
     def add_event(self, device_id: str, event: dict, at: datetime) -> None:
         self.events.append((device_id, event, at))
 
+    def flags(self) -> dict[str, bool]:
+        return {d: k.ot for d, k in self.rows.items()}
+
+    def set_ot(self, device_id: str, value: bool) -> bool:
+        if device_id not in self.rows:
+            return False
+        self.rows[device_id] = replace(self.rows[device_id], ot=bool(value))
+        return True
+
+    def set_mac(self, device_id: str, mac: str) -> bool:
+        if device_id not in self.rows or not _MAC.fullmatch(mac) or any(k.mac == mac for d, k in self.rows.items() if d != device_id):
+            return False
+        self.rows[device_id] = replace(self.rows[device_id], mac=mac)
+        return True
+
 
 class PgStore:
     def __init__(self, pool: Any) -> None:
@@ -85,9 +100,33 @@ class PgStore:
                 (known.device_id, _clip(name, 120), kind, known.ot, known.state, _clip(known.expected_room, 64), _ip(known.expected_ip), _ip(known.last_seen_ip),
                  _clip(known.last_seen_room, 64), known.lost_since, known.moving_until, min(known.fails, 1000), min(known.oks, 1000), known.stale_told))
 
+    def flags(self) -> dict[str, bool]:
+        """What a person set: which devices are control devices (OT)."""
+        with self._pool.connection() as conn:
+            return {r["device_id"]: bool(r["ot"]) for r in conn.execute("SELECT device_id, ot FROM fm_device").fetchall()}
+
+    def set_ot(self, device_id: str, value: bool) -> bool:
+        """False when the device has no row yet (the checker makes the row the first time it sees the device)."""
+        if not _ID.fullmatch(device_id):
+            return False
+        with self._pool.connection() as conn:
+            return conn.execute("UPDATE fm_device SET ot = %s, updated = now() WHERE device_id = %s", (bool(value), device_id)).rowcount == 1
+
+    def set_mac(self, device_id: str, mac: str) -> bool:
+        """False when the MAC is not well formed, the device has no row, or another device already holds this MAC (one identity per MAC)."""
+        from psycopg.errors import UniqueViolation
+        if not _ID.fullmatch(device_id) or not _MAC.fullmatch(mac):
+            return False
+        try:
+            with self._pool.connection() as conn:
+                return conn.execute("UPDATE fm_device SET mac = %s, updated = now() WHERE device_id = %s AND mac IS NULL", (mac, device_id)).rowcount == 1
+        except UniqueViolation:
+            return False
+
     def add_event(self, device_id: str, event: dict, at: datetime) -> None:
         kind = event.get("kind") if isinstance(event, dict) else None
         if kind not in EVENT_KINDS or not _ID.fullmatch(device_id):
             return
+        detail = json.dumps(event, default=str)
         with self._pool.connection() as conn:
-            conn.execute("INSERT INTO fm_device_event (device_id, kind, at, detail) VALUES (%s, %s, %s, %s::jsonb)", (device_id, kind, at, json.dumps(event, default=str)[:4000] if len(json.dumps(event, default=str)) <= 4000 else "{}"))
+            conn.execute("INSERT INTO fm_device_event (device_id, kind, at, detail) VALUES (%s, %s, %s, %s::jsonb)", (device_id, kind, at, detail if len(detail) <= 4000 else "{}"))
