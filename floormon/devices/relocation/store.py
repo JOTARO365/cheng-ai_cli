@@ -84,7 +84,8 @@ class MemoryStore:
             self.mac_meta.pop(device_id, None)
 
     def forget(self, device_id: str) -> None:
-        self.rows.pop(device_id, None)
+        if device_id in self.rows:                          # the OT mark stays (a person set it; losing it silently is the unsafe side)
+            self.rows[device_id] = Known(device_id, ot=self.rows[device_id].ot)
         self.mac_meta.pop(device_id, None)
 
     def macs(self) -> dict[str, str]:
@@ -198,9 +199,10 @@ class PgStore:
             conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, updated = now() WHERE device_id = %s", (device_id,))
 
     def forget(self, device_id: str) -> None:
-        """The device was taken off the plans: back to a blank row (events and tickets point at it, so the row stays)."""
+        """The device was taken off the plans: back to a blank row (events and tickets point at it, so the row stays).  The OT mark is kept: moving a device to
+        another floor takes it off the first one, and losing the mark silently is the unsafe side."""
         with self._pool.connection() as conn:
-            conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, ot = false, state = 'normal', "
+            conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, state = 'normal', "
                          "expected_location_id = '', expected_ip = NULL, last_seen_ip = NULL, last_seen_location = '', lost_since = NULL, moving_until = NULL, "
                          "fails = 0, oks = 0, stale_told = false, updated = now() WHERE device_id = %s", (device_id,))
 

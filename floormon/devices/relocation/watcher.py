@@ -7,6 +7,7 @@ are wired.  The checker's memory (Known) is kept in this object only: it starts 
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -27,16 +28,18 @@ class RelocationWatcher:
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), store: Any = None) -> None:
         self._rows, self._where, self._tickets, self._plan, self._zone, self._owner, self._ot, self._clock = rows, where, tickets, plan, zone_trusted, owner_of, ot, clock
         self._known: dict[str, Known] = {}
+        self._lock = threading.RLock()                                          # a round and forget() (another thread) must not cross
         self._store, self._loaded, self._store_failing = store, store is None, False
         self._ot_flags: dict[str, bool] = {}                                    # what a person set in the device table
         self._blank: set[str] = set()                                           # seen while the old state could not be read: they started from "normal", not from what was known
 
     def forget(self, device_ids: set[str]) -> None:
         """These devices were taken off a floor plan: what was known about them must not pass to a new device with the same id."""
-        for device_id in device_ids:
-            self._known.pop(device_id, None)
-            self._ot_flags.pop(device_id, None)
-            self._blank.discard(device_id)
+        with self._lock:                                                        # waits for a round that still has the old rows
+            for device_id in device_ids:
+                self._known.pop(device_id, None)
+                self._ot_flags.pop(device_id, None)
+                self._blank.discard(device_id)
 
     @property
     def store(self) -> Any:
@@ -66,6 +69,10 @@ class RelocationWatcher:
         self._keep("load", go)
 
     def check(self) -> list[dict]:
+        with self._lock:
+            return self._round()
+
+    def _round(self) -> list[dict]:
         """One round.  Returns what happened: {"device_id", "event", "ticket"} for each event (ticket is the ensure() answer, or {"error": code})."""
         out: list[dict] = []
         now = self._clock()

@@ -83,7 +83,7 @@ def test_the_checker_memory_survives_a_restart():
         store.drop_mac("pc-9")
         assert store.macs()["pc-9"] == "" and store.put_mac("pc-8", "a4:bb:cc:00:00:09", kind="pc") is True
         store.forget("pc-9")                                                       # taken off the plans: a blank row, no MAC, no OT
-        assert store.macs()["pc-9"] == "" and store.load()["pc-9"].state == "normal" and store.flags()["pc-9"] is False
+        assert store.macs()["pc-9"] == "" and store.load()["pc-9"].state == "normal" and store.flags()["pc-9"] is False                  # was never OT
         store.add_event("pc-1", {"kind": "lost", "why": "no_answer"}, T0)
         store.add_event("pc-1", {"kind": "not_a_kind"}, T0)                        # not in the history's list: skipped
         with pytest.raises(psycopg.errors.InsufficientPrivilege):

@@ -617,10 +617,10 @@ def create_app(
             book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins,
             granted=_rstore.granted if _rstore is not None else None))
         def _forget_devices(device_ids: set[str]) -> None:        # a person took them off a floor plan
-            app.state.addresses.forget(device_ids)
             checker = getattr(app.state, "relocation", None)
-            if checker is not None:
+            if checker is not None:                          # first: its running round must be over before the rows are cleared
                 checker.forget(device_ids)
+            app.state.addresses.forget(device_ids)
         if user_floors is not None:
             user_floors.on_removed = _forget_devices
         from floormon.assets.register import AssetBook as _AssetBook

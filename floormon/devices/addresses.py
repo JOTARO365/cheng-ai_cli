@@ -106,6 +106,7 @@ class AddressBook:
         self._clock = clock
         self.macs = macs                       # None: the MACs are kept in the file with the rest
         self._lock = threading.RLock()
+        self._to_forget: set[str] = set()      # removed devices the table could not be told about yet
         self._data: dict | None = None
         self._asked: dict[str, str] = {}       # what the last check heard, per device
         self._checked_at = ""
@@ -182,12 +183,25 @@ class AddressBook:
                 for part in ("known", "seen", "findings"):
                     book[part].pop(device_id, None)
                 self._asked.pop(device_id, None)
-                if self.macs is not None:
-                    try:
-                        self.macs.forget(device_id)
-                    except Exception as exc:  # noqa: BLE001 - the database is away
-                        log.warning("addresses: %s: could not be forgotten in the device table (%s)", device_id[:64], type(exc).__name__)
+                self._forget_in_table(device_id)
             self._save()
+
+    def _forget_in_table(self, device_id: str) -> None:
+        if self.macs is None:
+            return
+        try:
+            self.macs.forget(device_id)
+            self._to_forget.discard(device_id)
+        except Exception as exc:  # noqa: BLE001 - the database is away: tried again at the next check
+            self._to_forget.add(device_id)
+            log.warning("addresses: %s: could not be forgotten in the device table (%s)", device_id[:64], type(exc).__name__)
+
+    def _retry_forgetting(self, on_plans: set[str]) -> None:
+        for device_id in list(self._to_forget):
+            if device_id in on_plans:                   # drawn again meanwhile: it is not gone
+                self._to_forget.discard(device_id)
+            else:
+                self._forget_in_table(device_id)
 
     def _import_file(self, held: dict[str, dict]) -> None:
         """Once: what the file remembered before there was a table.  A MAC a person accepted wins over one the table only learned by itself.  The file is copied aside first."""
@@ -238,6 +252,9 @@ class AddressBook:
 
     def in_conflict(self, device_id: str) -> bool:
         """Other hardware is at this device's address right now (an open finding).  Read without the lock: web requests ask this and must not wait for a round."""
+        if self._data is None:
+            with self._lock:
+                self._book()                   # the first question after a start reads what was found before it
         data = self._data
         return data is not None and (data["findings"].get(device_id) or {}).get("kind") in ("shared", "changed", "other_device")
 
@@ -311,6 +328,10 @@ class AddressBook:
         with self._lock:
             book, new = self._book(), []
             on_plans = {d["id"] for d in self._rows() if d.get("source") == "user"}
+            # A plan may have been saved while the network was being asked: what was heard for a device that is gone, or has another address now, is dropped.
+            now_there = self._targets()
+            answers = {i: mac for i, mac in answers.items() if i in now_there and now_there[i]["ip"] == targets[i]["ip"]}
+            self._retry_forgetting(on_plans)
             self._read_macs()
             # Not on the plans now: leave it out of this round.  With a table its MAC stays there: a floor that is missing or unreadable is not a removal (see forget).
             for part in ("known", "seen", "findings"):

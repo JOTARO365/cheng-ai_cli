@@ -186,7 +186,7 @@ def test_missing_floors_never_wipe_the_table_only_taking_a_device_off_a_plan_doe
     assert w.mac() == "a4:bb:cc:00:00:01"
     w.book.forget({"pc-1"})
     w.watcher.forget({"pc-1"})
-    assert w.table.macs() == {} and w.table.flags() == {} and w.watcher.state_of("pc-1") == "normal"
+    assert w.mac() == "" and w.table.flags() == {"pc-1": True} and w.watcher.state_of("pc-1") == "normal"      # OT is kept
 
 
 def test_a_randomised_mac_on_the_address_is_a_conflict_that_the_checker_tells():
@@ -225,3 +225,34 @@ def test_saving_or_deleting_a_floor_forgets_only_what_was_taken_off(tmp_path):
         await floors.stop_all()
     asyncio.run(go())
     assert told[0] == {first} and told[1] == {"pc-2"}
+
+
+def test_a_device_removed_while_the_network_is_being_asked_is_not_learned_again():
+    w = World()
+    gone = []
+
+    def resolve(ip):                                                             # the plan is saved without it while we wait for the answer
+        gone.append(w.rows.pop()) if w.rows else None
+        w.book.forget({"pc-1"})
+        return OLD
+    w.book._resolve = resolve
+    w.book.check()
+    assert gone and w.mac() == ""
+
+
+def test_the_table_being_away_when_a_device_is_removed_is_tried_again():
+    w = World()
+    w.round()
+    real, down = w.table.forget, [True]
+
+    def forget(device_id):
+        if down[0]:
+            raise RuntimeError("down")
+        real(device_id)
+    w.table.forget = forget
+    w.rows.clear()
+    w.book.forget({"pc-1"})
+    assert w.mac() != ""
+    down[0] = False
+    w.book.check()
+    assert w.mac() == ""
