@@ -22,6 +22,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from floormon.hardening import switches
 from floormon.userfloors.draft import OPS_SCHEMA, DraftError
 
 log = logging.getLogger(__name__)
@@ -126,6 +127,8 @@ class CodexVision:
         return cmd + ["--image", str(image), "-"]
 
     def __call__(self, prompt: str, image: bytes, mime: str) -> str:
+        if not switches.ai_on():          # kill switch FM_AI=off, again where it leaves
+            raise DraftError("AI is switched off on this system", "ai_off")
         env = {k: v for k, v in os.environ.items() if not _SECRET_ENV_RE.search(k)}
         with tempfile.TemporaryDirectory(prefix="fm-codex-") as tmp:
             work = Path(tmp)

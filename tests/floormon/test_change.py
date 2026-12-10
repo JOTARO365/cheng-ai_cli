@@ -421,3 +421,14 @@ def test_an_r2_change_is_approved_over_http_only_after_the_password_was_typed_ag
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "needs_step_up"
     step.record(session)                                                                  # what the approval requests page does after the password
     assert client.post(f"/api/v1/changes/{made['change_id']}/approve", json=body, headers=headers).json()["data"]["state"] == "approved"
+
+
+def test_whoever_rewrote_the_plan_cannot_approve_or_review_it(changes, clock):
+    doc = changes.create(fields=plan(), **ASK)
+    doc = changes.edit(doc["change_id"], by="adm", role="it_admin", fields={"title": "rewritten"})
+    doc = changes.submit(doc["change_id"], by="it1", role="it_staff")
+    with pytest.raises(ChangeError) as refused:
+        changes.approve(doc["change_id"], by="adm", role="it_admin", seen_hash=doc["plan_hash"],
+                        step_up_at=clock())
+    assert refused.value.code == "self_approval"
+    assert changes._authors(doc) == {"it1", "adm"}

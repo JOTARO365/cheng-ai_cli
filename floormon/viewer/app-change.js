@@ -116,10 +116,13 @@
 
   // ── one change ───────────────────────────────────────────────────────────
 
+  // whoever asked, or rewrote the plan, neither approves nor reviews it (the server refuses too)
+  const wrote = (d) => d.requester_sub === data.me.sub || d.events.some((e) => e.event === "edited" && e.by === data.me.sub);
+
   function canApprove(d) {
     const role = data.me.role;
     const allowed = d.risk === "R3" ? ["it_admin", "owner"] : ["it_admin"];
-    return d.state === "submitted" && allowed.includes(role) && d.requester_sub !== data.me.sub && !d.approvals.some((a) => a.sub === data.me.sub);
+    return d.state === "submitted" && allowed.includes(role) && !wrote(d) && !d.approvals.some((a) => a.sub === data.me.sub);
   }
 
   // R2 wants the password again: the server says so, and this asks for it (the same step-up as the approval requests)
@@ -229,7 +232,7 @@
       ...d.events.slice(-10).reverse().map((e) => sub(when(e.ts) + " · " + e.by + " · " + t("chg.ev_" + e.event) + (e.note ? " · " + e.note : ""))));
     const parts = [box];
     if (d.state === "implementing") parts.push(checksForm(d));
-    if (["verified", "failed", "rolled_back"].includes(d.state) && ["it_admin", "owner"].includes(data.me.role) && d.requester_sub !== data.me.sub && !d.review) {
+    if (["verified", "failed", "rolled_back"].includes(d.state) && ["it_admin", "owner"].includes(data.me.role) && !wrote(d) && !d.review) {
       parts.push(reviewForm(d));
     }
     if (d.state === "failed") parts.push(el("div", { className: "fe-msg bad", textContent: t("chg.failed_note") },

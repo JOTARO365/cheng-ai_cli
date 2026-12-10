@@ -59,7 +59,7 @@ def steps(state: Any, *, accounts: Any, store: Any, floor_data: dict, user_floor
         ("ai", "v-llm", False, lambda: bool(ai.active_state(role)["available"])),
         ("knowledge", "v-kb", False,
          lambda: any(g["status"] == "reviewed" for g in state.knowledge.listed()["guides"])),
-        ("ranges", "v-aud", False, lambda: bool(state.assets.view()["plan"]["ranges"])),
+        ("ranges", "v-ipplan", False, lambda: bool(state.assets.view()["plan"]["ranges"])),
         ("computers", "v-pc", False,
          lambda: any(c["enrolled"] for c in state.remote.computers())),
         ("digest", "v-sum", False, lambda: bool(state.insight.settings()["digest_on"])),

@@ -89,6 +89,11 @@ class Changes:
         if by != doc["requester_sub"] and role != "it_admin":
             raise ChangeError("not_allowed", 403)
 
+    @staticmethod
+    def _authors(doc: dict) -> set[str]:
+        """Who asked, and everyone who has rewritten the plan since."""
+        return {doc["requester_sub"], *(e["by"] for e in doc["events"] if e["event"] == "edited")}
+
     # ── asking ─────────────────────────────────────────────────────────────
     def create(self, *, by: str, role: str, fields: object) -> dict:
         if role not in REQUESTERS or not by:
@@ -141,7 +146,7 @@ class Changes:
             raise ChangeError("plan_changed", 409)                   # the approver saw an older plan
         if role not in APPROVERS[doc["risk"]]:
             raise ChangeError("not_an_approver", 403)
-        if by == doc["requester_sub"]:
+        if by in self._authors(doc):
             raise ChangeError("self_approval", 403)                  # at every level
         if any(a["sub"] == by for a in doc["approvals"]):
             raise ChangeError("already_approved", 409)
@@ -237,7 +242,7 @@ class Changes:
 
     def review(self, change_id: str, *, by: str, role: str, note: str) -> dict:
         doc = self._get(change_id)
-        if role not in ("it_admin", "owner") or by == doc["requester_sub"]:
+        if role not in ("it_admin", "owner") or by in self._authors(doc):
             raise ChangeError("not_a_reviewer", 403)
         if doc["state"] not in ("verified", "failed", "rolled_back"):
             raise ChangeError("not_finished", 409)

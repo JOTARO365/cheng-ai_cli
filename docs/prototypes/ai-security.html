@@ -44,40 +44,43 @@ pre{background:var(--paper);border:1.5px solid var(--faint);padding:8px 10px;whi
   </section>
 
   <section class="card">
-    <h2>1. เลือกสิ่งที่จะตรวจ แล้วกดสั่งเอง</h2>
-    <div class="tscroll"><table>
-      <thead><tr><th>เป้าหมาย</th><th>ใช้ข้อมูลอะไร</th><th>ตรวจล่าสุด</th><th></th></tr></thead>
-      <tbody>
-        <tr><td><b>อุปกรณ์ในวงโรงงาน</b></td><td>ผลหน้า "ตรวจอุปกรณ์" (พอร์ตที่เปิด, กล้อง, รุ่นเฟิร์มแวร์) + ทะเบียนซอฟต์แวร์</td><td>ยังไม่เคย</td><td><button class="btn" data-t="devices">ดูข้อความที่จะส่ง</button></td></tr>
-        <tr><td><b>ตัวระบบ VISSANIX</b></td><td>โค้ดและค่าตั้งของระบบนี้ (ไม่รวมกุญแจ รหัส และข้อมูลผู้ใช้)</td><td>ยังไม่เคย</td><td><button class="btn" data-t="self">ดูข้อความที่จะส่ง</button></td></tr>
-        <tr><td><b>โค้ด/ระบบอื่นของบริษัท</b></td><td>โฟลเดอร์ที่ลงทะเบียนไว้ในหน้า "ไฟล์ที่ AI ใช้" เท่านั้น</td><td>ยังไม่เคย</td><td><button class="btn" data-t="code">ดูข้อความที่จะส่ง</button></td></tr>
-      </tbody>
-    </table></div>
-    <p class="note">ตรวจแบบอ่านอย่างเดียว ไม่โจมตี ไม่ลองรหัสผ่าน ไม่แก้อุปกรณ์หรือโค้ด · สั่งได้เฉพาะ owner และ IT admin</p>
+    <h2>1. สแกนหาช่องโหว่</h2>
+    <p><label><input type="checkbox" data-s="settings" checked> <b>การตั้งค่า</b> ของ VISSANIX และอุปกรณ์ในวงโรงงาน</label> <span class="note">สิทธิ์บัญชี, ประตูพนักงาน, สวิตช์ AI, การสำรองข้อมูล, พอร์ตและกล้องที่เปิดอยู่</span></p>
+    <p><label><input type="checkbox" data-s="files" checked> <b>ไฟล์เสี่ยง</b></label> <span class="note">ไฟล์ที่ถูกกักหรือมีสัญญาณเสี่ยง (มาโคร, สคริปต์, ชนิดไม่ตรงนามสกุล)</span></p>
+    <p><label><input type="checkbox" data-s="code"> <b>โค้ด/ระบบอื่นของบริษัท</b></label> <span class="note">เฉพาะโฟลเดอร์ที่ลงทะเบียนไว้</span></p>
+    <div class="row"><button class="btn primary" id="scan">สแกน</button><span class="note">สแกนล่าสุด: ยังไม่เคย · สั่งได้เฉพาะ owner และ IT admin · อ่านอย่างเดียว ไม่โจมตี ไม่แก้อะไร</span></div>
     <div id="preview" hidden>
-      <h2>ข้อความที่จะส่ง (ปิดบังแล้ว)</h2>
+      <h2 style="margin-top:12px">ข้อความที่จะส่ง (ปิดบังแล้ว)</h2>
       <pre id="text"></pre>
       <p class="note" id="cost"></p>
       <div class="row"><button class="btn primary" id="send">ส่งให้ AI ตรวจ</button><button class="btn" id="cancel">ยกเลิก</button></div>
     </div>
+    <ol id="steps" hidden></ol>
   </section>
 
   <section class="card" id="results" hidden>
-    <h2>2. ผลตรวจ <span class="note">เป็นความเห็นของ AI ต้องให้คนยืนยันก่อนแก้</span></h2>
+    <h2>2. ผลสแกน</h2>
+    <h2 class="bad">ยืนยันแล้ว <span class="note">ระบบอ่านค่าได้เองโดยตรง จึงให้ระดับความรุนแรง</span></h2>
     <div class="tscroll"><table>
-      <thead><tr><th>ระดับ</th><th>เรื่อง</th><th>ที่ไหน</th><th>วิธีแก้ที่เสนอ</th><th></th></tr></thead>
-      <tbody id="found"></tbody>
+      <thead><tr><th>ระดับ</th><th>เรื่อง</th><th>ที่ไหน</th><th>วิธีแก้</th><th></th></tr></thead>
+      <tbody id="sure"></tbody>
     </table></div>
+    <h2 class="warn" style="margin-top:14px">ต้องตรวจต่อ <span class="note">AI สงสัย แต่ยังพิสูจน์ไม่ได้ จึงไม่ให้ระดับ</span></h2>
+    <div class="tscroll"><table>
+      <thead><tr><th>เรื่อง</th><th>ที่ไหน</th><th>ต้องดูอะไรเพิ่ม</th><th></th></tr></thead>
+      <tbody id="maybe"></tbody>
+    </table></div>
+    <p class="note" id="dropped"></p>
   </section>
 
   <section class="card">
-    <h2>3. ไฟล์ที่ผู้ใช้อัปโหลดเข้าระบบ (ตรวจทันทีที่เข้ามา)</h2>
-    <p class="note">ขั้นอัตโนมัติ: โปรแกรมป้องกันไวรัสของ Windows → ตัวตรวจรูปแบบไฟล์ของระบบ · AI ใช้ต่อเมื่อกดเอง (อธิบายสิ่งที่พบ ไม่ใช่ตัวจับไวรัส)</p>
+    <h2>3. ไฟล์ที่เข้ามาในระบบ (ตรวจขั้นแรกทันทีที่เข้ามา)</h2>
+    <p class="note">ขั้นอัตโนมัติ: โปรแกรมป้องกันไวรัสของ Windows → ตัวตรวจรูปแบบไฟล์ของระบบ · ไฟล์ที่มีสัญญาณเสี่ยงจะถูกรวมในการกด "สแกน" (AI อธิบายความเสี่ยง ไม่ใช่ตัวจับไวรัส)</p>
     <div class="tscroll"><table>
       <thead><tr><th>ไฟล์</th><th>มาจาก</th><th>ไวรัส</th><th>รูปแบบไฟล์</th><th>สถานะ</th><th></th></tr></thead>
       <tbody>
         <tr><td>quotation.xlsx</td><td>ตั๋ว #214 · ฝ่ายขาย</td><td><span class="tag ok">ไม่พบ</span></td><td><span class="tag ok">ปกติ</span></td><td>เปิดได้</td><td></td></tr>
-        <tr><td>invoice.docm</td><td>ประตูพนักงาน (LAN)</td><td><span class="tag ok">ไม่พบ</span></td><td><span class="tag warn">มีมาโคร</span></td><td>กักไว้รอ IT</td><td><button class="btn" data-t="file">ให้ AI อธิบาย</button></td></tr>
+        <tr><td>invoice.docm</td><td>ประตูพนักงาน (LAN)</td><td><span class="tag ok">ไม่พบ</span></td><td><span class="tag warn">มีมาโคร</span></td><td>กักไว้รอ IT</td><td></td></tr>
         <tr><td>setup.pdf</td><td>ตั๋ว #219 · บัญชี</td><td><span class="tag bad">พบ</span></td><td><span class="tag bad">ผิดรูปแบบ</span></td><td>กักไว้ ดาวน์โหลดไม่ได้</td><td></td></tr>
       </tbody>
     </table></div>
@@ -89,51 +92,63 @@ pre{background:var(--paper);border:1.5px solid var(--faint);padding:8px 10px;whi
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var TEXT = {
-    devices: "อุปกรณ์ D01 ชนิด: กล้อง ผู้ผลิต: (ตัวอย่าง) เฟิร์มแวร์ 5.4.0\n  พอร์ตเปิด: 80, 554, 23\n  RTSP เปิดดูได้โดยไม่ล็อกอิน\nอุปกรณ์ D02 ชนิด: คอมตั้งโต๊ะ Windows 10 รุ่น 19044\n  พอร์ตเปิด: 445\n\nไม่ส่ง: IP, MAC, ชื่อเครื่อง, ห้อง, ชื่อคน",
-    self: "ไฟล์ server/example_api.py (ตัวอย่าง)\n  ... โค้ดส่วนที่รับข้อมูลจากภายนอก ...\n\nไม่ส่ง: .env, กุญแจ, รหัส, ฐานข้อมูล, ชื่อผู้ใช้",
-    code: "โฟลเดอร์ F1 ไฟล์ app/config.ini (ตัวอย่าง)\n  password = [ซ่อน]\n  debug = true\n\nไม่ส่ง: บรรทัดที่เป็นรหัส/กุญแจ, IP, อีเมล, ชื่อโฟลเดอร์จริง",
-    file: "ไฟล์ X1 ชนิดจริง: docm\n  ตัวตรวจพบ: มีมาโคร, มีลิงก์ออกภายนอก\n\nไม่ส่ง: ชื่อไฟล์ เนื้อหา ชื่อผู้ส่ง"
+    settings: "[การตั้งค่า]\nบัญชี U1 ระดับ it_admin ไม่เคยเปลี่ยนรหัสตั้งแต่สร้าง\nประตูพนักงาน: เปิด\nสำรองข้อมูลล่าสุด: 9 วันก่อน\nอุปกรณ์ D01 ชนิด: กล้อง พอร์ตเปิด: 80, 554, 23 ดูภาพได้โดยไม่ล็อกอิน",
+    files: "[ไฟล์เสี่ยง]\nไฟล์ X1 ชนิดจริง: docm มีมาโคร มีลิงก์ออกภายนอก",
+    code: "[โค้ด/ระบบอื่น]\nF1 app/config.ini\n  password = [ซ่อน]\n  debug = true"
   };
-  var FOUND = {
-    devices: [["สูง", "กล้องเปิดสตรีมได้โดยไม่ล็อกอิน", "D01 = กล้องหน้าโกดัง", "ตั้งรหัส และปิดการดูแบบไม่ล็อกอิน"], ["สูง", "เปิด Telnet", "D01 = กล้องหน้าโกดัง", "ปิด Telnet หรืออัปเดตเฟิร์มแวร์"], ["กลาง", "Windows รุ่นเก่า", "D02 = pc-acc", "อัปเดต Windows"]],
-    self: [["กลาง", "ตัวอย่าง: ไม่จำกัดขนาดข้อมูลที่รับ", "server/example_api.py", "จำกัดขนาดก่อนอ่าน"]],
-    code: [["กลาง", "เปิดโหมด debug ในค่าตั้งจริง", "F1 app/config.ini", "ปิด debug"]],
-    file: [["กลาง", "มาโครอาจรันคำสั่งเมื่อเปิดไฟล์", "invoice.docm", "ขอไฟล์แบบไม่มีมาโครจากผู้ส่ง"]]
+  var SURE = {
+    settings: [["สูง", "กล้องดูภาพได้โดยไม่ล็อกอิน", "กล้องหน้าโกดัง", "ตั้งรหัสกล้อง"], ["สูง", "กล้องเปิด Telnet", "กล้องหน้าโกดัง", "ปิด Telnet"], ["กลาง", "ไม่ได้สำรองข้อมูล 9 วัน", "หน้าสำรองข้อมูล", "ตั้งเวลาสำรองอัตโนมัติ"]],
+    files: [["กลาง", "ไฟล์มีมาโครรอการตรวจ", "invoice.docm (กักไว้)", "ขอไฟล์แบบไม่มีมาโครจากผู้ส่ง"]],
+    code: []
   };
-  var COST = { ext: "ประมาณ 6,000 token ต่อครั้ง (ตัวเลขตัวอย่าง) คิดเงินตามผู้ให้บริการ", local: "รันในเครื่อง ไม่มีค่าใช้จ่ายต่อครั้ง ไม่มีข้อมูลออกนอกบริษัท" };
-  var now = "";
+  var MAYBE = {
+    settings: [["บัญชี IT อาจใช้รหัสเดิมตั้งแต่ติดตั้ง", "บัญชี it_admin หนึ่งบัญชี", "ถามเจ้าของบัญชี"]],
+    files: [["ลิงก์ในไฟล์อาจดาวน์โหลดโปรแกรมเพิ่ม", "invoice.docm", "ให้ IT เปิดดูในเครื่องที่แยกออกมา"]],
+    code: [["โหมด debug อาจเปิดเผยข้อมูลภายใน", "F1 app/config.ini", "ดูว่าไฟล์นี้ใช้กับเครื่องจริงหรือไม่"]]
+  };
+  var STEPS = ["สำรวจ: เก็บค่าตั้งและรายการไฟล์ในเครื่อง", "ค้นหา: AI ตรวจทีละหัวข้อ", "ตรวจซ้ำ: AI อีกรอบหนึ่งพยายามหักล้างข้อที่พบ", "รายงาน"];
+  var COST = { ext: "ใช้ AI อย่างน้อย 2 รอบ (ตรวจ + ตรวจซ้ำ) ค่าใช้จ่ายตามผู้ให้บริการ (ยังไม่ได้วัดจริง)", local: "รันในเครื่อง ไม่มีค่าใช้จ่ายต่อครั้ง ไม่มีข้อมูลออกนอกบริษัท" };
+  var picked = [];
+  function row(values, level) {
+    var tr = document.createElement("tr");
+    values.forEach(function (value, i) {
+      var td = document.createElement("td");
+      if (level && i === 0) { var s = document.createElement("span"); s.className = "tag " + (value === "สูง" ? "bad" : "warn"); s.textContent = value; td.append(s); }
+      else td.textContent = value;
+      tr.append(td);
+    });
+    var td = document.createElement("td"), btn = document.createElement("button");
+    btn.className = "btn"; btn.textContent = level ? "สร้างใบงานแก้" : "สร้างใบงานตรวจ";
+    btn.onclick = function () { btn.textContent = "สร้างแล้ว"; btn.disabled = true; };
+    td.append(btn); tr.append(td);
+    return tr;
+  }
   $("model").onchange = function () {
     var local = $("model").value === "local";
     $("modelNote").className = "msg " + (local ? "ok" : "warn");
     $("modelNote").textContent = local ? "ใช้โมเดลในเครื่อง ข้อมูลไม่ออกนอกบริษัท (แนะนำ)" : "ข้อมูลจะออกนอกบริษัท (ปิดบังก่อนส่ง) · ถ้าติดตั้งโมเดลระดับสูงในเครื่องได้ แนะนำให้ใช้แทน";
-    if (now) $("cost").textContent = COST[$("model").value];
+    $("cost").textContent = COST[$("model").value];
   };
-  document.querySelectorAll("button[data-t]").forEach(function (b) {
-    b.onclick = function () {
-      now = b.dataset.t;
-      $("text").textContent = TEXT[now];
-      $("cost").textContent = COST[$("model").value];
-      $("preview").hidden = false;
-      $("preview").scrollIntoView({ block: "nearest" });
-    };
-  });
+  $("scan").onclick = function () {
+    picked = Array.prototype.slice.call(document.querySelectorAll("input[data-s]:checked")).map(function (c) { return c.dataset.s; });
+    if (!picked.length) return;
+    $("text").textContent = picked.map(function (k) { return TEXT[k]; }).join("\n\n") + "\n\nไม่ส่ง: IP, MAC, ชื่อเครื่อง, ชื่อคน, ชื่อไฟล์, เนื้อหาไฟล์, รหัส, กุญแจ";
+    $("cost").textContent = COST[$("model").value];
+    $("preview").hidden = false; $("steps").hidden = true; $("results").hidden = true;
+  };
   $("cancel").onclick = function () { $("preview").hidden = true; };
   $("send").onclick = function () {
     $("preview").hidden = true;
-    $("found").replaceChildren.apply($("found"), FOUND[now].map(function (row) {
-      var tr = document.createElement("tr");
-      row.forEach(function (value, i) {
-        var td = document.createElement("td");
-        if (i === 0) { var s = document.createElement("span"); s.className = "tag " + (value === "สูง" ? "bad" : "warn"); s.textContent = value; td.append(s); }
-        else td.textContent = value;
-        tr.append(td);
-      });
-      var td = document.createElement("td"), btn = document.createElement("button");
-      btn.className = "btn"; btn.textContent = "สร้างใบงานแก้";
-      btn.onclick = function () { btn.textContent = "สร้างแล้ว"; btn.disabled = true; };
-      td.append(btn); tr.append(td);
-      return tr;
-    }));
+    $("steps").replaceChildren.apply($("steps"), STEPS.map(function (text) { var li = document.createElement("li"); li.textContent = text + " ✓"; return li; }));
+    $("steps").hidden = false;
+    var sure = [], maybe = [];
+    picked.forEach(function (k) {
+      SURE[k].forEach(function (v) { sure.push(row(v, true)); });
+      MAYBE[k].forEach(function (v) { maybe.push(row(v, false)); });
+    });
+    $("sure").replaceChildren.apply($("sure"), sure);
+    $("maybe").replaceChildren.apply($("maybe"), maybe);
+    $("dropped").textContent = "ตัดทิ้งหลังตรวจซ้ำ 2 ข้อ (ตัวอย่าง) · วิธีตรวจอ้างอิง security-audit ของ Cloudflare";
     $("results").hidden = false;
     $("results").scrollIntoView({ block: "nearest" });
   };

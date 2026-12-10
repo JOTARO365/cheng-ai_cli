@@ -79,7 +79,7 @@ def test_steps_turn_done_when_they_are():
     guide = state.knowledge.listed()["guides"][0]
     state.knowledge.review("boss", guide["id"], guide["edited_at"])
     state.watch.add({"kind": "date", "name": "licence", "expires": "2027-01-01"})
-    state.assets.add_range({"name": "r", "addresses": "192.168.1.0/24"})
+    state.ip_plan.save(state.ip_plan.get()["rev"], {"networks": [{"name": "lan", "cidr": "192.168.1.0/24"}], "ranges": [{"from": "192.168.1.1", "to": "192.168.1.254"}]})
     state.insight.change(True, 8)
     row, code = state.remote.add_computer("boss", "pc")
     state.remote.enroll(code, "pc")

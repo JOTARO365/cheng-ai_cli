@@ -19,6 +19,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from floormon.ai.service import OWNERS
+from floormon.hardening import switches
 from floormon.origin import is_origin_allowed
 from floormon.probes import lan_scan
 from floormon.server import audit
@@ -87,7 +89,7 @@ def create_router(
 
     @router.get("")
     async def list_plans(request: Request) -> JSONResponse:
-        _, refused = _refuse(request, write=False)
+        session, refused = _refuse(request, write=False)
         if refused:
             return refused
         plans = []
@@ -100,7 +102,8 @@ def create_router(
             plans.append({"id": floor_id, "name": data["name"], "broken": False,
                           "rooms": len(data["rooms"]), "devices": len(data["devices"])})
         return _ok({"plans": plans, "device_types": list(DEVICE_TYPES),
-                    "image_draft": vision is not None,
+                    "image_draft": (vision is not None and switches.ai_on()
+                                    and session.get("role") in OWNERS),
                     "ai": getattr(vision, "name", None)})
 
     @router.post("")
@@ -127,6 +130,12 @@ def create_router(
             return refused
         if vision is None:
             return _err("no_vision_ai", "no AI that can read pictures is connected", 503)
+        if not switches.ai_on():
+            return _err("ai_off", "AI is switched off on this system", 503)
+        # The picture goes to a personal ChatGPT sign-in, which answers its owner only
+        # (the same rule floormon.ai.service applies to every subscription).
+        if session.get("role") not in OWNERS:
+            return _err("owner_only", "only the owner can use this AI", 403)
         body, bad = await _read_json(request, MAX_DRAFT_BODY)
         if bad:
             return bad

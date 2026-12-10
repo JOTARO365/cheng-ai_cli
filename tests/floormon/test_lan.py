@@ -732,3 +732,62 @@ def test_postgres_without_the_table(databases):
         accounts.update_user(boss, "mint", {"status": "disabled"})
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("path", ["/api/invite/check%0A", "/api/login%0A", "/api/login%00"])
+def test_a_control_character_cannot_slip_past_the_attempt_limit(path):
+    client = World().client()
+    reply = client.post(path, json={"token": "x" * 30})
+    assert reply.status_code == 400 and reply.json()["error"]["msg"] == "wrong address"
+
+
+def test_one_address_cannot_hold_the_door_and_silence_is_cut_off(tmp_path, monkeypatch):
+    monkeypatch.setattr(lan_server, "PER_ADDRESS", 2)
+    monkeypatch.setattr(lan_server, "HEADER_SEC", 1.5)
+    made = certs.ensure("127.0.0.1", tmp_path / "keys", tmp_path / "ca.crt")
+
+    async def hello(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-length", b"2")]})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    async def run():
+        server = lan_server.build(hello, str(made["certificate"]), str(made["key"]))
+        sock = lan_server.open_socket("127.0.0.1", 0)
+        port = sock.getsockname()[1]
+        task = asyncio.ensure_future(server.serve(sockets=[sock]))
+        context = ssl.create_default_context(cafile=str(tmp_path / "ca.crt"))
+
+        async def connect():
+            return await asyncio.open_connection("127.0.0.1", port, ssl=context)
+
+        async def closed(reader):
+            try:
+                return await asyncio.wait_for(reader.read(), 5) is not None
+            except ConnectionError:
+                return True
+
+        try:
+            while not server.started:
+                await asyncio.sleep(0.02)
+            silent = await connect()
+            slow = await connect()
+            slow[1].write(b"GET / HTTP/1.1\r\nHost: x\r\n")     # never finished
+            third = await connect()
+            started = asyncio.get_running_loop().time()
+            assert await closed(third[0])                          # over the share: at once
+            assert asyncio.get_running_loop().time() - started < 1.0
+            assert await closed(silent[0]) and await closed(slow[0])
+            reader, writer = await connect()                       # the places are free again
+            for _ in range(2):                                     # and a used one still serves
+                writer.write(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+                head = await asyncio.wait_for(reader.readuntil(b"ok"), 5)
+                assert head.startswith(b"HTTP/1.1 200")
+                await asyncio.sleep(0.5)
+            for _, w in (silent, slow, third, (reader, writer)):
+                w.close()
+        finally:
+            server.should_exit = True
+            await asyncio.wait_for(task, 10)
+
+    asyncio.run(run())

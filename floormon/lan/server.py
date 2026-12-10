@@ -8,10 +8,56 @@ import socket
 from typing import Any
 
 import uvicorn
+from uvicorn.protocols.http.h11_impl import H11Protocol
 
 log = logging.getLogger(__name__)
 
 GRACE_SEC = 1.0          # to finish answering when the door is shut
+CONNECTIONS = 60         # all addresses together
+PER_ADDRESS = 12         # a browser opens six; one machine must not take them all
+HEADER_SEC = 10.0        # from connecting, or from an answer, to the next whole request head
+
+
+class _DoorProtocol(H11Protocol):
+    """uvicorn has one limit for everybody and waits for a request head for ever."""
+
+    _waiting: asyncio.TimerHandle | None = None
+    _answered: object = None
+
+    def connection_made(self, transport: asyncio.Transport) -> None:
+        super().connection_made(transport)
+        peer = self.client[0] if self.client else ""
+        if sum(1 for c in self.connections if c.client and c.client[0] == peer) > PER_ADDRESS:
+            transport.abort()
+            return
+        self._wait()
+
+    def connection_lost(self, exc: Exception | None) -> None:
+        self._stop()
+        super().connection_lost(exc)
+
+    def data_received(self, data: bytes) -> None:
+        super().data_received(data)
+        self._started()
+
+    def on_response_complete(self) -> None:
+        self._answered = self.cycle
+        super().on_response_complete()          # may start a request already received
+        if not self.transport.is_closing() and self.cycle is self._answered:
+            self._wait()
+
+    def _wait(self) -> None:
+        self._stop()
+        self._waiting = self.loop.call_later(HEADER_SEC, self.transport.abort)
+
+    def _started(self) -> None:
+        if self.cycle is not None and self.cycle is not self._answered:
+            self._stop()
+
+    def _stop(self) -> None:
+        if self._waiting is not None:
+            self._waiting.cancel()
+            self._waiting = None
 
 
 class _SecondServer(uvicorn.Server):
@@ -38,8 +84,8 @@ def open_socket(address: str, port: int) -> socket.socket:
 def build(app: Any, certificate: str, key: str) -> uvicorn.Server:
     config = uvicorn.Config(
         app, ssl_certfile=certificate, ssl_keyfile=key, log_level="warning", access_log=False,
-        server_header=False, proxy_headers=False, limit_concurrency=60, timeout_keep_alive=5,
-        lifespan="off")
+        server_header=False, proxy_headers=False, limit_concurrency=CONNECTIONS,
+        timeout_keep_alive=5, http=_DoorProtocol, lifespan="off")
     config.load()
     return _SecondServer(config)
 

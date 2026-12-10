@@ -670,3 +670,36 @@ def test_scan_route_reports_why_it_cannot(tmp_path, monkeypatch):
     reply = _client(tmp_path).post("/api/v1/floorplans/lan-scan", json={})
     assert reply.status_code == 503
     assert reply.json()["error"] == {"code": "scan_unavailable", "msg": "no default network"}
+
+
+@pytest.mark.parametrize("switch, role, status, code", [
+    ("off", "owner", 503, "ai_off"),
+    ("on", "it_admin", 403, "owner_only"),
+])
+def test_api_draft_obeys_the_ai_switch_and_the_subscription_rule(
+        tmp_path, monkeypatch, switch, role, status, code):
+    calls = []
+
+    class Verifier(_StubVerifier):
+        def verify(self, request):
+            return {**super().verify(request), "role": role}
+
+    from fastapi import FastAPI
+    from floormon.userfloors.api import create_router
+    app = FastAPI()
+    app.include_router(create_router(None, verifier=Verifier(), allowed_origins=frozenset({ORIGIN}),
+                                     vision=lambda *a: calls.append(a) or REPLY))
+    monkeypatch.setenv("FM_AI", switch)
+    with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000),
+                    headers={"origin": ORIGIN}) as client:
+        reply = client.post("/api/v1/floorplans/draft",
+                            json={"image": base64.b64encode(PNG).decode(), "consent": True})
+    assert reply.status_code == status and reply.json()["error"]["code"] == code
+    assert calls == []
+
+
+def test_codex_does_not_run_when_ai_is_off(tmp_path, monkeypatch):
+    monkeypatch.setenv("FM_AI", "off")
+    with pytest.raises(draft.DraftError) as caught:
+        _codex(tmp_path)("hello", PNG, "image/png")
+    assert caught.value.code == "ai_off"

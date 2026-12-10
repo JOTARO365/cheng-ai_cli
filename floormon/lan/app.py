@@ -153,6 +153,9 @@ class Gate:
             return _err("forbidden", "local network only", 403), receive
         if headers.get("host", "").lower() != self._host:       # no other name leads here
             return _err("forbidden", "wrong address", 403), receive
+        # Routes match with "$", which forgives a trailing newline; the lists below do not.
+        if any(ord(c) < 32 or ord(c) == 127 for c in scope["path"]):
+            return _err("bad_request", "wrong address", 400), receive
         method = scope["method"]
         agent = scope["path"].startswith("/agent/")         # programs, never web pages
         if method == "GET" and not agent:

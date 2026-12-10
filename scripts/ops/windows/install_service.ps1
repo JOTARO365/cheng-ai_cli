@@ -68,7 +68,18 @@ Run "write data\service\settings.json with the launcher arguments: $($args -join
     (@{ args = $args } | ConvertTo-Json -Compress) | Set-Content -Encoding ASCII -Path (Join-Path $folder "settings.json")
 }
 
-# 3. rights for the account: modify on data, read on the two password files, nothing more
+# 3. the program folder: whoever can change the code decides what the service and the staff-PC
+#    agent run, so only administrators, SYSTEM and the person installing may write there
+$readers = @("fm-core", "fm-lane", "fm-exec-accounts", "fm-exec-workspace", "fm-exec-notify", "fm-exec-probe", $Account) |
+    Select-Object -Unique | Where-Object { Get-LocalUser -Name $_ -ErrorAction SilentlyContinue }
+$operator = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+Run "lock the program folder $repo (write: Administrators, SYSTEM, $operator, and $Account for updates; read: $($readers -join ', '))" {
+    New-Item -ItemType Directory -Force -Path (Join-Path $repo "data") | Out-Null
+    & (Join-Path $PSScriptRoot "lock_program_folder.ps1") -Folder $repo -Operator $operator -Readers $readers -Writer $Account `
+        -DataFolders (Join-Path $repo "data") -SecretFolders $secrets -Apply
+}
+
+# 4. rights for the account: modify on data, read on the two password files, nothing more
 Run "give $Account modify rights on the data folder" {
     New-Item -ItemType Directory -Force -Path (Join-Path $repo "data\logs") | Out-Null
     & $icacls (Join-Path $repo "data") /grant "${Account}:(OI)(CI)M" | Out-Null
@@ -79,7 +90,7 @@ foreach ($file in $needed) {
     }
 }
 
-# 4. the service itself
+# 5. the service itself
 Run "install the service $name (starts automatically with the computer, delayed)" {
     & $python -m floormon.service.windows_service --startup delayed install | Out-Null
 }
