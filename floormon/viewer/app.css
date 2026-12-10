@@ -974,3 +974,19 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .fo-step input { width: 24px; height: 24px; flex: none; }
 #foCards .btn, #foCards .input { min-height: 44px; }
 #foCards .card { max-width: 100%; overflow-wrap: anywhere; }
+
+/* IP / MAC of a device on the floor plan (app-mac.js) */
+.plan { position: relative; }
+.mac-card { position: absolute; z-index: 20; width: 260px; max-width: 100%; padding: 10px 12px; background: #fff; border: 1.5px solid var(--ink); box-shadow: 4px 4px 0 var(--ink-faint); color: var(--ink); }
+.mac-card[hidden], .mac-panel[hidden] { display: none; }
+.mac-panel { margin: 8px 12px; padding: 10px 12px; border: 1.5px solid var(--ink); color: var(--ink); }
+.mac-name { font-weight: 600; margin-bottom: 4px; }
+.mac-line { display: flex; gap: 8px; align-items: baseline; }
+.mac-line span { width: 34px; color: var(--ink-soft); font-size: 12px; }
+.mac-line b { font-family: var(--mono); font-size: 15px; }
+.mac-tag { display: inline-block; margin: 4px 0; padding: 0 6px; font-size: 12px; border: 1.5px solid currentColor; }
+.mac-tag.confirmed { color: var(--ok); }
+.mac-tag.review { color: #b3261e; }
+.mac-tag.none { color: #6b7280; }
+#plan [data-device] { cursor: pointer; }
+#plan [data-device]:focus-visible { outline: 3px solid var(--ink); }

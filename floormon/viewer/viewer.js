@@ -1281,7 +1281,8 @@ function _drawDevices(svg) {
                       stroke: P_WALL, "stroke-width": 2, "stroke-dasharray": "4 3" }, svg);
     }
 
-    const g = _el("g", { role: "img" }, svg);
+    // data-device + tabindex: app-mac.js shows IP/MAC for the marker pointed at or focused.
+    const g = _el("g", { role: "button", tabindex: "0", "data-device": id, "aria-label": id + " " + s }, svg);
     if (s === "down" || lost) g.setAttribute("class", "blink");
     // Enlarge the whole marker around its own centre on fine grids.
     if (k > 1) g.setAttribute("transform", `translate(${cx * (1 - k)} ${cy * (1 - k)}) scale(${k})`);

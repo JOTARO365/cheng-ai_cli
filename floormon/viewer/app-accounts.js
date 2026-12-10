@@ -121,6 +121,13 @@
       invite.onclick = () => makeInvite(user.username);
       actions.append(invite);
     }
+    // The right to confirm or clear device MACs: only the owner gives it, to IT accounts.
+    if (data.macGrants && me.role === "owner" && ["it_admin", "it_staff"].includes(user.role)) {
+      const has = user.username in data.macGrants;
+      const grant = el("button", { className: "btn", type: "button", textContent: t(has ? "acc.mac_revoke" : "acc.mac_grant") });
+      grant.onclick = () => grantMac(user.username, !has);
+      actions.append(grant);
+    }
     if (data.google && (managed || (own && me.role === "owner"))) {
       const google = el("button", { className: "btn", type: "button", textContent: t("acc.google_button") });
       google.onclick = () => openEmail(user);
@@ -171,7 +178,23 @@
     const badge = $("mockBadge");
     if (badge) badge.hidden = true;
     fillForm(data);
+    if (data.me.role === "owner") {
+      try { data.macGrants = (await global.apiFetch("/api/v1/rights/mac")).data.granted; }
+      catch (err) { data.macGrants = null; }                // no device table (not PostgreSQL): no button
+    }
     body.replaceChildren(...data.users.map((u) => row(u, data)));
+  }
+
+  async function grantMac(username, granted) {
+    say("accMsg", "");
+    try {
+      await global.apiPut("/api/v1/rights/mac/" + encodeURIComponent(username), { granted });
+    } catch (err) {
+      fail("accMsg", err);
+      return;
+    }
+    say("accMsg", t(granted ? "acc.mac_granted" : "acc.mac_revoked") + " " + username);
+    users();
   }
 
   async function addUser(event) {
