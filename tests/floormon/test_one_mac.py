@@ -115,26 +115,6 @@ def test_only_the_owner_or_a_granted_account_accepts_new_hardware_on_the_address
     assert client.get("/api/v1/addresses").json()["data"]["can_accept"] is True and accept() == 200
 
 
-def test_a_removed_device_frees_its_mac_for_a_new_id_and_a_reused_id_does_not_inherit_it():
-    w = World()
-    w.round()
-    w.rows[0]["id"] = "pc-new"                                                   # removed and drawn again: same hardware, another id
-    w.round(); w.round()
-    assert w.table.macs() == {"pc-1": "", "pc-new": "a4:bb:cc:00:00:01"}
-    w.rows[0]["id"], w.answer[0] = "pc-1", NEW                                   # another machine gets the old id
-    w.round()
-    assert w.mac() == "a4:bb:cc:00:00:99" and w.book.listed()["devices"][0]["finding"] is None
-
-
-def test_while_a_floor_cannot_be_read_a_missing_device_keeps_its_mac():
-    w = World()
-    w.round()
-    w.book._complete = lambda: False
-    w.rows.clear()
-    w.book.check()
-    assert w.mac() == "a4:bb:cc:00:00:01"
-
-
 def test_a_moved_device_with_another_machine_on_its_old_address_is_told_once_each_not_for_ever():
     w = World()
     w.round()
@@ -145,13 +125,6 @@ def test_a_moved_device_with_another_machine_on_its_old_address_is_told_once_eac
         w.now[0] += timedelta(hours=1)
         kinds += [f["kind"] for f in w.book.check()] + [f["kind"] for f in w.book.find_moved()]
     assert kinds == ["changed", "moved"] and w.book.moved_to("pc-1") == "192.168.1.50" and w.book.in_conflict("pc-1")
-
-
-def test_a_randomised_mac_on_the_address_raises_no_silent_conflict():
-    w = World()
-    w.round()
-    w.answer[0] = "DA-BB-CC-00-00-05"
-    assert w.round() == [] and w.watcher.state_of("pc-1") == "normal"
 
 
 def test_the_warnings_go_on_when_the_table_is_away():
@@ -181,26 +154,6 @@ def test_an_accepted_mac_in_the_old_file_wins_over_one_the_table_only_learned_an
     assert w.mac() == "a4:bb:cc:00:00:99" and (tmp_path / "book.json.before-table").exists()
 
 
-def test_a_floor_file_that_cannot_be_read_means_no_device_counts_as_removed(tmp_path):
-    from floormon.server.app import _floors_readable
-
-    class Files:
-        broken = False
-
-        def ids(self):
-            return ["f1"]
-
-        def load(self, floor_id):
-            if self.broken:
-                raise ValueError("bad plan")
-
-    class Floors:
-        files = Files()
-    assert _floors_readable(Floors()) is True and _floors_readable(None) is False
-    Floors.files.broken = True
-    assert _floors_readable(Floors()) is False
-
-
 def test_the_floor_plan_card_shows_a_conflict_at_once_and_refuses_to_confirm_the_old_mac():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -224,11 +177,51 @@ def test_the_floor_plan_card_shows_a_conflict_at_once_and_refuses_to_confirm_the
     assert done.status_code == 409 and w.table.mac_meta["pc-1"]["confirmed_by"] == ""
 
 
-def test_the_real_app_wires_the_floor_check_and_the_conflict_flag(tmp_path):
-    from tests.floormon.test_monitor_api import _client
-    client = _client(tmp_path)
-    book = client.app.state.addresses
-    assert book._complete() is True
-    (tmp_path / "floors" / "u-0000abcd" / "plan.json").write_text("{", encoding="utf-8")
-    assert book._complete() is False
-    assert client.get("/api/v1/devices/macs").status_code == 200
+def test_missing_floors_never_wipe_the_table_only_taking_a_device_off_a_plan_does():
+    w = World()
+    w.round()
+    w.table.set_ot("pc-1", True)
+    w.rows.clear()                                                               # a wrong folder, a floor that cannot be read, a save half done
+    w.book.check()
+    assert w.mac() == "a4:bb:cc:00:00:01"
+    w.book.forget({"pc-1"})
+    w.watcher.forget({"pc-1"})
+    assert w.table.macs() == {} and w.table.flags() == {} and w.watcher.state_of("pc-1") == "normal"
+
+
+def test_a_randomised_mac_on_the_address_is_a_conflict_that_the_checker_tells():
+    w = World()
+    w.round()
+    w.answer[0] = "DA-BB-CC-00-00-05"
+    assert w.round() == ["ip_conflict"] and not w.book.in_conflict("pc-1")       # the address book says nothing, so the checker's message is not silenced
+    w.answer[0] = OLD
+    assert w.round() == ["resolved"]
+
+
+def test_saving_or_deleting_a_floor_forgets_only_what_was_taken_off(tmp_path):
+    import copy
+    from floormon.bus import Bus
+    from floormon.server.app import create_app
+    from floormon.server.auth import _StubVerifier
+    from floormon.server.run import _LabStore
+    from floormon.userfloors.model import parse_plan
+    from floormon.userfloors.monitor import FloorService
+    from floormon.userfloors.store import FloorStore
+    from tests.floormon.test_monitor_api import FLOOR, PLAN
+    files = FloorStore(tmp_path / "floors")
+    two = {**PLAN, "devices": PLAN["devices"] + [{"id": "pc-2", "type": "pc", "pos": [2, 2], "ip": "192.168.1.22"}]}
+    files.save("u-0000abcd", parse_plan(two))
+    store, bus, floor_data, told = _LabStore(), Bus(), copy.deepcopy(FLOOR), []
+    floors = FloorService(files, store=store, bus=bus, floor_data=floor_data)
+    create_app(store=store, bus=bus, floor_data=floor_data, user_floors=floors, verifier=_StubVerifier(), allowed_origins=frozenset(), monitoring=True)
+    assert floors.on_removed is not None                                         # the server wires it
+    floors.on_removed = told.append
+    first = PLAN["devices"][0]["id"]
+    smaller = {**two, "devices": two["devices"][1:]}
+
+    async def go():
+        await floors.update("u-0000abcd", parse_plan(smaller))
+        await floors.delete("u-0000abcd")
+        await floors.stop_all()
+    asyncio.run(go())
+    assert told[0] == {first} and told[1] == {"pc-2"}

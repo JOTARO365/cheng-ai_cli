@@ -125,18 +125,6 @@ class _WSClient:
 
 # ── app factory ──────────────────────────────────────────────────────────────
 
-def _floors_readable(user_floors) -> bool:
-    """Every floor plan can be read now: only then does "not on any plan" mean a device was removed."""
-    if user_floors is None:
-        return False
-    try:
-        for floor_id in user_floors.files.ids():
-            user_floors.files.load(floor_id)
-    except (ValueError, OSError):
-        return False
-    return True
-
-
 def create_app(
     *,
     store: Any = None,
@@ -624,11 +612,17 @@ def create_app(
         app.state.addresses = _AddressBook(
             Path(address_book) if address_book else None,
             lambda: _device_rows(_floor, user_floors, store),
-            macs=_SharedMacs(_rstore) if _rstore is not None else None,
-            complete=lambda: _floors_readable(user_floors))
+            macs=_SharedMacs(_rstore) if _rstore is not None else None)
         app.include_router(_create_address_router(
             book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins,
             granted=_rstore.granted if _rstore is not None else None))
+        def _forget_devices(device_ids: set[str]) -> None:        # a person took them off a floor plan
+            app.state.addresses.forget(device_ids)
+            checker = getattr(app.state, "relocation", None)
+            if checker is not None:
+                checker.forget(device_ids)
+        if user_floors is not None:
+            user_floors.on_removed = _forget_devices
         from floormon.assets.register import AssetBook as _AssetBook
         from floormon.server.asset_api import create_router as _create_asset_router
         app.state.assets = _AssetBook(

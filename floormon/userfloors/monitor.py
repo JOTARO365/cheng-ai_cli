@@ -99,6 +99,7 @@ class FloorService:
         self._reserved = {d.get("id") for d in floor_data["devices"]}
         self._added: dict[str, dict] = {}
         self._tasks: dict[str, asyncio.Task] = {}
+        self.on_removed = None                          # called with the ids of devices a person took off a floor
         self._lock = asyncio.Lock()
 
     def device_ids(self) -> set[str]:
@@ -136,17 +137,35 @@ class FloorService:
         async with self._lock:
             self.files.path(floor_id)   # KeyError if unknown
             self._check_ids(plan, floor_id)
+            before = self._ids_on(floor_id)
             self.files.save(floor_id, plan)
             await self._stop(floor_id)
             self._start(floor_id, plan)
+            await self._removed(before - set(plan.device_ids))
 
     async def delete(self, floor_id: str) -> None:
         async with self._lock:
             self.files.path(floor_id)
+            before = self._ids_on(floor_id)
             await self._stop(floor_id)
             self.files.delete(floor_id)
+            await self._removed(before)
 
     # ── internals ───────────────────────────────────────────────────────────
+
+    def _ids_on(self, floor_id: str) -> set[str]:
+        try:
+            return set(self.files.load(floor_id).device_ids)
+        except (PlanError, OSError, ValueError):
+            return set()                                # unreadable: nothing can be said to have been removed
+
+    async def _removed(self, device_ids: set[str]) -> None:
+        if self.on_removed is None or not device_ids:
+            return
+        try:
+            await asyncio.to_thread(self.on_removed, device_ids)
+        except Exception:  # noqa: BLE001 - the floor is saved; forgetting must not fail the request
+            log.exception("userfloors: removed devices could not be forgotten")
 
     def _check_ids(self, plan: Plan, floor_id: str) -> None:
         taken = set(self._reserved)

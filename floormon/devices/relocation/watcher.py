@@ -31,6 +31,13 @@ class RelocationWatcher:
         self._ot_flags: dict[str, bool] = {}                                    # what a person set in the device table
         self._blank: set[str] = set()                                           # seen while the old state could not be read: they started from "normal", not from what was known
 
+    def forget(self, device_ids: set[str]) -> None:
+        """These devices were taken off a floor plan: what was known about them must not pass to a new device with the same id."""
+        for device_id in device_ids:
+            self._known.pop(device_id, None)
+            self._ot_flags.pop(device_id, None)
+            self._blank.discard(device_id)
+
     @property
     def store(self) -> Any:
         return self._store
@@ -117,7 +124,7 @@ class RelocationWatcher:
         return out
 
 
-async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: Callable[[str, dict], Any] | None = None, quiet: frozenset = frozenset()) -> None:
+async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: Callable[[str, dict], Any] | None = None, quiet: Callable[[str, str], bool] = lambda kind, device_id: False) -> None:
     """Runs a round every `every` seconds.  `tell("device_event", {"title", "detail", "device"})` hands each event's message to e-mail/chat (it must return quickly)."""
     import asyncio
     failing = False
@@ -126,7 +133,7 @@ async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: C
             for item in await asyncio.to_thread(watcher.check):
                 log.info("relocation: %s %s", item["device_id"][:64], item["event"].get("kind"))
                 note = item.get("notice") or {}
-                if tell is not None and note.get("subject") and item["event"].get("kind") not in quiet:      # quiet: another watcher already tells it
+                if tell is not None and note.get("subject") and not quiet(item["event"].get("kind", ""), item["device_id"]):      # quiet: another watcher already tells it
                     try:
                         tell("device_event", {"title": note["subject"], "detail": " · ".join(note.get("lines") or []), "device": item["device_id"]})
                     except Exception:  # noqa: BLE001 - a channel trouble must not stop the watch
