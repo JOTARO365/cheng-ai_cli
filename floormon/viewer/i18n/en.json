@@ -2744,5 +2744,9 @@
   "ip.err_scan_failed": "The scan failed",
   "ip.err_store_error": "The data store cannot be used",
   "ip.err_local_only": "Only on the server computer",
-  "ip.err_forbidden": "Sign in with an IT account"
+  "ip.err_forbidden": "Sign in with an IT account",
+  "ip.silent": "did not answer the scan",
+  "ip.k_look": "Not registered / needs a look",
+  "ip.plan_changed": "The floor plans changed after this scan. Press \"Scan now\".",
+  "ip.draft_small": "This network is smaller than /24; ranges cannot be proposed yet."
 }

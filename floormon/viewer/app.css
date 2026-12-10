@@ -1002,6 +1002,7 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .ip-cell.reg, .ip-key.reg { background: var(--ink); border-color: var(--ink); color: #fff; }
 .ip-cell.unreg, .ip-key.unreg { background: #e39b1a; border-color: #e39b1a; color: #000; }
 .ip-cell.dup, .ip-key.dup { background: var(--down); border-color: var(--down); color: #fff; }
+.ip-cell.quiet { opacity: .45; }
 .ip-cell.on { outline: 3px solid #000; }
 .ip-cell:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
 .ip-key { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink-faint); }

@@ -111,3 +111,37 @@ def test_the_api_is_for_it_on_this_machine_and_writes_need_the_origin():
 def test_the_real_app_has_the_page(tmp_path):
     from tests.floormon.test_monitor_api import _client as real
     assert real(tmp_path).get("/api/v1/ip").json()["data"]["rows"] == []
+
+
+def test_a_device_on_a_plan_that_did_not_answer_is_not_free_and_still_counts():
+    w = World()
+    w.rows.append(plan("pc3", "PC 3", "pc", 120))
+    w.book.scan()
+    view = w.book.view()
+    row = {r["host"]: r for r in view["rows"]}[120]
+    assert row["silent"] and row["state"] == "registered" and row["mac"] == "" and view["counts"]["free"] == 247
+    assert {b["key"]: b for b in view["draft"]}["user"]["total"] == 3
+    assert 22 not in {r["host"] for r in view["rows"]}                           # PC 2 answered elsewhere: its old address is not held
+
+
+def test_other_hardware_at_a_planned_address_is_not_shown_as_that_device_being_fine():
+    w = World()
+    w.addresses["devices"].append({"device_id": "pc1", "mac": "A4-00-00-00-00-99", "finding": None})
+    w.book.scan()
+    assert {r["host"]: r for r in w.book.view()["rows"]}[21]["state"] == "changed"
+
+
+def test_plans_edited_after_the_scan_are_said_and_may_be_scanned_again_at_once():
+    w = World()
+    w.book.scan()
+    assert w.book.view()["plan_changed"] is False
+    w.rows[1] = plan("srv", "New server", "server", 21)
+    assert w.book.view()["plan_changed"] is True and w.book.scan() is not None and w.book.view()["plan_changed"] is False
+
+
+def test_a_small_network_gets_no_cut_off_proposal_and_junk_is_not_a_mac():
+    w = World()
+    w.found = [seen(1, "A4-00-00-00-00-01")]
+    w.book._scan = lambda: {"network": "192.168.1.0/25", "truncated": False, "devices": w.found}
+    w.book.scan()
+    assert w.book.view()["draft"] == [] and not w.book.set_mode(":::::::::::::::::", "static")
