@@ -1016,3 +1016,8 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .plan-bar span { position: absolute; top: 0; bottom: 0; background: var(--ink-faint); border-left: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink); }
 .plan-bar span.dhcp { background: repeating-linear-gradient(45deg, #fff, #fff 4px, var(--ink-faint) 4px, var(--ink-faint) 8px); }
 .plan-bar span.blocked { background: var(--down-bg); }
+
+/* security scan */
+#scanCards .card { margin-bottom: 12px; }
+#scanCards label { display: block; margin-top: 8px; }
+#scanCards pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; max-height: 260px; overflow: auto; }

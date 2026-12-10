@@ -305,6 +305,16 @@ def active_state(role: str) -> dict:
             "external": spec.external}
 
 
+def converse_with(role: str, provider_id: str, messages: list[dict], system: str,
+                  data_class: str) -> dict:
+    """Like converse, for a named provider: the active one, or one on this machine."""
+    spec = spec_of(provider_id)
+    check(role, spec)
+    if spec.external and spec.id != ai_config.get_active_provider_id():
+        raise AIError("not_active", 409)
+    return _send(spec, messages, system, data_class)
+
+
 def converse(role: str, messages: list[dict], system: str, data_class: str) -> dict:
     """Send a conversation to the active provider, for any feature.  Blocking.
 

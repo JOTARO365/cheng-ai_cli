@@ -928,6 +928,21 @@ def create_app(
             scope_file=(_audit_dir / "audit_scope.yaml") if _audit_dir else Path("audit_scope.yaml"), store=app.state.audit_store,
             registered=lambda: _device_rows(_floor, user_floors, store), work=app.state.work, verifier=_verifier,
             allowed_origins=_allowed_origins, zone_of=lambda ip: app.state.zones.zone_of(ip).id))
+        from floormon.secscan.service import SecScan as _SecScan
+        from floormon.server.secscan_api import create_router as _create_secscan_router
+
+        def _attached_files() -> list[tuple[int, dict]]:
+            kept = app.state.work.attachments
+            return [(row["ticket_id"], meta) for row in app.state.work.repo.list_tickets(True, 100_000)
+                    for meta in kept.files(row["ticket_id"])]
+
+        app.state.secscan = _SecScan(
+            {"accounts": lambda: accounts.list_users(), "backup": lambda: _backups.judge(),
+             "watch": lambda: app.state.watch.listed(), "devices": lambda: app.state.audit_store.last(),
+             "door": lambda: app.state.lan.state(), "switches": _switches.state, "files": _attached_files},
+            Path(assets_file).parents[1] / "secscan" / "last.json" if assets_file else None)
+        app.include_router(_create_secscan_router(
+            scan=app.state.secscan, work=app.state.work, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.dept_api import create_router as _create_dept_router
         _dept_dir = Path(assets_file).parents[1] / "departments" if assets_file else Path("departments")
 
