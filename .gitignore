@@ -38,3 +38,5 @@ dist/
 
 # Rust build output
 native/*/target/
+# the site's own scan list (see scan_allowlist.example.yaml)
+floormon/devices/scan_allowlist.yaml

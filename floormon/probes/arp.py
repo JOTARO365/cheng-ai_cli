@@ -17,6 +17,8 @@ import logging
 import sys
 from typing import Optional
 
+from floormon.probes import scan_allowlist
+
 __all__ = ["arp_alive", "arp_owner"]
 
 log = logging.getLogger(__name__)
@@ -63,7 +65,9 @@ def _direct_interface(address: ipaddress.IPv4Address) -> Optional[int]:
 
 
 def resolve_mac(address: ipaddress.IPv4Address, interface: int) -> Optional[bytes]:
-    """Send a fresh ARP request; the hardware address that answered, or None."""
+    """Send a fresh ARP request; the hardware address that answered, or None.  An address outside the scan allowlist is not asked."""
+    if not scan_allowlist.allowed(address):
+        return None
     row = _IpNetRow2()
     row.address.family = _AF_INET
     row.address.addr[:] = address.packed
@@ -109,6 +113,8 @@ def arp_alive(host: str) -> Optional[bool]:
         address = ipaddress.IPv4Address(host)
         if address.is_loopback or address.is_multicast or address.is_unspecified:
             return None
+        if not scan_allowlist.allowed(address):
+            return None                                 # not asked: "cannot tell", never "gone"
         interface = _direct_interface(address)
         if interface is None:
             return None

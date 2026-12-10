@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
@@ -261,6 +262,50 @@ def from_asset_ranges(old: list[dict]) -> dict:
     return checked({"networks": [{"name": str(n), "cidr": str(n)} for n in sorted(nets)],
                     "ranges": [{"name": i["name"], "from": i["first"], "to": i["last"], "dept": i.get("dept", ""), "types": i.get("kinds", []),
                                 "reserved": i.get("reserved", [])} for i in taken]})
+
+
+class _Span:
+    """First to last address, with what the relocation checker asks of a network: contains, usable hosts, version, a readable name."""
+    version = 4
+
+    def __init__(self, first: ipaddress.IPv4Address, last: ipaddress.IPv4Address) -> None:
+        self.first, self.last = first, last
+
+    def __contains__(self, address: ipaddress.IPv4Address) -> bool:
+        return address.version == 4 and self.first <= address <= self.last
+
+    def hosts(self):
+        return (ipaddress.IPv4Address(n) for n in range(int(self.first), int(self.last) + 1))
+
+    def __str__(self) -> str:
+        return f"{self.first}-{self.last}"
+
+
+@dataclass(frozen=True)
+class _RoomRange:
+    room: str
+    net: _Span
+    reserved: frozenset
+
+
+@dataclass(frozen=True)
+class RoomRanges:
+    """The plan's ranges that belong to a room and to nothing narrower, for the relocation checker (T-90).  A range for a type, department or one device
+    says nothing about "this room", and one the users manage themselves is not judged."""
+    ranges: tuple[_RoomRange, ...]
+
+    def range_of(self, ip: object) -> _RoomRange | None:
+        try:
+            address = ipaddress.IPv4Address(ip) if isinstance(ip, str) else None
+        except ValueError:
+            return None
+        return next((r for r in self.ranges if address is not None and address in r.net), None)
+
+
+def room_ranges(plan: dict) -> RoomRanges:
+    return RoomRanges(tuple(
+        _RoomRange(r["room"], _Span(_address(r["from"]), _address(r["to"])), frozenset(_address(a) for a in r["reserved"]))
+        for r in plan["ranges"] if r["room"] and r["mode"] != "blocked" and r["manage"] != "self" and not (r["device"] or r["types"] or r["dept"])))
 
 
 class IpPlanBook:

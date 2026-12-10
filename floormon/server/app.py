@@ -1004,8 +1004,15 @@ def create_app(
             rooms=lambda: {r.get("id") for r in _floor.get("rooms", []) if r.get("id")} | {d.get("room") for d in _device_rows(_floor, user_floors, store) if d.get("room")},
             audit=lambda event, **fields: log.info("location: %s %s", event, sorted(fields)))
         from floormon.devices.relocation.watcher import RelocationWatcher as _RelocationWatcher
+        from floormon.devices.ip_plan import PlanError as _IpPlanError, room_ranges as _room_ranges
+
+        def _relocation_plan():
+            try:
+                return _room_ranges(app.state.ip_plan.get())
+            except _IpPlanError:                            # damaged: judged without a plan, as when there is none
+                return None
         app.state.relocation = _RelocationWatcher(lambda: _device_rows(_floor, user_floors, store), app.state.location, app.state.move_tickets,
-                                                    owner_of=app.state.addresses.owner_at, store=_rstore)
+                                                    plan=_relocation_plan, owner_of=app.state.addresses.owner_at, mac_at=app.state.addresses.answers_at, store=_rstore)
         app.include_router(_create_location_router(book=app.state.location, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))

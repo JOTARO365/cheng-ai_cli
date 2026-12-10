@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from floormon.probes import arp
+from floormon.probes import arp, scan_allowlist
 
 __all__ = ["LanScanError", "LocalNetwork", "scan_lan"]
 
@@ -104,6 +104,8 @@ def scan_lan(
 ) -> dict:
     """Ask every address; return {network, truncated, devices}.  Takes some seconds."""
     here = local()
+    if not scan_allowlist.covers(here.network):
+        raise LanScanError("the scan allowlist (floormon/devices/scan_allowlist.yaml) does not cover this network")
     hosts = list(here.network.hosts())
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=_WORKERS)
     try:

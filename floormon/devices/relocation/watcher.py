@@ -2,8 +2,8 @@
 
 Every round, for each monitored device that has an address: ping_ok comes from the monitor's own status (OK/WARN = answers, DOWN = does not, UNKNOWN = this round is skipped, not
 guessed), the address from the device row, the room from the location book (so a device is only judged "somewhere else" when a socket scan, an announcement or IT said where).
-No MAC table and no address plan are fed yet (mac_seen is None, plan is None): so "lost" needs 3 silent rounds and an address is never called wrong for a room, until those
-are wired.  The checker's memory (Known) is kept in this object only: it starts again from "normal" after a restart (the device table has columns for it; no reader yet)."""
+The address plan is the saved IP plan's room ranges.  For a silent device whose MAC is known, its address is also asked with ARP: a machine that ignores ping but
+answers with its own MAC is not lost.  The checker's memory (Known) is kept in this object only: it starts again from "normal" after a restart (the device table has columns for it; no reader yet)."""
 from __future__ import annotations
 
 import logging
@@ -25,7 +25,8 @@ ANSWERING = frozenset({"OK", "WARN"})
 class RelocationWatcher:
     def __init__(self, rows: Callable[[], list[dict]], where: Any, tickets: MoveTickets, *, plan: Callable[[], Any] = lambda: None,
                  zone_trusted: Callable[[str], bool] = lambda room: True, owner_of: Callable[[str], str] = lambda ip: "", ot: Callable[[str], bool] = lambda device_id: False,
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), store: Any = None) -> None:
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), store: Any = None, mac_at: Callable[[str], str | None] | None = None) -> None:
+        self._mac_at = mac_at
         self._rows, self._where, self._tickets, self._plan, self._zone, self._owner, self._ot, self._clock = rows, where, tickets, plan, zone_trusted, owner_of, ot, clock
         self._known: dict[str, Known] = {}
         self._lock = threading.RLock()                                          # a round and forget() (another thread) must not cross
@@ -102,7 +103,12 @@ class RelocationWatcher:
                 known = replace(known, expected_ip=ip)                          # the row's address is the plan's: an edit there is not a move
             try:
                 owner = self._owner(ip) if status in ANSWERING and known.mac else ""         # other hardware the address book saw at this address
-                result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip, owner_of_ip=owner), now, plan=self._plan(), where=self._where, zone_trusted=self._zone)
+                seen = None
+                if self._mac_at is not None and status == "DOWN" and known.mac:
+                    found = self._mac_at(ip)                                    # None or "": nothing answered, or it cannot be asked
+                    seen = found.strip().lower().replace("-", ":") == known.mac if found else None
+                result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip, owner_of_ip=owner, mac_seen=seen), now, plan=self._plan(), where=self._where,
+                              zone_trusted=self._zone)
             except Exception:  # noqa: BLE001 - one device must not stop the round
                 log.exception("relocation: %s skipped this round", device_id[:64])
                 continue

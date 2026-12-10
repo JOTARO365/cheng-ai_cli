@@ -585,7 +585,8 @@ def main() -> None:
             from floormon.work.notices import send as send_relocation_notice
             irc_tasks.append(asyncio.create_task(watch_relocation(
                 relocation, tell=lambda kind, params: send_relocation_notice(app.state, kind, params),
-                quiet=lambda kind, device_id: kind == "ip_conflict" and app.state.addresses.in_conflict(device_id)),      # the address watch told it
+                # the address watch told a conflict; a wrong address for the room is the IP plan's to tell, and only when the owner switched it on
+                quiet=lambda kind, device_id: kind == "ip_mismatch" or (kind == "ip_conflict" and app.state.addresses.in_conflict(device_id))),
                 name="relocation-watch"))
         # Warnings from the IP plan: nothing happens until the owner switches them on.
         ip_watch = getattr(getattr(app, "state", None), "ip_watch", None)
