@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ต้นแบบ: ภาพรวม IP</title>
+<style>
+:root{--ink:#1e4fa8;--soft:#5b7fc2;--faint:#c9d8ef;--paper:#f7f9fc;--bad:#b3261e;--warn:#e39b1a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.5 "IBM Plex Sans Thai","Leelawadee UI",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+header{padding:12px 20px;border-bottom:1.5px solid var(--ink);background:#fff}
+h1{font-size:19px;margin:0} h2{font-size:15px;margin:0 0 8px}
+.note{color:var(--soft);font-size:12.5px;margin:2px 0}
+main{padding:16px 20px}
+.card{border:1.5px solid var(--ink);background:#fff;padding:12px 14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--ink);padding:5px 12px;cursor:pointer}
+.btn.primary,.btn[aria-pressed=true]{background:var(--ink);color:#fff}
+.btn:focus-visible,select:focus-visible,.cell:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+select{font:inherit;color:var(--ink);border:1.5px solid var(--faint);padding:3px 6px;background:#fff}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.stat{border:1.5px solid var(--ink);background:#fff;padding:8px 14px;min-width:130px}
+.stat b{display:block;font-size:22px;line-height:1.2}
+.grid{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;margin:8px 0}
+@media(max-width:700px){.grid{grid-template-columns:repeat(16,minmax(0,1fr))}}
+.cell{aspect-ratio:1;border:1px solid var(--faint);background:#fff;padding:0;font:10px Consolas,monospace;color:var(--soft);cursor:pointer;min-width:0}
+.reg{background:var(--ink);color:#fff;border-color:var(--ink)}
+.unreg{background:var(--warn);color:#000;border-color:var(--warn)}
+.dup{background:var(--bad);color:#fff;border-color:var(--bad)}
+.edge{background:#e5e7eb;cursor:default}
+.cell.on{outline:3px solid #000}
+.key{display:inline-block;width:12px;height:12px;vertical-align:-1px;border:1px solid var(--faint)}
+.tscroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:6px 8px;border-bottom:1px dashed var(--faint);vertical-align:top}
+th{font-size:12px;color:var(--soft);font-weight:500} td.mono{font-family:Consolas,monospace;white-space:nowrap}
+tr.on{background:#eef3fa}
+.tag{display:inline-block;border:1.5px solid currentColor;padding:0 6px;font-size:12px;white-space:nowrap}
+.bad{color:var(--bad)} .warn{color:#8a5300}
+.banner{border:1.5px dashed var(--ink);padding:8px 12px;background:#fff;margin-bottom:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ภาพรวม IP <span class="note">NET-IP · ต้นแบบ ข้อมูลตัวอย่างทั้งหมด ไม่ได้สแกนจริง</span></h1>
+  <div class="row" style="margin-top:6px">
+    <span>วง 192.168.1.0/24</span>
+    <button class="btn primary" id="scan" type="button">สแกนใหม่</button>
+    <span class="note" id="scanned" role="status">สแกนล่าสุด: วันนี้ 10:30</span>
+  </div>
+</header>
+<main>
+  <div class="banner"><b>ยังไม่ได้ยืนยันแผน IP</b> หน้านี้แสดงให้ดูอย่างเดียว ยังไม่เตือนเรื่อง IP ผิดช่วง (IP ซ้ำยังเตือน)
+    <div class="note">เห็นเฉพาะวงเดียวกับเซิร์ฟเวอร์ วง/VLAN อื่นยังมองไม่เห็น · "ว่าง" แปลว่าไม่มีใครตอบตอนสแกน เครื่องที่ปิดอยู่อาจถือ IP นั้น</div></div>
+  <div class="stats" id="stats"></div>
+
+  <section class="card">
+    <h2>แผนที่ IP</h2>
+    <div class="row note"><span><i class="key reg"></i> ลงทะเบียนแล้ว</span><span><i class="key unreg"></i> ยังไม่ลงทะเบียน</span><span><i class="key dup"></i> ซ้ำ</span><span><i class="key"></i> ว่าง (ไม่มีใครตอบ)</span></div>
+    <div class="grid" id="grid"></div>
+    <div id="picked" class="note" role="status">คลิกช่องเพื่อดูว่าใครใช้</div>
+  </section>
+
+  <section class="card">
+    <h2>รายการที่เห็น</h2>
+    <div class="row" id="filters" role="group" aria-label="กรองรายการ">
+      <button class="btn" type="button" data-f="all" aria-pressed="true">ทั้งหมด</button>
+      <button class="btn" type="button" data-f="unreg" aria-pressed="false">ยังไม่ลงทะเบียน</button>
+      <button class="btn" type="button" data-f="dup" aria-pressed="false">ซ้ำ</button>
+      <button class="btn" type="button" data-f="unknown" aria-pressed="false">ไม่ทราบ static/DHCP</button>
+    </div>
+    <div class="tscroll"><table><thead><tr><th>IP</th><th>ชื่อ</th><th>ประเภท</th><th>แผนก</th><th>MAC</th><th>สถานะ</th><th>รับ IP แบบ (คนระบุ)</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>สร้างแผนจากที่เห็น</h2>
+    <p class="note">เสนอช่วงตามประเภทเครื่องจากข้อมูลด้านบน แค่เป็นร่างให้ owner แก้ ยังไม่เปิดการเตือน และไม่เปลี่ยน IP เครื่องใด</p>
+    <button class="btn primary" type="button" id="propose">สร้างร่างแผน</button>
+    <div id="draft" hidden>
+      <div class="tscroll"><table><thead><tr><th>ประเภท</th><th>ช่วงที่เสนอ</th><th>แจกแบบ</th><th>การตรวจ</th><th>ตอนนี้อยู่ในช่วงแล้ว</th></tr></thead><tbody id="draftRows"></tbody></table></div>
+      <p class="note">ขั้นต่อไปคือหน้า "แผน IP" สำหรับแก้และยืนยัน</p>
+    </div>
+  </section>
+</main>
+<script>
+const D=[
+ d(1,'เราเตอร์','router','it','64:20:e4:11:c5:24',true,'static'),
+ d(2,'สวิตช์หลัก','switch','it','00:1b:2c:44:10:02',true,'static'),
+ d(21,'PC บัญชี 1','pc','accounting','a4:bb:6d:12:09:7f',true,'dhcp'),
+ d(22,'PC บัญชี 2','pc','accounting','a4:bb:6d:12:09:80',true,''),
+ d(30,'เครื่องพิมพ์บัญชี','printer','accounting','3c:2a:f4:88:01:c2',true,'static'),
+ d(41,'PC ขาย','pc','sales','b0:22:7a:40:5e:11',true,'dhcp'),
+ d(41,'(ไม่ทราบชื่อ)','','','d8:5e:d3:09:aa:04',false,''),
+ d(77,'(ไม่ทราบชื่อ)','phone','','MAC แบบสุ่ม',false,''),
+ d(90,'ตู้คุมเตา','plc','production','00:1d:9c:c7:30:05',true,'static'),
+ d(112,'(ไม่ทราบชื่อ)','','','f0:9f:c2:51:7a:33',false,''),
+ d(150,'เครื่องพิมพ์ขาย','printer','sales','3c:2a:f4:88:07:19',true,''),
+ d(180,'กล้องโรงผลิต','camera','production','9c:8e:cd:20:11:5a',true,'static')];
+function d(n,name,type,dept,mac,reg,mode){return{n,name,type,dept,mac,reg,mode}}
+const $=id=>document.getElementById(id), ip=n=>'192.168.1.'+n;
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+const at=n=>D.filter(x=>x.n===n), isDup=x=>at(x.n).length>1;
+let filter='all', picked=0;
+
+function render(){
+  const used=new Set(D.map(x=>x.n)), dups=[...used].filter(n=>at(n).length>1);
+  $('stats').replaceChildren(...[['ใช้อยู่',used.size],['ว่าง (ไม่ตอบ)',254-used.size],['ยังไม่ลงทะเบียน',D.filter(x=>!x.reg).length],['IP ซ้ำ',dups.length],['ไม่ทราบ static/DHCP',D.filter(x=>!x.mode).length]]
+    .map(([k,v])=>{const s=el('div',undefined,'stat');s.append(el('b',v),el('span',k,'note'));return s}));
+  $('grid').replaceChildren(...Array.from({length:256},(_,n)=>{const b=el('button',n,'cell'),here=at(n);b.type='button';
+    if(n===0||n===255){b.classList.add('edge');b.disabled=true;return b}
+    if(here.length)b.classList.add(here.length>1?'dup':here[0].reg?'reg':'unreg');
+    if(n===picked)b.classList.add('on');
+    const what=here.length?here.map(x=>x.name+' '+x.mac).join(' + '):'ว่าง (ไม่มีใครตอบ)';b.title=ip(n)+' · '+what;b.setAttribute('aria-label',b.title);
+    b.onclick=()=>{picked=n;render()};return b}));
+  $('picked').textContent=picked?ip(picked)+' · '+(at(picked).length?at(picked).map(x=>x.name+' ('+x.mac+')').join(' และ '):'ว่าง (ไม่มีใครตอบ)'):'คลิกช่องเพื่อดูว่าใครใช้';
+  const shown=D.filter(x=>filter==='all'||(filter==='unreg'&&!x.reg)||(filter==='dup'&&isDup(x))||(filter==='unknown'&&!x.mode));
+  $('rows').replaceChildren(...shown.map(x=>{const tr=el('tr',undefined,x.n===picked?'on':''),state=el('td'),mode=el('td'),act=el('td');
+    state.append(isDup(x)?el('span','IP ซ้ำ','tag bad'):x.reg?el('span','ลงทะเบียนแล้ว','tag'):el('span','ยังไม่ลงทะเบียน','tag warn'));
+    const s=el('select');s.setAttribute('aria-label','รับ IP แบบ '+ip(x.n));s.append(new Option('ไม่ทราบ',''),new Option('static (ตั้งเอง)','static'),new Option('DHCP','dhcp'));s.value=x.mode;s.onchange=()=>{x.mode=s.value;render()};mode.append(s);
+    if(!x.reg){const b=el('button','ลงทะเบียนเข้าผัง','btn');b.type='button';b.onclick=()=>{x.reg=true;if(x.name==='(ไม่ทราบชื่อ)')x.name='เครื่องใหม่ '+x.n;render()};act.append(b)}
+    tr.append(el('td',ip(x.n),'mono'),el('td',x.name),el('td',x.type||'—'),el('td',x.dept||'—'),el('td',x.mac,'mono'),state,mode,act);return tr}));
+  if(!shown.length){const tr=el('tr'),td=el('td','ไม่มีรายการ','note');td.colSpan=8;tr.append(td);$('rows').append(tr)}
+  if(!$('draft').hidden)draft();
+}
+const BLOCKS=[['router','เราเตอร์/สวิตช์',1,19,'static',['router','switch']],['printer','เครื่องพิมพ์',20,39,'จองตาม MAC',['printer']],['camera','กล้อง',40,59,'static',['camera']],['plc','ตู้คุม (OT)',90,99,'static',['plc']],['pc','คอมพิวเตอร์และมือถือ',100,220,'DHCP',['pc','laptop','phone','tablet']]];
+function draft(){
+  $('draftRows').replaceChildren(...BLOCKS.map(([,label,from,to,mode,types])=>{const mine=D.filter(x=>x.reg&&types.includes(x.type)),inside=mine.filter(x=>x.n>=from&&x.n<=to).length,tr=el('tr');
+    const result=el('td',inside+' / '+mine.length+' เครื่อง'+(inside<mine.length?' (นอกช่วง: '+mine.filter(x=>x.n<from||x.n>to).map(x=>x.name).join(', ')+')':''),inside<mine.length?'warn':'');
+    const how=el('td'),sel=el('select');sel.setAttribute('aria-label','การตรวจ '+label);sel.append(new Option('ตรวจ'),new Option('ผู้ใช้บริหารเอง'));how.append(sel);
+    tr.append(el('td',label),el('td',ip(from)+' – '+ip(to),'mono'),el('td',mode),how,result);return tr}));
+}
+$('propose').onclick=()=>{$('draft').hidden=false;draft()};
+$('scan').onclick=()=>{$('scanned').textContent='สแกนล่าสุด: เมื่อสักครู่ (ตัวอย่าง ข้อมูลไม่เปลี่ยน)'};
+document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
+render();
+</script>
+</body>
+</html>

@@ -86,6 +86,7 @@ th{font-size:12px;color:var(--soft);font-weight:500} td.mono{font-family:Consola
         </div>
         <div class="row" style="margin-top:8px">
           <label>แจกแบบ<select name="mode"><option value="dhcp">DHCP</option><option value="static">ตั้งเอง</option><option value="reservation">DHCP จองตาม MAC</option><option value="blocked">สงวน ห้ามใช้</option></select></label>
+          <label>การตรวจ<select name="manage"><option value="check">ตรวจ</option><option value="self">ผู้ใช้บริหารเอง (ไม่เตือนเรื่องช่วง)</option></select></label>
           <label>ถ้าเครื่องไม่ตรง<select name="action"><option value="notify">แจ้งเตือนอย่างเดียว</option><option value="ticket">แจ้งเตือน + เปิด ticket</option></select></label>
           <button class="btn primary edit">+ เพิ่มช่วง</button>
         </div>
@@ -128,7 +129,7 @@ const PRESETS={
   r('192.168.1.20','192.168.1.39',{type:'printer'},'reservation','notify'),r('192.168.1.40','192.168.1.59',{type:'camera'},'static','notify'),
   r('192.168.1.90','192.168.1.99',{type:'plc'},'static','ticket'),r('192.168.1.100','192.168.1.220',{type:'pc'},'dhcp','notify')]},
  none:{nets:[],ranges:[]}};
-function r(from,to,scope,mode,action){return{from,to,room:'',dept:'',type:'',device:'',...scope,mode,action}}
+function r(from,to,scope,mode,action){return{from,to,room:'',dept:'',type:'',device:'',manage:'check',...scope,mode,action}}
 let plan=structuredClone(PRESETS.flat), dirty=false;
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
@@ -156,6 +157,7 @@ function check(){
     if(inside&&scopeText(inside).length&&!matches(inside,d))return set('bad',['ช่วงนี้กำหนดไว้ให้ '+scopeText(inside).join(', '),inside.action==='ticket'?'จะแจ้งเตือนและเปิด ticket':'จะแจ้งเตือน']);
     return set('ok',['ไม่มีกฎเฉพาะของเครื่องนี้ ระบบไม่เตือน']);
   }
+  if(mine[0].manage==='self')return set('ok',['ผู้ใช้บริหารเอง ('+scopeText(mine[0]).join(', ')+') ไม่เตือนเรื่องช่วง','ยังเตือนถ้า IP ซ้ำกับเครื่องอื่น']);
   const best=mine.filter(x=>cmp(x,mine[0])===0), hit=best.find(x=>ip>=num(x.from)&&ip<=num(x.to));
   if(hit)return set('ok',['ถูกช่วง: '+hit.from+'–'+hit.to,'กฎ: '+scopeText(hit).join(', ')+' ('+MODE[hit.mode]+')']);
   const used=new Set([ip]); let free='';
@@ -179,7 +181,7 @@ function render(){
   const sorted=plan.ranges.map((x,i)=>[x,i]).sort((a,b)=>num(a[0].from)-num(b[0].from));
   $('ranges').replaceChildren(...sorted.map(([x,i])=>{const tr=el('tr'),who_=el('td'),act=el('td'),td=el('td');
     for(const t of (scopeText(x).length?scopeText(x):[x.mode==='blocked'?'—':'ทุกเครื่องในวง']))who_.append(el('span',t,'tag'));
-    act.textContent=x.mode==='blocked'?'แจ้งเตือน':x.action==='ticket'?'เตือน + ticket':'เตือน';
+    act.textContent=x.mode==='blocked'?'แจ้งเตือน':x.manage==='self'?'ไม่เตือนช่วง (ผู้ใช้ดูแล)':x.action==='ticket'?'เตือน + ticket':'เตือน';
     const b=el('button',arming==='r'+i?'กดอีกครั้งเพื่อลบ':'ลบ','btn danger edit');b.type='button';b.onclick=()=>remove(b,'r'+i,()=>plan.ranges.splice(i,1));td.append(b);
     tr.append(el('td',x.from+' – '+x.to,'mono'),who_,el('td',MODE[x.mode]),act,td);return tr}));
   if(!plan.ranges.length){const tr=el('tr'),td=el('td','ยังไม่มีช่วงย่อย','note');td.colSpan=5;tr.append(td);$('ranges').append(tr)}
@@ -202,6 +204,7 @@ $('rangeForm').onsubmit=e=>{e.preventDefault();const f=e.target,a=num(f.from.val
   const box=net(n.cidr);if(a===box.lo||z===box.hi)return say('rangeMsg','ใช้เลขต้นวงหรือ broadcast ไม่ได้');
   const clash=plan.ranges.find(x=>a<=num(x.to)&&z>=num(x.from));if(clash)return say('rangeMsg','ทับกับช่วง '+clash.from+'–'+clash.to);
   const x=r(f.from.value.trim(),f.to.value.trim(),{room:f.room.value,dept:f.dept.value,type:f.type.value,device:f.device.value},f.mode.value,f.action.value);
+  x.manage=x.mode==='blocked'?'check':f.manage.value;
   if(x.mode==='blocked')Object.assign(x,{room:'',dept:'',type:'',device:''});
   say('rangeMsg','');plan.ranges.push(x);f.reset();changed()};
 for(const [name,list] of [['room',ROOMS],['dept',DEPTS],['type',TYPES],['device',DEVICES.map(d=>d.id)]])
