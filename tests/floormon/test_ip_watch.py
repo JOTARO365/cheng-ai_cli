@@ -123,3 +123,46 @@ def test_the_notices_have_words(language):
         subject, body = render("ip_plan", {"device": "A", "ip": "192.168.1.25", "codes": code, "range": ""}, language)
         assert "A" in subject and (code == "outside" or code not in body) and "{" not in subject + body
     assert "7" in render("ip_plan_many", {"count": 7}, language)[0]
+
+
+def test_a_range_changed_to_ticket_still_gets_its_ticket():
+    quiet = ip_plan.checked({"networks": PLAN["networks"], "ranges": [{**PLAN["ranges"][0], "action": "notify"}]})
+    plans, desk = [quiet], Desk()
+    w = IpWatch(None, lambda: plans[0], lambda: [pc("p", "192.168.1.60", "printer")], open_ticket=desk.open, list_tickets=lambda: desk.tickets)
+    w.switch(True)
+    w.check()
+    assert desk.tickets == []
+    plans[0] = PLAN
+    w.check()
+    assert len(desk.tickets) == 1
+
+
+def test_devices_missing_for_a_moment_are_not_told_again():
+    rows = [pc("a", "192.168.1.25"), pc("b", "192.168.1.150"), pc("c", "192.168.1.150")]
+    w, _ = watcher(rows)
+    w.switch(True)
+    assert len(w.check()) == 2
+    kept, rows[:] = list(rows), []
+    assert w.check() == []
+    rows[:] = kept
+    assert w.check() == []
+
+
+def test_what_was_fixed_while_off_is_new_when_it_comes_back():
+    rows = [pc("a", "192.168.1.25")]
+    w, _ = watcher(rows)
+    w.switch(True)
+    w.check()
+    w.switch(False)
+    rows[0]["ip"] = "192.168.1.150"
+    assert w.check() == []
+    rows[0]["ip"] = "192.168.1.25"
+    w.switch(True)
+    assert len(w.check()) == 1
+
+
+def test_a_file_that_cannot_be_written_does_not_stop_or_repeat_the_notice(tmp_path):
+    w, _ = watcher([pc("a", "192.168.1.25")], path=tmp_path / "x.json")
+    w.switch(True)
+    w.path = tmp_path / "x.json" / "under-a-file.json"
+    assert len(w.check()) == 1 and w.check() == []

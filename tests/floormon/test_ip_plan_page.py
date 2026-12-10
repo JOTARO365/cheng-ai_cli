@@ -195,3 +195,10 @@ def test_only_the_owner_switches_the_warnings_and_the_page_shows_what_would_be_t
     assert shown["on"] is True and shown["can_switch"] is True and shown["channel"] is False and [p["code"] for p in shown["problems"]] == ["wrong_range"]
     assert client("it_admin").get("/api/v1/ip/plan").json()["data"]["alerts"]["can_switch"] is False
     assert client("owner").put(url, json={"on": False}).json()["data"]["alerts"]["on"] is False
+
+
+def test_an_unknown_department_does_not_beat_a_rule_for_the_device_or_its_type():
+    plan = checked({"networks": [NET], "ranges": [rng(20, 29, dept="accounting"), rng(50, 59, device="pc"), rng(100, 120, types=["printer"])]})
+    assert judge(plan, PC, "192.168.1.25")["code"] == "wrong_range"
+    assert judge(plan, {**PC, "id": "x", "kind": "printer"}, "192.168.1.25")["code"] == "wrong_range"
+    assert judge(plan, {**PC, "id": "x"}, "192.168.1.25")["ok"]

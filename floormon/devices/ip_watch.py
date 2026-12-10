@@ -28,9 +28,16 @@ ACTOR = "system"
 _ENDED = ("done", "cancelled", "closed")
 
 
+def _ids_of(key: str) -> list[str]:
+    parts = key.split("|")
+    return parts[2].split(",") if parts[0] == "dup" else [parts[0]]
+
+
 def findings(plan: dict, rows: list[dict]) -> list[dict]:
-    """{"key", "code", "ip", "id", "name", "range", "ticket"} for every device that does not fit the plan, and for an address written on two devices."""
+    """{"key", "code", "ip", "ids", "id", "name", "range", "ticket"} for every device that does not fit the plan, and for an address written on two devices."""
     out, by_address = [], {}
+    if not plan["networks"]:
+        return out
     for row in rows:
         ip = str(row.get("ip") or "")
         try:
@@ -44,18 +51,20 @@ def findings(plan: dict, rows: list[dict]) -> list[dict]:
             r = verdict.get("range") or {}
             code = ip_plan.code_of(verdict)
             expected = ", ".join(verdict.get("expected", [])) or (r.get("name") or (f"{r['from']}-{r['to']}" if r else ""))
-            out.append({"key": f"{row['id']}|{ip}|{code}", "code": code, "ip": ip, "id": row["id"], "name": row.get("name") or row["id"],
-                        "range": expected, "ticket": verdict.get("action") == "ticket"})
+            ticket = verdict.get("action") == "ticket"             # in the key: a range changed to "ticket" later still gets its ticket
+            out.append({"key": f"{row['id']}|{ip}|{code}" + ("|ticket" if ticket else ""), "code": code, "ip": ip, "id": row["id"], "ids": [row["id"]],
+                        "name": row.get("name") or row["id"], "range": expected, "ticket": ticket})
     for ip, owners in by_address.items():
         if len(owners) > 1:
             ids = sorted(o["id"] for o in owners)
-            out.append({"key": f"dup|{ip}|{','.join(ids)}", "code": "duplicate", "ip": ip, "id": ids[0],
+            out.append({"key": f"dup|{ip}|{','.join(ids)}", "code": "duplicate", "ip": ip, "id": ids[0], "ids": ids,
                         "name": ", ".join(sorted(str(o.get("name") or o["id"]) for o in owners)), "range": "", "ticket": False})
     return out
 
 
 class IpWatch:
-    """*devices* must raise rather than leave out marks it cannot read: a problem that looks gone for a moment would be told again."""
+    """*devices* must raise rather than leave out marks it cannot read.  A problem counts as gone only when its devices are there and no longer have it:
+    a floor that could not be read for a moment does not make everything on it new again."""
 
     def __init__(self, path: Path | None, plan: Callable[[], dict], devices: Callable[[], list[dict]], *,
                  open_ticket: Callable[[str, dict], Any] | None = None, list_tickets: Callable[[], list[dict]] = list,
@@ -75,7 +84,10 @@ class IpWatch:
                     state = {"on": saved["on"] is True, "told": [str(k) for k in saved["told"]]}
                 except FileNotFoundError:
                     pass
-                except (OSError, ValueError, KeyError, TypeError) as exc:       # damaged: off, so nothing is sent by surprise
+                except OSError as exc:                  # may pass: off for now, and read again next time
+                    log.error("ip watch: cannot open %s (%s); warnings are off", self.path, type(exc).__name__)
+                    return state
+                except (ValueError, KeyError, TypeError) as exc:       # damaged: off, so nothing is sent by surprise
                     log.error("ip watch: cannot read %s (%s); warnings are off", self.path, type(exc).__name__)
             self._state = state
         return self._state
@@ -102,7 +114,10 @@ class IpWatch:
         with self._lock:
             if on and not self._plan()["networks"]:
                 raise ip_plan.PlanError("no_plan", status=409)
-            self._write({**self._load(), "on": on})
+            state = self._load()
+            if self._state is None:                     # what was told cannot be read: writing now would lose it
+                raise ip_plan.PlanError("cannot_save", status=500)
+            self._write({**state, "on": on})
 
     def _ticket(self, found: dict) -> bool:
         """True when the device has an open ticket for this, new or old."""
@@ -128,13 +143,15 @@ class IpWatch:
         """The notices to send now.  A problem nobody could be told about stays new."""
         with self._lock:
             state = self._load()
-            if not state["on"]:
-                return []
-            found = findings(self._plan(), self._devices())
             before = set(state["told"])
-            told = [f["key"] for f in found if f["key"] in before]
+            if not state["on"] and not before:
+                return []
+            rows = self._devices()
+            found = findings(self._plan(), rows)
+            here, now = {r["id"] for r in rows}, {f["key"] for f in found}
+            told = [k for k in before if k in now or not set(_ids_of(k)) <= here]     # off or on, what is gone is forgotten
             fresh = []
-            for f in found:
+            for f in found if state["on"] else []:
                 if f["key"] in before:
                     continue
                 opened = f["ticket"] and self._ticket(f)
@@ -146,7 +163,12 @@ class IpWatch:
                     continue
                 told.append(f["key"])
             if sorted(told) != sorted(before):
-                self._write({"on": True, "told": sorted(told)})
+                new = {"on": state["on"], "told": sorted(told)}
+                try:
+                    self._write(new)
+                except ip_plan.PlanError:               # keep it in memory: still send, and do not send it again while running
+                    log.error("ip watch: cannot write %s", self.path)
+                    self._state = new
         if len(fresh) > SEPARATE_MAX:
             return [("ip_plan_many", {"count": len(fresh)})]
         return [("ip_plan", {"device": f["name"], "ip": f["ip"], "codes": f["code"], "range": f["range"]}) for f in fresh]

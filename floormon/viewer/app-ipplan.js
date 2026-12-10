@@ -341,10 +341,10 @@
       sub(t("plan.alerts_how"))];
     if (!a.channel) parts.push(el("div", { className: "fe-msg bad", textContent: t("plan.alerts_no_channel") }));
     parts.push(sub(t("plan.alerts_now") + " " + a.problems.length));
-    parts.push(...a.problems.slice(0, 10).map((p) => el("div", {
+    parts.push(...a.problems.slice(0, 100).map((p) => el("div", {
       textContent: [t("asset.p_" + p.code), p.ip, p.name, p.range, p.ticket ? t("plan.alerts_ticket") : ""].filter(Boolean).join(" · "),
     })));
-    if (a.problems.length > 10) parts.push(sub("+" + (a.problems.length - 10)));
+    if (a.problems.length > 100) parts.push(sub("+" + (a.problems.length - 100)));
     if (a.can_switch) {
       const flip = a.on
         ? button(t("plan.alerts_stop"), () => switchAlerts(false))

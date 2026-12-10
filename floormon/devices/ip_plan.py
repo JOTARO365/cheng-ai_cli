@@ -181,7 +181,8 @@ def judge(plan: dict, device: dict, ip: str, taken: set[str] = frozenset()) -> d
         if why:
             return {"ok": False, "code": "other_scope", "why": why, "range": inside, "action": inside["action"]}
         return {"ok": True, "code": "no_rule"}
-    if inside and inside["dept"] and not device.get("dept") and _scoped(inside) and not _kept_for_others(inside, device, kinds):
+    if (inside and inside["dept"] and not device.get("dept") and not _kept_for_others(inside, device, kinds)
+            and (not mine or _rank(inside) >= _rank(mine[0]))):            # a rule more specific than that range still moves it
         # Only the department is unknown: where it is now may well be its department's range, so it is not sent elsewhere.
         return {"ok": True, "code": "self" if inside["manage"] == "self" else "in_range", "range": inside}
     best = [r for r in mine if _rank(r) == _rank(mine[0])]
