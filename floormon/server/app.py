@@ -125,6 +125,18 @@ class _WSClient:
 
 # ── app factory ──────────────────────────────────────────────────────────────
 
+def _floors_readable(user_floors) -> bool:
+    """Every floor plan can be read now: only then does "not on any plan" mean a device was removed."""
+    if user_floors is None:
+        return False
+    try:
+        for floor_id in user_floors.files.ids():
+            user_floors.files.load(floor_id)
+    except (ValueError, OSError):
+        return False
+    return True
+
+
 def create_app(
     *,
     store: Any = None,
@@ -612,7 +624,8 @@ def create_app(
         app.state.addresses = _AddressBook(
             Path(address_book) if address_book else None,
             lambda: _device_rows(_floor, user_floors, store),
-            macs=_SharedMacs(_rstore) if _rstore is not None else None)
+            macs=_SharedMacs(_rstore) if _rstore is not None else None,
+            complete=lambda: _floors_readable(user_floors))
         app.include_router(_create_address_router(
             book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins,
             granted=_rstore.granted if _rstore is not None else None))
@@ -979,6 +992,7 @@ def create_app(
             verifier=_verifier, allowed_origins=_allowed_origins,
             irc_configured=irc_configured,
             device_flags=getattr(getattr(app.state, "relocation", None), "store", None),
+            in_conflict=lambda device_id: bool(getattr(app.state, "addresses", None) and app.state.addresses.in_conflict(device_id)),
             role_of=(lambda name: next((u.get("role") for u in accounts.list_users() if u.get("username") == name), None)) if accounts is not None else None))
     if accounts is not None:
         # Before the mock routes: users and departments must be the real ones.

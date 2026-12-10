@@ -75,14 +75,6 @@ def test_what_the_file_remembered_moves_to_the_table_once_and_a_cleared_mac_does
     assert w.mac() == ""
 
 
-def test_a_floor_that_fails_to_load_does_not_wipe_the_table():
-    w = World()
-    w.round()
-    w.rows.clear()
-    w.book.check()
-    assert w.mac() == "a4:bb:cc:00:00:01"
-
-
 def test_a_silent_remembered_device_is_searched_for_but_not_every_round():
     w = World()
     w.round()
@@ -121,3 +113,122 @@ def test_only_the_owner_or_a_granted_account_accepts_new_hardware_on_the_address
         assert accept() == 403 and client.get("/api/v1/addresses").json()["data"]["can_accept"] is False
     w.table.set_grant("bob", True, "boss")
     assert client.get("/api/v1/addresses").json()["data"]["can_accept"] is True and accept() == 200
+
+
+def test_a_removed_device_frees_its_mac_for_a_new_id_and_a_reused_id_does_not_inherit_it():
+    w = World()
+    w.round()
+    w.rows[0]["id"] = "pc-new"                                                   # removed and drawn again: same hardware, another id
+    w.round(); w.round()
+    assert w.table.macs() == {"pc-1": "", "pc-new": "a4:bb:cc:00:00:01"}
+    w.rows[0]["id"], w.answer[0] = "pc-1", NEW                                   # another machine gets the old id
+    w.round()
+    assert w.mac() == "a4:bb:cc:00:00:99" and w.book.listed()["devices"][0]["finding"] is None
+
+
+def test_while_a_floor_cannot_be_read_a_missing_device_keeps_its_mac():
+    w = World()
+    w.round()
+    w.book._complete = lambda: False
+    w.rows.clear()
+    w.book.check()
+    assert w.mac() == "a4:bb:cc:00:00:01"
+
+
+def test_a_moved_device_with_another_machine_on_its_old_address_is_told_once_each_not_for_ever():
+    w = World()
+    w.round()
+    w.answer[0] = NEW
+    w.book._scan = lambda: {"devices": [{"mac": OLD, "ip": "192.168.1.50"}]}
+    kinds = []
+    for _ in range(4):
+        w.now[0] += timedelta(hours=1)
+        kinds += [f["kind"] for f in w.book.check()] + [f["kind"] for f in w.book.find_moved()]
+    assert kinds == ["changed", "moved"] and w.book.moved_to("pc-1") == "192.168.1.50" and w.book.in_conflict("pc-1")
+
+
+def test_a_randomised_mac_on_the_address_raises_no_silent_conflict():
+    w = World()
+    w.round()
+    w.answer[0] = "DA-BB-CC-00-00-05"
+    assert w.round() == [] and w.watcher.state_of("pc-1") == "normal"
+
+
+def test_the_warnings_go_on_when_the_table_is_away():
+    w = World()
+    w.round()
+
+    class Away:
+        def known(self):
+            raise RuntimeError("down")
+
+        def put(self, *a, **k):
+            raise RuntimeError("down")
+
+        def drop(self, *a):
+            raise RuntimeError("down")
+    w.book.macs, w.answer[0] = Away(), NEW
+    assert [f["kind"] for f in w.book.check()] == ["changed"]
+
+
+def test_an_accepted_mac_in_the_old_file_wins_over_one_the_table_only_learned_and_the_file_is_kept_aside(tmp_path):
+    path = tmp_path / "book.json"
+    path.write_text(json.dumps({"known": {"pc-1": {"mac": NEW, "since": T0.isoformat(), "accepted_by": "boss"}}, "seen": {}, "findings": {}}), encoding="utf-8")
+    w = World(path)
+    assert w.table.put_mac("pc-1", "a4:bb:cc:00:00:01")                          # learned by an earlier version, nobody confirmed it
+    w.answer[0] = ""
+    w.round()
+    assert w.mac() == "a4:bb:cc:00:00:99" and (tmp_path / "book.json.before-table").exists()
+
+
+def test_a_floor_file_that_cannot_be_read_means_no_device_counts_as_removed(tmp_path):
+    from floormon.server.app import _floors_readable
+
+    class Files:
+        broken = False
+
+        def ids(self):
+            return ["f1"]
+
+        def load(self, floor_id):
+            if self.broken:
+                raise ValueError("bad plan")
+
+    class Floors:
+        files = Files()
+    assert _floors_readable(Floors()) is True and _floors_readable(None) is False
+    Floors.files.broken = True
+    assert _floors_readable(Floors()) is False
+
+
+def test_the_floor_plan_card_shows_a_conflict_at_once_and_refuses_to_confirm_the_old_mac():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from floormon.server.monitor_api import create_router
+    from floormon.bus import Bus
+    from floormon.server.run import _LabStore as LabStore
+    w = World()
+    w.round()
+    w.answer[0] = NEW
+    w.book.check()                                                               # the checker has not run yet
+
+    class Verifier:
+        def verify(self, request):
+            return {"user_id": "boss", "role": "owner"}
+    app = FastAPI()
+    app.include_router(create_router(store=LabStore(), bus=Bus(), floor_data={"rooms": [], "devices": []}, user_floors=None, verifier=Verifier(), allowed_origins=frozenset({"http://127.0.0.1:8765"}),
+                                     device_flags=w.table, in_conflict=w.book.in_conflict))
+    client = TestClient(app, base_url="http://127.0.0.1:8765", client=("127.0.0.1", 50000))
+    assert client.get("/api/v1/devices/macs").json()["data"]["devices"]["pc-1"]["state"] == "ip_conflict"
+    done = client.post("/api/v1/devices/pc-1/mac/confirm", json={"mac": "a4:bb:cc:00:00:01"}, headers={"origin": "http://127.0.0.1:8765"})
+    assert done.status_code == 409 and w.table.mac_meta["pc-1"]["confirmed_by"] == ""
+
+
+def test_the_real_app_wires_the_floor_check_and_the_conflict_flag(tmp_path):
+    from tests.floormon.test_monitor_api import _client
+    client = _client(tmp_path)
+    book = client.app.state.addresses
+    assert book._complete() is True
+    (tmp_path / "floors" / "u-0000abcd" / "plan.json").write_text("{", encoding="utf-8")
+    assert book._complete() is False
+    assert client.get("/api/v1/devices/macs").status_code == 200

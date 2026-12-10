@@ -95,13 +95,15 @@ class AddressBook:
     def __init__(self, path: Path | None, rows: Callable[[], list[dict]], *,
                  resolve: Callable[[str], str | None] = ask_network,
                  scan: Callable[[], dict] = lan_scan.scan_lan,
-                 clock: Callable[[], datetime] = _now, macs: SharedMacs | None = None) -> None:
+                 clock: Callable[[], datetime] = _now, macs: SharedMacs | None = None,
+                 complete: Callable[[], bool] = lambda: True) -> None:
         self.path = path                       # None keeps everything in memory
         self._rows = rows                      # monitored devices (monitor_api rows)
         self._resolve = resolve
         self._scan = scan
         self._clock = clock
         self.macs = macs                       # None: the MACs are kept in the file with the rest
+        self._complete = complete              # False while a floor cannot be read: then a missing device is not proof it was removed
         self._lock = threading.RLock()
         self._data: dict | None = None
         self._asked: dict[str, str] = {}       # what the last check heard, per device
@@ -117,7 +119,7 @@ class AddressBook:
         """The other address its remembered hardware was found at, or ""."""
         with self._lock:
             finding = self._book()["findings"].get(device_id) or {}
-            return finding.get("found_ip", "") if finding.get("kind") == "moved" else ""
+            return finding.get("found_ip", "") if finding.get("kind") == "moved" else finding.get("moved_ip", "")
 
     # ── what is kept ────────────────────────────────────────────────────────
 
@@ -155,26 +157,52 @@ class AddressBook:
 
     # ── the shared table ────────────────────────────────────────────────────
 
-    def _read_macs(self) -> dict[str, dict]:
-        """Replace what is remembered with what the table holds (it is the truth); returns a copy to compare against after a change."""
+    def _read_macs(self, *, strict: bool = False) -> dict[str, dict]:
+        """Replace what is remembered with what the table holds (it is the truth); returns a copy to compare against after a change.  When the table cannot be read the
+        warnings go on with what is in memory (strict: a person's decision must not be taken on old data, so the error goes up)."""
         book = self._book()
         if self.macs is not None:
-            held = self.macs.known()
-            if not book.get("moved_to_table"):             # once: what the file remembered before there was a table
-                for device_id, known in book["known"].items():
-                    if device_id not in held and self._write_mac(device_id, known):
-                        held[device_id] = known
-                book["moved_to_table"] = True
-            book["known"] = held
+            try:
+                held = self.macs.known()
+                if not book.get("moved_to_table"):
+                    self._import_file(held)
+                book["known"] = held
+            except Exception as exc:  # noqa: BLE001 - the database is away
+                if strict:
+                    raise
+                log.warning("addresses: the device table cannot be read (%s); going on with what is in memory", type(exc).__name__)
         return {i: dict(k) for i, k in book["known"].items()}
+
+    def _import_file(self, held: dict[str, dict]) -> None:
+        """Once: what the file remembered before there was a table.  A MAC a person accepted wins over one the table only learned by itself.  The file is copied aside first."""
+        book = self._book()
+        if book["known"] and self.path is not None and self.path.exists():
+            self.path.with_name(self.path.name + ".before-table").write_bytes(self.path.read_bytes())
+        for device_id, known in book["known"].items():
+            there = held.get(device_id)
+            if there is not None and not (known.get("accepted_by") and not there.get("accepted_by")):
+                continue
+            if self._write_mac(device_id, known):
+                held[device_id] = known
+            else:
+                log.warning("addresses: %s: the MAC in the old file was not moved (another device holds it)", device_id[:64])
+        book["moved_to_table"] = True
 
     def _write_mac(self, device_id: str, known: dict) -> bool:
         row = next((d for d in self._rows() if d.get("id") == device_id), {})
         return self.macs.put(device_id, known["mac"], by=known.get("accepted_by", ""), name=row.get("name", ""), kind=row.get("kind", ""))
 
-    def _write_macs(self, before: dict[str, dict]) -> None:
+    def _write_macs(self, before: dict[str, dict], *, strict: bool = False) -> None:
         if self.macs is None:
             return
+        try:
+            self._push(before)
+        except Exception as exc:  # noqa: BLE001 - the findings of this round must still be told
+            if strict:
+                raise
+            log.warning("addresses: the device table cannot be written (%s)", type(exc).__name__)
+
+    def _push(self, before: dict[str, dict]) -> None:
         after = self._book()["known"]
         for device_id in before.keys() - after.keys():      # first, so that a MAC that moved to another device is free
             self.macs.drop(device_id)
@@ -190,12 +218,19 @@ class AddressBook:
             for finding in self._book()["findings"].values():
                 if finding.get("ip") == ip and finding.get("kind") in ("shared", "changed", "other_device"):
                     return str(finding.get("found", "")).lower().replace("-", ":")
-            return self._heard.get(ip, "").lower().replace("-", ":")
+            heard = self._heard.get(ip, "")
+            return heard.lower().replace("-", ":") if is_stable(heard) else ""     # a randomised MAC identifies nothing: never a conflict nobody is told about
+
+    def in_conflict(self, device_id: str) -> bool:
+        """Other hardware is at this device's address right now (an open finding)."""
+        with self._lock:
+            return (self._book()["findings"].get(device_id) or {}).get("kind") in ("shared", "changed", "other_device")
 
     def unanswered(self) -> bool:
         """Some remembered device gave no answer at its address in the last check."""
         with self._lock:
-            return any(self._asked.get(i) == "" for i in self._book()["known"])
+            sleepers = {d["id"] for d in self._rows() if d.get("sleeps")}          # silent at night is normal for them: no sweep for that
+            return any(self._asked.get(i) == "" and i not in sleepers for i in self._book()["known"])
 
     def _targets(self) -> dict[str, dict]:
         return {d["id"]: d for d in self._rows()
@@ -261,11 +296,12 @@ class AddressBook:
         with self._lock:
             book, new = self._book(), []
             on_plans = {d["id"] for d in self._rows() if d.get("source") == "user"}
-            self._read_macs()
-            for part in ("known", "seen", "findings"):     # forget devices taken off the plans (the table keeps its row: a floor that fails to load must not wipe it)
-                for gone in set(book[part]) - on_plans:
-                    del book[part][gone]
-            before = {i: dict(k) for i, k in book["known"].items()}
+            before = self._read_macs()
+            # Forget devices taken off the plans, in the table too (its id may be given to another machine).  Not while a floor cannot be read.
+            if self._complete():
+                for part in ("known", "seen", "findings"):
+                    for gone in set(book[part]) - on_plans:
+                        del book[part][gone]
             for device_id, mac in answers.items():
                 self._asked[device_id] = "cannot" if mac is None else mac
                 if mac:
@@ -299,6 +335,14 @@ class AddressBook:
                 places = at.get(known["mac"])
                 if row is None or not places or row["ip"] in places:
                     continue
+                open_one = self._book()["findings"].get(device_id)
+                if open_one and open_one.get("kind") in ("changed", "shared", "other_device"):
+                    # One finding per device: keep the question IT has to answer and note where the hardware went (told once), or the two would take turns for ever.
+                    if open_one.get("moved_ip") != places[0]:
+                        open_one["moved_ip"] = places[0]
+                        new.append({"device_id": device_id, "name": row["name"], "kind": "moved", "ip": row["ip"], "since": now.isoformat(),
+                                    "expected": known["mac"], "found": known["mac"], "found_ip": places[0], "owner": ""})
+                    continue
                 finding = self._found(device_id, "moved", row, expected=known["mac"],
                                       found=known["mac"], found_ip=places[0], owner="")
                 if finding:
@@ -310,7 +354,7 @@ class AddressBook:
         """IT says the hardware now at this device's address is the right one."""
         with self._lock:
             book = self._book()
-            before = self._read_macs()
+            before = self._read_macs(strict=True)
             finding = book["findings"].get(device_id)
             if finding is None or finding["kind"] not in ("changed", "shared", "other_device"):
                 raise AddressError("nothing_to_accept", 409)
@@ -323,7 +367,7 @@ class AddressBook:
                                         "accepted_by": actor}
             book["seen"].pop(device_id, None)
             del book["findings"][device_id]
-            self._write_macs(before)
+            self._write_macs(before, strict=True)
             self._save()
 
     def listed(self) -> dict:

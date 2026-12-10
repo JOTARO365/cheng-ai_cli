@@ -135,6 +135,7 @@ def create_router(
     irc_configured: bool = False,
     device_flags: Any = None,
     role_of: Any = None,
+    in_conflict: Any = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
@@ -191,7 +192,8 @@ def create_router(
             can = await _may_manage_mac(session)
         except Exception as exc:  # noqa: BLE001 - e.g. the database is unreachable
             return _store_failed(exc)
-        return _ok({"devices": {r["device_id"]: {"mac": r["mac"], "state": r["state"], "learned": _when(r["learned"]) if r["learned"] else "",
+        busy = in_conflict or (lambda device_id: False)          # the address watch knows before the checker's state does
+        return _ok({"devices": {r["device_id"]: {"mac": r["mac"], "state": "ip_conflict" if busy(r["device_id"]) else r["state"], "learned": _when(r["learned"]) if r["learned"] else "",
                                                  "confirmed_by": r["confirmed_by"], "confirmed": _when(r["confirmed"]) if r["confirmed"] else ""}
                                 for r in rows}, "can_manage": can, "available": True})
 
@@ -208,6 +210,8 @@ def create_router(
             if not isinstance(mac, str) or not mac:
                 return _err("bad_request", "send the MAC you are looking at", 400)
             who = str(session.get("user_id") or "?")
+            if action == "confirm" and in_conflict is not None and in_conflict(device_id):
+                return _err("conflict", "other hardware answers at this address now; clear it or find that machine", 409)
             if action == "confirm":
                 done = await asyncio.to_thread(device_flags.confirm_mac, device_id, mac, who)
             else:
