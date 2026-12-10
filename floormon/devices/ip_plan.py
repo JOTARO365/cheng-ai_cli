@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 TYPES = (*DEVICE_TYPES, "ot")                       # "ot": whatever is marked as a control device
 MODES = ("", "dhcp", "static", "reservation", "blocked")          # "": not said (ranges moved over from the asset register)
-NETWORKS_MAX, RANGES_MAX, RESERVED_MAX = 32, 256, 100
+NETWORKS_MAX, RANGES_MAX, RESERVED_MAX = 64, 256, 100          # the asset register allowed 50 ranges, each may need its own network
 _PRIVATE = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 _SCOPES = ("device", "types", "room", "dept")
 
@@ -86,7 +86,7 @@ def checked(data: object) -> dict:
         nets.append(net)
         networks.append({"name": name, "cidr": str(net), "vlan": vlan, "gw": gw})
     ranges: list[dict] = []
-    for number, row in enumerate(data["ranges"], 1):
+    for row in data["ranges"]:
         if not isinstance(row, dict):
             raise PlanError("bad_request")
         first, last = _address(row.get("from")), _address(row.get("to"))
@@ -117,11 +117,11 @@ def checked(data: object) -> dict:
         if mode == "blocked":                      # nobody may: who it is for has no meaning
             dept = room = device = manage = ""
             types, manage = [], "check"
-        ranges.append({"id": number, "name": _text(row.get("name"), 60), "from": str(first), "to": str(last), "room": room, "dept": dept, "types": sorted(set(types)),
+        ranges.append({"id": 0, "name": _text(row.get("name"), 60), "from": str(first), "to": str(last), "room": room, "dept": dept, "types": sorted(set(types)),
                        "device": device, "mode": mode, "manage": manage, "action": action, "reserved": [str(a) for a in reserved]})
     ranges.sort(key=lambda r: int(_address(r["from"])))
-    for number, row in enumerate(ranges, 1):
-        row["id"] = number
+    for row in ranges:
+        row["id"] = int(_address(row["from"]))      # ranges do not overlap, so the start names one; it stays the same across saves
     return {"networks": networks, "ranges": ranges}
 
 
@@ -133,10 +133,29 @@ def _rank(r: dict) -> tuple:
     return tuple(bool(r[k]) for k in _SCOPES)
 
 
-def _matches(r: dict, device: dict) -> bool:
-    kinds = {device.get("kind", "")} | ({"ot"} if device.get("ot") else set())
+def _kinds(plan: dict, device: dict) -> set[str]:
+    """What the device counts as.  A marked control device goes by the control-device rules when the plan has any, not by "PC" or whatever it is built as."""
+    if device.get("ot") and any("ot" in r["types"] for r in plan["ranges"]):
+        return {"ot"}
+    return {device.get("kind", "")}
+
+
+def _matches(r: dict, device: dict, kinds: set[str]) -> bool:
     return ((not r["device"] or r["device"] == device.get("id")) and (not r["types"] or bool(kinds & set(r["types"])))
             and (not r["room"] or r["room"] == device.get("room")) and (not r["dept"] or r["dept"] == device.get("dept")))
+
+
+def _kept_for_others(r: dict, device: dict, kinds: set[str]) -> str:
+    """Why this range is for somebody else: "kind", "dept", "room", "device" or "".  A device whose department nobody filled in is not called wrong for it."""
+    if r["device"] and r["device"] != device.get("id"):
+        return "device"
+    if r["types"] and not kinds & set(r["types"]):
+        return "kind"
+    if r["dept"] and device.get("dept") and r["dept"] != device["dept"]:
+        return "dept"
+    if r["room"] and r["room"] != device.get("room"):
+        return "room"
+    return ""
 
 
 def _holds(r: dict, address: ipaddress.IPv4Address) -> bool:
@@ -155,14 +174,17 @@ def judge(plan: dict, device: dict, ip: str, taken: set[str] = frozenset()) -> d
         return {"ok": False, "code": "blocked", "range": inside, "action": inside["action"]}
     if inside and str(address) in inside["reserved"]:
         return {"ok": False, "code": "reserved", "range": inside, "action": inside["action"]}
-    mine = sorted((r for r in plan["ranges"] if r["mode"] != "blocked" and _scoped(r) and _matches(r, device)), key=_rank, reverse=True)
+    kinds = _kinds(plan, device)
+    mine = sorted((r for r in plan["ranges"] if r["mode"] != "blocked" and _scoped(r) and _matches(r, device, kinds)), key=_rank, reverse=True)
     if not mine:
-        if inside and _scoped(inside) and not _matches(inside, device):
-            return {"ok": False, "code": "other_scope", "range": inside, "action": inside["action"]}
+        why = _kept_for_others(inside, device, kinds) if inside else ""
+        if why:
+            return {"ok": False, "code": "other_scope", "why": why, "range": inside, "action": inside["action"]}
         return {"ok": True, "code": "no_rule"}
-    if mine[0]["manage"] == "self":
-        return {"ok": True, "code": "self", "range": mine[0]}
     best = [r for r in mine if _rank(r) == _rank(mine[0])]
+    managed = next((r for r in best if r["manage"] == "self"), None)
+    if managed:
+        return {"ok": True, "code": "self", "range": managed}
     hit = next((r for r in best if _holds(r, address)), None)
     if hit:
         return {"ok": True, "code": "in_range", "range": hit}
@@ -196,7 +218,7 @@ def problems(plan: dict, rows: list[dict]) -> list[dict]:
         r = verdict.get("range") or {}
         code = {"outside_network": "outside", "blocked": "reserved_used", "reserved": "reserved_used", "wrong_range": "wrong_range"}.get(verdict["code"])
         if code is None:                           # a range kept for others
-            code = "wrong_dept" if r.get("dept") and not r.get("types") else "wrong_kind"
+            code = {"dept": "wrong_dept", "room": "wrong_room"}.get(verdict["why"], "wrong_kind")
         found.append({"code": code, "ip": str(address), "devices": [row["name"]], "range": r.get("name") or (f"{r['from']}-{r['to']}" if r else "")})
     return found
 
@@ -210,8 +232,15 @@ def as_asset_ranges(plan: dict) -> list[dict]:
 def from_asset_ranges(old: list[dict]) -> dict:
     """The ranges written in the asset register before this plan existed, each inside a network made around it (/24, or wider when a range needs it)."""
     nets: list[ipaddress.IPv4Network] = []
+    taken = []
     for item in old:
         first, last = _address(item["first"]), _address(item["last"])
+        # The register allowed a range to start at x.x.x.0 or end at .255: those two are not addresses a device can have, so they are left out.
+        if int(first) % 256 == 0 and last > first:
+            first += 1
+        if int(last) % 256 == 255 and last > first:
+            last -= 1
+        taken.append({**item, "first": str(first), "last": str(last), "reserved": [a for a in item.get("reserved", []) if first <= _address(a) <= last]})
         net = ipaddress.IPv4Network(f"{first}/24", strict=False)
         while net.prefixlen > 8 and (last not in net or first == net.network_address or last == net.broadcast_address
                                      or any(net.overlaps(n) and not n.subnet_of(net) for n in nets)):
@@ -221,7 +250,7 @@ def from_asset_ranges(old: list[dict]) -> dict:
             nets.append(net)
     return checked({"networks": [{"name": str(n), "cidr": str(n)} for n in sorted(nets)],
                     "ranges": [{"name": i["name"], "from": i["first"], "to": i["last"], "dept": i.get("dept", ""), "types": i.get("kinds", []),
-                                "reserved": i.get("reserved", [])} for i in old]})
+                                "reserved": i.get("reserved", [])} for i in taken]})
 
 
 class IpPlanBook:

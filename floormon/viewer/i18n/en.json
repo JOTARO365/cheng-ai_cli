@@ -2844,5 +2844,6 @@
   "plan.err_cannot_save": "The file cannot be saved",
   "plan.err_store_error": "The data store cannot be used",
   "plan.err_range_full": "No free address in this range",
-  "plan.err_all_answer": "Every address asked answered"
+  "plan.err_all_answer": "Every address asked answered",
+  "asset.p_wrong_room": "The range belongs to another room"
 }

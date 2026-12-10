@@ -96,6 +96,7 @@
       note = { text: () => t("plan.saved"), bad: false };
     } catch (err) {
       fail(err);
+      if (err.code === "changed_meanwhile") dirty = false;        // opening the page again then shows what the other person saved
     }
     busy = false;
     draw();

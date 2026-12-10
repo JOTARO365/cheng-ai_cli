@@ -217,6 +217,7 @@
 
   function planPart() {
     const parts = [el("b", { textContent: t("asset.plan") }), sub(t("asset.plan_note"))];
+    if (data.plan.unreadable) parts.push(el("div", { className: "fe-msg bad", textContent: t("plan.err_unreadable") }));
     parts.push(...(data.plan.ranges.length ? data.plan.ranges.map(rangeCard) : [sub(t("asset.no_ranges"))]));
     if (data.plan.problems.length) {
       parts.push(el("b", { textContent: t("asset.problems") + " (" + data.plan.problems.length + ")" }),

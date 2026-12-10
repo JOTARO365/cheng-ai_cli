@@ -2844,5 +2844,6 @@
   "plan.err_cannot_save": "บันทึกไฟล์ไม่ได้",
   "plan.err_store_error": "ใช้ฐานข้อมูลไม่ได้",
   "plan.err_range_full": "ช่วงนี้ไม่เหลือ IP ว่าง",
-  "plan.err_all_answer": "IP ที่ลองถามมีคนตอบหมด"
+  "plan.err_all_answer": "IP ที่ลองถามมีคนตอบหมด",
+  "asset.p_wrong_room": "ช่วงนี้เป็นของห้องอื่น"
 }

@@ -113,3 +113,45 @@ def test_it_looks_and_tries_but_only_the_owner_or_a_granted_account_saves():
     bad = _client("owner", book=book).put("/api/v1/ip/plan", json={"rev": 1, "networks": [NET], "ranges": [rng(0, 5)]})
     assert bad.status_code == 400 and bad.json()["error"]["code"] == "range_edges"
     assert _client("owner", book=book).put("/api/v1/ip/plan", json={"rev": 1, "networks": [NET], "ranges": []}, headers={"origin": "http://evil"}).status_code == 403
+
+
+def _old(first, last, **more):
+    return {"id": 1, "name": "r", "first": first, "last": last, "dept": "", "kinds": [], "reserved": [], **more}
+
+
+@pytest.mark.parametrize("ranges", [
+    [_old("10.0.0.0", "10.0.0.255", reserved=["10.0.0.0", "10.0.0.9"])], [_old("192.168.0.0", "192.168.0.50")], [_old("192.168.1.0", "192.168.1.255")],
+    [_old(f"10.0.{n}.1", f"10.0.{n}.9") for n in range(50)], [_old("10.1.0.10", "10.1.3.9")], [_old("172.16.0.255", "172.16.1.0")]])
+def test_whatever_the_asset_register_accepted_can_be_taken_over(ranges):
+    got = ip_plan.from_asset_ranges(ranges)
+    assert len(got["ranges"]) == len(ranges)
+
+
+def test_taking_over_does_not_widen_the_network_for_a_whole_24():
+    assert [n["cidr"] for n in ip_plan.from_asset_ranges([_old("192.168.1.0", "192.168.1.255")])["networks"]] == ["192.168.1.0/24"]
+
+
+def test_a_device_with_no_department_written_down_is_not_called_wrong_for_it():
+    plan = checked({"networks": [NET], "ranges": [rng(20, 29, dept="accounting", types=["pc"])]})
+    assert judge(plan, PC, "192.168.1.25")["ok"]
+    assert [p["code"] for p in problems(plan, [{**PC, "dept": "sales", "ip": "192.168.1.25"}])] == ["wrong_dept"]
+    room = checked({"networks": [NET], "ranges": [rng(20, 29, room="line")]})
+    assert [p["code"] for p in problems(room, [{**PC, "room": "office", "ip": "192.168.1.25"}])] == ["wrong_room"]
+
+
+def test_a_marked_control_device_goes_by_the_control_rule_not_by_being_a_pc():
+    plan = checked({"networks": [NET], "ranges": [rng(90, 99, types=["ot"]), rng(100, 220, types=["pc"])]})
+    assert judge(plan, {**PC, "ot": True}, "192.168.1.150")["code"] == "wrong_range" and judge(plan, PC, "192.168.1.150")["code"] == "in_range"
+    only_pc = checked({"networks": [NET], "ranges": [rng(100, 220, types=["pc"])]})
+    assert judge(only_pc, {**PC, "ot": True}, "192.168.1.150")["code"] == "in_range"
+
+
+def test_the_asset_register_still_opens_when_the_plan_cannot_be_read(tmp_path):
+    from floormon.assets.register import AssetBook, AssetError
+    book = AssetBook(None, lambda: [])
+    broken = IpPlanBook(tmp_path / "p.json")
+    (tmp_path / "p.json").write_text("{", encoding="utf-8")
+    book.ip_plan = lambda: (broken.get(), {})
+    assert book.view()["plan"]["unreadable"] is True
+    with pytest.raises(AssetError):
+        book.suggest(1, lambda ip: "")

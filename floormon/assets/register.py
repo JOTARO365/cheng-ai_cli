@@ -232,9 +232,13 @@ class AssetBook:
         if self.ip_plan is None:
             checked = plan.check(self.old_ranges(), rows)
         else:                                       # one plan, one judge: the same answers as on the IP plan page
-            saved, marked = self.ip_plan()
-            judged = [{**r, "id": r["device_id"], "ot": bool(marked.get(r["device_id"]))} for r in rows if r.get("ip")]
-            checked = {"ranges": plan.check(ip_plan.as_asset_ranges(saved), rows)["ranges"], "problems": ip_plan.problems(saved, judged), "from_ip_plan": True}
+            try:
+                saved, marked = self.ip_plan()
+            except ip_plan.PlanError:                # the register must still open when the plan cannot be read
+                checked = {"ranges": [], "problems": [], "from_ip_plan": True, "unreadable": True}
+            else:
+                judged = [{**r, "id": r["device_id"], "ot": bool(marked.get(r["device_id"]))} for r in rows if r.get("ip")]
+                checked = {"ranges": plan.check(ip_plan.as_asset_ranges(saved), rows)["ranges"], "problems": ip_plan.problems(saved, judged), "from_ip_plan": True}
         return {"assets": rows, "plan": checked,
                 "rules": {**self.rules, "update_kinds": list(self.rules["update_kinds"])}, "rules_problem": self.rules_problem}
 
@@ -325,7 +329,10 @@ class AssetBook:
             with self._lock:
                 item = self._range(self._copy(), number)
         else:
-            item = next((r for r in ip_plan.as_asset_ranges(self.ip_plan()[0]) if r["id"] == number), None)
+            try:
+                item = next((r for r in ip_plan.as_asset_ranges(self.ip_plan()[0]) if r["id"] == number), None)
+            except ip_plan.PlanError:
+                raise AssetError("plan_unreadable", 500) from None
             if item is None:
                 raise AssetError("not_found", 404)
         return plan.suggest(item, self.assets(), ask)
