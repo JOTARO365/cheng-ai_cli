@@ -33,9 +33,12 @@ def test_the_checker_memory_survives_a_restart():
     pool = None
     try:
         sql = for_database((ROOT / "floormon/store/migrations/202612080002_devices.sql").read_text(encoding="utf-8"), SCRATCH)
+        extra = (ROOT / "floormon/store/migrations/202612100001_mac_and_rights.sql").read_text(encoding="utf-8")
         with psycopg.connect(dbname=SCRATCH, user="postgres", autocommit=True, **base) as conn:
             conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fm_control') THEN CREATE ROLE fm_control; END IF; END $$")
             conn.execute(sql)
+            conn.execute(extra)
+            conn.execute(extra)
         pool = ConnectionPool(conninfo=f"host=127.0.0.1 port={PORT} dbname={SCRATCH} user=postgres password={password()}", min_size=1, max_size=2, open=True,
                               kwargs={"row_factory": dict_row, "autocommit": True}, configure=lambda c: c.execute("SET ROLE fm_control"))
         store = PgStore(pool)
@@ -60,6 +63,17 @@ def test_the_checker_memory_survives_a_restart():
         assert store.set_mac("pc-2", "a4:bb:cc:00:00:01") is False and store.set_mac("pc-2", "not a mac") is False       # one identity per MAC
         assert store.load()["pc-1"].mac == "a4:bb:cc:00:00:01"
         assert store.set_ot("pc-1", False) is True and store.set_ot("nobody", True) is False and store.flags()["pc-1"] is False
+        assert store.set_ot("pc-1", False) is True
+        assert store.confirm_mac("pc-1", "a4:bb:cc:00:00:09", "boss") is False and store.confirm_mac("pc-1", "a4:bb:cc:00:00:01", "boss") is True
+        shown = {r["device_id"]: r for r in store.mac_rows()}["pc-1"]
+        assert shown["confirmed_by"] == "boss" and shown["learned"] and shown["confirmed"]
+        assert store.clear_mac("pc-1", "a4:bb:cc:00:00:01") is True and store.macs()["pc-1"] == "" and store.set_mac("pc-1", "a4:bb:cc:00:00:02") is True
+        assert {r["device_id"]: r for r in store.mac_rows()}["pc-1"]["confirmed_by"] == ""
+        store.set_grant("bob", True, "boss")
+        store.set_grant("bob", True, "boss")
+        assert store.granted() == {"bob": "boss"}
+        store.set_grant("bob", False, "boss")
+        assert store.granted() == {}
         store.add_event("pc-1", {"kind": "lost", "why": "no_answer"}, T0)
         store.add_event("pc-1", {"kind": "not_a_kind"}, T0)                        # not in the history's list: skipped
         with pytest.raises(psycopg.errors.InsufficientPrivilege):

@@ -3,6 +3,11 @@
     GET  /api/v1/devices                    every monitored device with its status
     GET  /api/v1/incidents/history          incidents of every state, newest first
                                             (?state=active: open and acknowledged only)
+    GET  /api/v1/devices/macs               the MAC of each device, when it was learned, who confirmed it (IT)
+    POST /api/v1/devices/{id}/mac/confirm   {"mac"}: this is the right machine   (owner, or an IT account the owner granted)
+    POST /api/v1/devices/{id}/mac/clear     {"mac"}: forget it, learn the next answer   (same)
+    GET  /api/v1/rights/mac                 who was granted that (owner only)
+    PUT  /api/v1/rights/mac/{username}      {"granted": true|false} (owner only)
     PUT  /api/v1/devices/{id}/ot            mark/unmark a control device (OT); owner and IT admin only
     POST /api/v1/incidents/{id}/ack         someone is looking at it
     POST /api/v1/incidents/{id}/close       close it by hand
@@ -129,6 +134,7 @@ def create_router(
     allowed_origins: frozenset[str],
     irc_configured: bool = False,
     device_flags: Any = None,
+    role_of: Any = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
@@ -158,6 +164,105 @@ def create_router(
             return _ok({"devices": device_rows(floor_data, user_floors, store)})
         except Exception as exc:  # noqa: BLE001 - e.g. the database is unreachable
             return _store_failed(exc)
+
+    async def _may_manage_mac(session: dict) -> bool:
+        """The owner always; another IT account only with a grant.  The role is the session's own, so a demoted account loses it at once."""
+        role = session.get("role")
+        if role == "owner":
+            return True
+        return role in IT_ROLES and session.get("user_id") in await asyncio.to_thread(device_flags.granted)
+
+    async def _body(request: Request) -> dict:
+        try:
+            body = await request.json()
+        except ValueError:
+            return {}
+        return body if isinstance(body, dict) else {}
+
+    @router.get("/devices/macs")
+    async def macs(request: Request) -> JSONResponse:
+        session, refused = _refuse(request, write=False)
+        if refused:
+            return refused
+        if device_flags is None:
+            return _ok({"devices": {}, "can_manage": False, "available": False})
+        try:
+            rows = await asyncio.to_thread(device_flags.mac_rows)
+            can = await _may_manage_mac(session)
+        except Exception as exc:  # noqa: BLE001 - e.g. the database is unreachable
+            return _store_failed(exc)
+        return _ok({"devices": {r["device_id"]: {"mac": r["mac"], "state": r["state"], "learned": _when(r["learned"]) if r["learned"] else "",
+                                                 "confirmed_by": r["confirmed_by"], "confirmed": _when(r["confirmed"]) if r["confirmed"] else ""}
+                                for r in rows}, "can_manage": can, "available": True})
+
+    async def _mac_action(request: Request, device_id: str, action: str) -> JSONResponse:
+        session, refused = _refuse(request, write=True)
+        if refused:
+            return refused
+        if device_flags is None:
+            return _err("not_available", "the device table is not in use", 503)
+        try:
+            if not await _may_manage_mac(session):
+                return _err("forbidden", "only the owner, or an account the owner granted, may do this", 403)
+            mac = (await _body(request)).get("mac")
+            if not isinstance(mac, str) or not mac:
+                return _err("bad_request", "send the MAC you are looking at", 400)
+            who = str(session.get("user_id") or "?")
+            if action == "confirm":
+                done = await asyncio.to_thread(device_flags.confirm_mac, device_id, mac, who)
+            else:
+                done = await asyncio.to_thread(device_flags.clear_mac, device_id, mac)
+        except Exception as exc:  # noqa: BLE001
+            return _store_failed(exc)
+        if not done:
+            return _err("conflict", "the device does not hold that MAC any more; load the page again", 409)
+        log.info("AUDIT device_mac_%s device=%s by=%s", action, device_id[:64], who)
+        await audit.record(request, session, f"device_mac_{action}", device_id[:64], mac=mac[:17])
+        return _ok({"device_id": device_id})
+
+    @router.post("/devices/{device_id}/mac/confirm")
+    async def confirm_mac(device_id: str, request: Request) -> JSONResponse:
+        return await _mac_action(request, device_id, "confirm")
+
+    @router.post("/devices/{device_id}/mac/clear")
+    async def clear_mac(device_id: str, request: Request) -> JSONResponse:
+        return await _mac_action(request, device_id, "clear")
+
+    @router.get("/rights/mac")
+    async def mac_grants(request: Request) -> JSONResponse:
+        session, refused = _refuse(request, write=False)
+        if refused:
+            return refused
+        if session.get("role") != "owner":
+            return _err("forbidden", "owner only", 403)
+        if device_flags is None:
+            return _err("not_available", "the device table is not in use", 503)
+        try:
+            return _ok({"granted": await asyncio.to_thread(device_flags.granted)})
+        except Exception as exc:  # noqa: BLE001
+            return _store_failed(exc)
+
+    @router.put("/rights/mac/{username}")
+    async def set_mac_grant(username: str, request: Request) -> JSONResponse:
+        session, refused = _refuse(request, write=True)
+        if refused:
+            return refused
+        if session.get("role") != "owner":
+            return _err("forbidden", "owner only", 403)
+        if device_flags is None or role_of is None:
+            return _err("not_available", "accounts or the device table are not in use", 503)
+        granted = (await _body(request)).get("granted")
+        if not isinstance(granted, bool):
+            return _err("bad_request", "send {\"granted\": true} or {\"granted\": false}", 400)
+        try:
+            if granted and await asyncio.to_thread(role_of, username) not in IT_ROLES:
+                return _err("bad_request", "only an IT account can be granted this", 400)
+            await asyncio.to_thread(device_flags.set_grant, username, granted, str(session.get("user_id") or "?"))
+        except Exception as exc:  # noqa: BLE001
+            return _store_failed(exc)
+        log.info("AUDIT mac_right user=%s granted=%s by=%s", username[:32], granted, session.get("user_id"))
+        await audit.record(request, session, "mac_right", username[:32], granted=granted)
+        return _ok({"username": username, "granted": granted})
 
     @router.put("/devices/{device_id}/ot")
     async def set_ot(device_id: str, request: Request) -> JSONResponse:

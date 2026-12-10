@@ -373,3 +373,48 @@ def test_only_the_owner_and_an_it_admin_can_set_the_ot_flag_and_only_for_a_known
     assert _put(admin, "plc-1", {"ot": "yes"}).status_code == 400 and _put(admin, "plc-1", {"ot": 1}).status_code == 400 and _put(admin, "plc-1", {}).status_code == 400
     assert _put(admin, "plc-1", {"ot": True}, origin="http://evil.example").status_code == 403
     assert _put(_ot_client("it_admin", None), "plc-1", {"ot": True}).status_code == 503
+
+
+class _UserVerifier(_RoleVerifier):
+    def __init__(self, role, user):
+        self.role, self.user = role, user
+
+    def verify(self, request):
+        return {"user_id": self.user, "role": self.role, "dept": "IT", "session_id": "s"}
+
+
+def _mac_client(role, user, flags, roles=None):
+    from fastapi import FastAPI
+    from floormon.server.monitor_api import create_router
+    app = FastAPI()
+    app.include_router(create_router(store=_LabStore(), bus=Bus(), floor_data={"rooms": [], "devices": []}, user_floors=None, verifier=_UserVerifier(role, user),
+                                     allowed_origins=frozenset({ORIGIN}), device_flags=flags, role_of=(roles or {}).get))
+    return TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000))
+
+
+def test_only_the_owner_or_a_granted_it_account_can_confirm_or_clear_a_mac_and_only_the_owner_grants():
+    from floormon.devices.relocation import Known
+    from floormon.devices.relocation.store import MemoryStore
+    flags, mac = MemoryStore(), "a4:bb:cc:00:00:01"
+    flags.rows["pc-1"] = Known("pc-1")
+    assert flags.set_mac("pc-1", mac)
+    roles = {"boss": "owner", "ann": "it_admin", "bob": "it_staff", "cat": "dept_member"}
+    who = lambda user: _mac_client(roles[user], user, flags, roles)
+    headers = {"origin": ORIGIN}
+    act = lambda user, action, value=mac: who(user).post(f"/api/v1/devices/pc-1/mac/{action}", json={"mac": value}, headers=headers).status_code
+
+    seen = who("ann").get("/api/v1/devices/macs").json()
+    assert seen["data"]["devices"]["pc-1"]["mac"] == mac and seen["data"]["can_manage"] is False     # an IT admin sees it but was not granted
+    assert who("cat").get("/api/v1/devices/macs").status_code == 403
+    assert act("ann", "clear") == 403 and act("bob", "confirm") == 403 and act("cat", "confirm") == 403
+    assert act("boss", "confirm") == 200 and flags.mac_meta["pc-1"]["confirmed_by"] == "boss"
+
+    grant = lambda by, name, value=True: who(by).put(f"/api/v1/rights/mac/{name}", json={"granted": value}, headers=headers).status_code
+    assert grant("ann", "ann") == 403 and grant("boss", "cat") == 400 and grant("boss", "nobody") == 400
+    assert grant("boss", "bob") == 200
+    assert act("bob", "confirm", "a4:bb:cc:00:00:02") == 409 and act("bob", "clear", "a4:bb:cc:00:00:02") == 409     # looking at an old MAC
+    assert act("bob", "clear") == 200 and flags.rows["pc-1"].mac == ""
+    assert grant("boss", "bob", False) == 200
+    flags.set_mac("pc-1", mac)
+    assert act("bob", "clear") == 403
+    assert act("boss", "clear", "") == 400

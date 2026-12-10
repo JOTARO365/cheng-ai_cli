@@ -233,3 +233,12 @@ def test_the_ot_flag_in_the_device_table_is_read_every_round_and_can_be_cleared(
     store.set_ot("pc-1", False)
     w.check()
     assert w._known["pc-1"].ot is False
+
+
+def test_a_cleared_mac_is_learned_again_from_the_next_answer_and_an_ip_conflict_ends_with_it():
+    w, store, answer, desk, rows, now = _learning("a4:bb:cc:00:00:01")
+    w.check()
+    answer[0] = "a4:bb:cc:00:00:99"                                             # the card was replaced
+    assert [g["event"]["kind"] for g in w.check()] == ["ip_conflict"]
+    assert store.clear_mac("pc-1", "a4:bb:cc:00:00:01")
+    assert [g["event"]["kind"] for g in w.check()] == ["resolved"] and store.rows["pc-1"].mac == "a4:bb:cc:00:00:99"

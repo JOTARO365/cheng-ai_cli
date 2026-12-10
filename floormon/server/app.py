@@ -974,7 +974,8 @@ def create_app(
             store=store, bus=_bus, floor_data=_floor, user_floors=user_floors,
             verifier=_verifier, allowed_origins=_allowed_origins,
             irc_configured=irc_configured,
-            device_flags=getattr(getattr(app.state, "relocation", None), "store", None)))
+            device_flags=getattr(getattr(app.state, "relocation", None), "store", None),
+            role_of=(lambda name: next((u.get("role") for u in accounts.list_users() if u.get("username") == name), None)) if accounts is not None else None))
     if accounts is not None:
         # Before the mock routes: users and departments must be the real ones.
         from floormon.server.audit import AuditTrail

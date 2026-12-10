@@ -85,6 +85,11 @@ class RelocationWatcher:
         if self._loaded and self._store is not None:
             def flags() -> None:
                 self._ot_flags = self._store.flags()
+                for device_id, mac in self._store.macs().items():     # a person may have cleared a MAC: the table is the truth
+                    known = self._known.get(device_id)
+                    if known is not None and known.mac != mac:
+                        self._known[device_id] = replace(known, mac=mac)
+                        self._learn_after.pop(device_id, None)        # cleared: learn the next answer now
             self._keep("flags", flags)
         for row in self._rows():
             device_id, ip, status = row.get("id"), row.get("ip") or "", row.get("status")

@@ -9,7 +9,7 @@ import ipaddress
 import json
 import re
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from floormon.devices.relocation import STATES, Known
@@ -40,6 +40,8 @@ class MemoryStore:
     def __init__(self) -> None:
         self.rows: dict[str, Known] = {}
         self.events: list[tuple[str, dict, datetime]] = []
+        self.mac_meta: dict[str, dict] = {}
+        self.grants: dict[str, str] = {}                      # username -> who granted the MAC right
 
     def load(self) -> dict[str, Known]:
         return dict(self.rows)
@@ -63,7 +65,36 @@ class MemoryStore:
         if device_id not in self.rows or not _MAC.fullmatch(mac) or any(k.mac == mac for d, k in self.rows.items() if d != device_id):
             return False
         self.rows[device_id] = replace(self.rows[device_id], mac=mac)
+        self.mac_meta[device_id] = {"learned": datetime.now(timezone.utc), "confirmed_by": "", "confirmed": None}
         return True
+
+    def macs(self) -> dict[str, str]:
+        return {d: k.mac for d, k in self.rows.items()}
+
+    def mac_rows(self) -> list[dict]:
+        return [{"device_id": d, "mac": k.mac, "state": k.state, **self.mac_meta.get(d, {"learned": None, "confirmed_by": "", "confirmed": None})} for d, k in self.rows.items()]
+
+    def confirm_mac(self, device_id: str, mac: str, who: str) -> bool:
+        if not mac or device_id not in self.rows or self.rows[device_id].mac != mac:
+            return False
+        self.mac_meta.setdefault(device_id, {"learned": None}).update(confirmed_by=who, confirmed=datetime.now(timezone.utc))
+        return True
+
+    def clear_mac(self, device_id: str, mac: str) -> bool:
+        if not mac or device_id not in self.rows or self.rows[device_id].mac != mac:
+            return False
+        self.rows[device_id] = replace(self.rows[device_id], mac="")
+        self.mac_meta.pop(device_id, None)
+        return True
+
+    def granted(self) -> dict[str, str]:
+        return dict(self.grants)
+
+    def set_grant(self, username: str, granted: bool, by: str) -> None:
+        if granted:
+            self.grants.setdefault(username, by)
+        else:
+            self.grants.pop(username, None)
 
 
 class PgStore:
@@ -119,9 +150,43 @@ class PgStore:
             return False
         try:
             with self._pool.connection() as conn:
-                return conn.execute("UPDATE fm_device SET mac = %s, updated = now() WHERE device_id = %s AND mac IS NULL", (mac, device_id)).rowcount == 1
+                return conn.execute("UPDATE fm_device SET mac = %s, mac_learned_ts = now(), mac_confirmed_by = '', mac_confirmed_ts = NULL, updated = now() "
+                                    "WHERE device_id = %s AND mac IS NULL", (mac, device_id)).rowcount == 1
         except UniqueViolation:
             return False
+
+    def macs(self) -> dict[str, str]:
+        with self._pool.connection() as conn:
+            return {r["device_id"]: r["mac"] or "" for r in conn.execute("SELECT device_id, mac FROM fm_device").fetchall()}
+
+    def mac_rows(self) -> list[dict]:
+        with self._pool.connection() as conn:
+            return [{"device_id": r["device_id"], "mac": r["mac"] or "", "state": r["state"], "learned": r["mac_learned_ts"], "confirmed_by": r["mac_confirmed_by"],
+                     "confirmed": r["mac_confirmed_ts"]}
+                    for r in conn.execute("SELECT device_id, mac, state, mac_learned_ts, mac_confirmed_by, mac_confirmed_ts FROM fm_device").fetchall()]
+
+    def confirm_mac(self, device_id: str, mac: str, who: str) -> bool:
+        """True only when the device still holds the MAC the person was looking at."""
+        with self._pool.connection() as conn:
+            return conn.execute("UPDATE fm_device SET mac_confirmed_by = %s, mac_confirmed_ts = now(), updated = now() WHERE device_id = %s AND mac = %s",
+                                (_clip(who, 64), device_id, mac)).rowcount == 1
+
+    def clear_mac(self, device_id: str, mac: str) -> bool:
+        """Forget the MAC so that the next answer is learned.  True only when the device still holds the MAC the person was looking at."""
+        with self._pool.connection() as conn:
+            return conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, updated = now() "
+                                "WHERE device_id = %s AND mac = %s", (device_id, mac)).rowcount == 1
+
+    def granted(self) -> dict[str, str]:
+        with self._pool.connection() as conn:
+            return {r["username"]: r["granted_by"] for r in conn.execute("SELECT username, granted_by FROM fm_right_grant WHERE right_name = 'mac.manage'").fetchall()}
+
+    def set_grant(self, username: str, granted: bool, by: str) -> None:
+        with self._pool.connection() as conn:
+            if granted:
+                conn.execute("INSERT INTO fm_right_grant (username, right_name, granted_by) VALUES (%s, 'mac.manage', %s) ON CONFLICT DO NOTHING", (username, _clip(by, 64)))
+            else:
+                conn.execute("DELETE FROM fm_right_grant WHERE username = %s AND right_name = 'mac.manage'", (username,))
 
     def add_event(self, device_id: str, event: dict, at: datetime) -> None:
         kind = event.get("kind") if isinstance(event, dict) else None
