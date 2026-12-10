@@ -2681,5 +2681,6 @@
   "acc.mac_grant": "ให้สิทธิ์ MAC",
   "acc.mac_revoke": "ถอนสิทธิ์ MAC",
   "acc.mac_granted": "ให้สิทธิ์จัดการ MAC แล้ว:",
-  "acc.mac_revoked": "ถอนสิทธิ์จัดการ MAC แล้ว:"
+  "acc.mac_revoked": "ถอนสิทธิ์จัดการ MAC แล้ว:",
+  "addr.err_not_an_approver": "เฉพาะ owner หรือผู้ที่ owner ให้สิทธิ์ MAC"
 }

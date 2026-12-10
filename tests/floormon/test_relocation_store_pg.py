@@ -74,6 +74,14 @@ def test_the_checker_memory_survives_a_restart():
         assert store.granted() == {"bob": "boss"}
         store.set_grant("bob", False, "boss")
         assert store.granted() == {}
+        # the address book writes through put/drop (a new row if needed; one identity per MAC; confirmed only when a person accepted)
+        assert store.put_mac("pc-9", "a4:bb:cc:00:00:09", name="PC 9", kind="pc") is True and store.put_mac("pc-8", "a4:bb:cc:00:00:09", kind="pc") is False
+        assert {r["device_id"]: r for r in store.mac_rows()}["pc-9"]["confirmed"] is None
+        assert store.put_mac("pc-9", "a4:bb:cc:00:00:09", by="boss", kind="pc") is True
+        row = {r["device_id"]: r for r in store.mac_rows()}["pc-9"]
+        assert row["confirmed_by"] == "boss" and row["confirmed"] and row["learned"]
+        store.drop_mac("pc-9")
+        assert store.macs()["pc-9"] == "" and store.put_mac("pc-8", "a4:bb:cc:00:00:09", kind="pc") is True
         store.add_event("pc-1", {"kind": "lost", "why": "no_answer"}, T0)
         store.add_event("pc-1", {"kind": "not_a_kind"}, T0)                        # not in the history's list: skipped
         with pytest.raises(psycopg.errors.InsufficientPrivilege):

@@ -2681,5 +2681,6 @@
   "acc.mac_grant": "Grant MAC right",
   "acc.mac_revoke": "Revoke MAC right",
   "acc.mac_granted": "MAC right granted:",
-  "acc.mac_revoked": "MAC right revoked:"
+  "acc.mac_revoked": "MAC right revoked:",
+  "addr.err_not_an_approver": "Only the owner, or an account the owner granted the MAC right"
 }

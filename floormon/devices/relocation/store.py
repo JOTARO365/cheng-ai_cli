@@ -68,6 +68,21 @@ class MemoryStore:
         self.mac_meta[device_id] = {"learned": datetime.now(timezone.utc), "confirmed_by": "", "confirmed": None}
         return True
 
+    def put_mac(self, device_id: str, mac: str, *, by: str = "", name: str = "", kind: str = "") -> bool:
+        if not _MAC.fullmatch(mac) or any(k.mac == mac for d, k in self.rows.items() if d != device_id):
+            return False
+        before = self.rows.get(device_id) or Known(device_id)
+        meta = self.mac_meta.get(device_id) if before.mac == mac else None
+        now = datetime.now(timezone.utc)
+        self.rows[device_id] = replace(before, mac=mac)
+        self.mac_meta[device_id] = {"learned": (meta or {}).get("learned") or now, "confirmed_by": by, "confirmed": now if by else None}
+        return True
+
+    def drop_mac(self, device_id: str) -> None:
+        if device_id in self.rows:
+            self.rows[device_id] = replace(self.rows[device_id], mac="")
+            self.mac_meta.pop(device_id, None)
+
     def macs(self) -> dict[str, str]:
         return {d: k.mac for d, k in self.rows.items()}
 
@@ -154,6 +169,29 @@ class PgStore:
                                     "WHERE device_id = %s AND mac IS NULL", (mac, device_id)).rowcount == 1
         except UniqueViolation:
             return False
+
+    def put_mac(self, device_id: str, mac: str, *, by: str = "", name: str = "", kind: str = "") -> bool:
+        """Remember `mac` for the device (the address book decides what it is), making the row if needed.  False when another device holds this MAC."""
+        from psycopg.errors import UniqueViolation
+        if not _ID.fullmatch(device_id) or not _MAC.fullmatch(mac):
+            return False
+        kind = kind if _KIND.fullmatch(str(kind)) else "unknown"
+        try:
+            with self._pool.connection() as conn:
+                conn.execute(
+                    "INSERT INTO fm_device (device_id, name, kind, mac, mac_learned_ts, mac_confirmed_by, mac_confirmed_ts) "
+                    "VALUES (%(id)s, %(name)s, %(kind)s, %(mac)s, now(), %(by)s, CASE WHEN %(by)s <> '' THEN now() END) "
+                    "ON CONFLICT (device_id) DO UPDATE SET mac = EXCLUDED.mac, "
+                    "mac_learned_ts = CASE WHEN fm_device.mac IS DISTINCT FROM EXCLUDED.mac THEN now() ELSE fm_device.mac_learned_ts END, "
+                    "mac_confirmed_by = EXCLUDED.mac_confirmed_by, mac_confirmed_ts = EXCLUDED.mac_confirmed_ts, updated = now()",
+                    {"id": device_id, "name": _clip(name, 120), "kind": kind, "mac": mac, "by": _clip(by, 64)})
+            return True
+        except UniqueViolation:
+            return False
+
+    def drop_mac(self, device_id: str) -> None:
+        with self._pool.connection() as conn:
+            conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, updated = now() WHERE device_id = %s", (device_id,))
 
     def macs(self) -> dict[str, str]:
         with self._pool.connection() as conn:

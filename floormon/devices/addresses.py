@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 
 SHARED_WINDOW = timedelta(minutes=15)      # two machines seen this close together: a conflict
 WATCH_SEC = 60.0
+FIND_SEC = 600.0                           # the search for a silent device's hardware sweeps the local network: not more often than this
 SCAN_REUSE_SEC = 20.0
 SEEN_KEPT = 6
 
@@ -73,20 +74,39 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class SharedMacs:
+    """The MACs in the device table (PostgreSQL), so the address page and the floor plan read one thing.  The table writes `aa:bb:..`, this module `AA-BB-..`."""
+
+    def __init__(self, store: Any) -> None:
+        self._store = store
+
+    def known(self) -> dict[str, dict]:
+        return {r["device_id"]: {"mac": r["mac"].upper().replace(":", "-"), "since": r["learned"].isoformat() if r["learned"] else "", "accepted_by": r["confirmed_by"]}
+                for r in self._store.mac_rows() if r["mac"]}
+
+    def put(self, device_id: str, mac: str, *, by: str, name: str, kind: str) -> bool:
+        return self._store.put_mac(device_id, mac.lower().replace("-", ":"), by=by, name=name, kind=kind)
+
+    def drop(self, device_id: str) -> None:
+        self._store.drop_mac(device_id)
+
+
 class AddressBook:
     def __init__(self, path: Path | None, rows: Callable[[], list[dict]], *,
                  resolve: Callable[[str], str | None] = ask_network,
                  scan: Callable[[], dict] = lan_scan.scan_lan,
-                 clock: Callable[[], datetime] = _now) -> None:
+                 clock: Callable[[], datetime] = _now, macs: SharedMacs | None = None) -> None:
         self.path = path                       # None keeps everything in memory
         self._rows = rows                      # monitored devices (monitor_api rows)
         self._resolve = resolve
         self._scan = scan
         self._clock = clock
+        self.macs = macs                       # None: the MACs are kept in the file with the rest
         self._lock = threading.RLock()
         self._data: dict | None = None
         self._asked: dict[str, str] = {}       # what the last check heard, per device
         self._checked_at = ""
+        self._heard: dict[str, str] = {}       # the same by address
         self._scanned: tuple[datetime, dict] | None = None
 
     def answers_at(self, ip: str) -> str | None:
@@ -117,6 +137,8 @@ class AddressBook:
                 data = {}
             self._data = {key: data[key] if isinstance(data.get(key), dict) else {}
                           for key in ("known", "seen", "findings")}
+            if data.get("moved_to_table") is True:
+                self._data["moved_to_table"] = True
         return self._data
 
     def _save(self) -> None:
@@ -130,6 +152,50 @@ class AddressBook:
             os.replace(staging, self.path)
         except OSError as exc:
             log.error("addresses: cannot save: %s", type(exc).__name__)
+
+    # ── the shared table ────────────────────────────────────────────────────
+
+    def _read_macs(self) -> dict[str, dict]:
+        """Replace what is remembered with what the table holds (it is the truth); returns a copy to compare against after a change."""
+        book = self._book()
+        if self.macs is not None:
+            held = self.macs.known()
+            if not book.get("moved_to_table"):             # once: what the file remembered before there was a table
+                for device_id, known in book["known"].items():
+                    if device_id not in held and self._write_mac(device_id, known):
+                        held[device_id] = known
+                book["moved_to_table"] = True
+            book["known"] = held
+        return {i: dict(k) for i, k in book["known"].items()}
+
+    def _write_mac(self, device_id: str, known: dict) -> bool:
+        row = next((d for d in self._rows() if d.get("id") == device_id), {})
+        return self.macs.put(device_id, known["mac"], by=known.get("accepted_by", ""), name=row.get("name", ""), kind=row.get("kind", ""))
+
+    def _write_macs(self, before: dict[str, dict]) -> None:
+        if self.macs is None:
+            return
+        after = self._book()["known"]
+        for device_id in before.keys() - after.keys():      # first, so that a MAC that moved to another device is free
+            self.macs.drop(device_id)
+        for device_id, known in after.items():
+            old = before.get(device_id, {})
+            if (old.get("mac"), old.get("accepted_by")) != (known["mac"], known.get("accepted_by", "")):
+                self._write_mac(device_id, known)
+
+    def owner_at(self, ip: str) -> str:
+        """Whose hardware is at *ip* (`aa:bb:..`): the other one an open finding saw there, else what the last check heard, else "".  The relocation checker takes its
+        address conflicts, and their end, from here, so nothing is asked twice."""
+        with self._lock:
+            for finding in self._book()["findings"].values():
+                if finding.get("ip") == ip and finding.get("kind") in ("shared", "changed", "other_device"):
+                    return str(finding.get("found", "")).lower().replace("-", ":")
+            return self._heard.get(ip, "").lower().replace("-", ":")
+
+    def unanswered(self) -> bool:
+        """Some remembered device gave no answer at its address in the last check."""
+        with self._lock:
+            return any(self._asked.get(i) == "" for i in self._book()["known"])
 
     def _targets(self) -> dict[str, dict]:
         return {d["id"]: d for d in self._rows()
@@ -195,15 +261,19 @@ class AddressBook:
         with self._lock:
             book, new = self._book(), []
             on_plans = {d["id"] for d in self._rows() if d.get("source") == "user"}
-            for part in ("known", "seen", "findings"):     # forget devices taken off the plans
+            self._read_macs()
+            for part in ("known", "seen", "findings"):     # forget devices taken off the plans (the table keeps its row: a floor that fails to load must not wipe it)
                 for gone in set(book[part]) - on_plans:
                     del book[part][gone]
+            before = {i: dict(k) for i, k in book["known"].items()}
             for device_id, mac in answers.items():
                 self._asked[device_id] = "cannot" if mac is None else mac
                 if mac:
                     finding = self._judge(device_id, targets[device_id], mac)
                     if finding:
                         new.append(finding)
+            self._write_macs(before)
+            self._heard = {targets[i]["ip"]: mac for i, mac in answers.items() if mac}
             self._checked_at = self._clock().isoformat()
             self._save()
             return new
@@ -223,6 +293,7 @@ class AddressBook:
         targets = self._targets()
         with self._lock:
             new = []
+            self._read_macs()
             for device_id, known in self._book()["known"].items():
                 row = targets.get(device_id)
                 places = at.get(known["mac"])
@@ -239,6 +310,7 @@ class AddressBook:
         """IT says the hardware now at this device's address is the right one."""
         with self._lock:
             book = self._book()
+            before = self._read_macs()
             finding = book["findings"].get(device_id)
             if finding is None or finding["kind"] not in ("changed", "shared", "other_device"):
                 raise AddressError("nothing_to_accept", 409)
@@ -251,12 +323,14 @@ class AddressBook:
                                         "accepted_by": actor}
             book["seen"].pop(device_id, None)
             del book["findings"][device_id]
+            self._write_macs(before)
             self._save()
 
     def listed(self) -> dict:
         rows = {d["id"]: d for d in self._rows() if d.get("source") == "user"}
         with self._lock:
             book = self._book()
+            self._read_macs()
             shown = []
             for device_id, row in rows.items():
                 known = book["known"].get(device_id) or {}
@@ -303,14 +377,24 @@ def notice_of(finding: dict) -> tuple[str, dict]:
 
 
 async def watch(book: AddressBook, tell: Callable[[str, dict], Any], *,
-                every: float = WATCH_SEC) -> None:
-    """Check now and then while the system runs, and tell IT about what is new."""
+                every: float = WATCH_SEC, find_every: float = FIND_SEC) -> None:
+    """Check now and then while the system runs, and tell IT about what is new.  When a remembered device is silent at its address, the local network is also searched
+    for its hardware at another address (at most once every `find_every` seconds)."""
     import asyncio
     failing = False
+    looked = float("-inf")
     while True:
         try:
             for finding in await asyncio.to_thread(book.check):
                 tell(*notice_of(finding))
+            now = asyncio.get_running_loop().time()
+            if now - looked >= find_every and book.unanswered():
+                looked = now
+                try:
+                    for finding in await asyncio.to_thread(book.find_moved):
+                        tell(*notice_of(finding))
+                except AddressError as exc:                # cannot scan here: the check itself still ran
+                    log.info("addresses: search for moved devices skipped: %s", exc.code)
             failing = False
         except Exception:  # noqa: BLE001 - keep watching
             if not failing:

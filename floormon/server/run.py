@@ -584,7 +584,8 @@ def main() -> None:
             from floormon.devices.relocation.watcher import watch as watch_relocation
             from floormon.work.notices import send as send_relocation_notice
             irc_tasks.append(asyncio.create_task(watch_relocation(
-                relocation, tell=lambda kind, params: send_relocation_notice(app.state, kind, params)), name="relocation-watch"))
+                relocation, tell=lambda kind, params: send_relocation_notice(app.state, kind, params),
+                quiet=frozenset({"ip_conflict"})), name="relocation-watch"))          # the address watch already tells it
         # Announced moves: back, or not back in time.
         moves = getattr(getattr(app, "state", None), "moves", None)
         if moves is not None:

@@ -8,17 +8,16 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from floormon.devices.relocation import Known, Observation, step
 from floormon.devices.relocation.notice import build_notice
-from floormon.devices.relocation.store import _MAC, durable
+from floormon.devices.relocation.store import durable
 from floormon.devices.relocation.tickets import MoveTicketError, MoveTickets
 
 log = logging.getLogger(__name__)
 WATCH_SEC = 60.0
-LEARN_RETRY = timedelta(minutes=10)               # a device whose MAC cannot be read is not asked again every round
 ANSWERING = frozenset({"OK", "WARN"})
 
 
@@ -30,7 +29,6 @@ class RelocationWatcher:
         self._known: dict[str, Known] = {}
         self._store, self._loaded, self._store_failing = store, store is None, False
         self._ot_flags: dict[str, bool] = {}                                    # what a person set in the device table
-        self._learn_after: dict[str, datetime] = {}
         self._blank: set[str] = set()                                           # seen while the old state could not be read: they started from "normal", not from what was known
 
     @property
@@ -60,22 +58,6 @@ class RelocationWatcher:
             self._loaded = True
         self._keep("load", go)
 
-    def _learn_mac(self, device_id: str, owner: str, now: datetime) -> str:
-        """First sight: the MAC that answers on the device's address becomes its MAC (a person chose this: the first answer is the trusted one).  Randomised MACs (the
-        locally administered bit) are never kept: they change by design.  Returns the MAC that was kept, or ""."""
-        if not _MAC.fullmatch(owner) or int(owner[:2], 16) & 0x02 or self._store is None or not self._loaded:
-            return ""
-        ok = False
-        try:
-            ok = self._store.set_mac(device_id, owner)
-        except Exception:  # noqa: BLE001 - the database may be down: try again later
-            log.exception("relocation: MAC of %s could not be saved", device_id[:64])
-        if ok:
-            log.info("relocation: %s MAC learned at first sight", device_id[:64])
-            return owner
-        log.warning("relocation: %s MAC not kept (another device holds it, or no row yet)", device_id[:64])
-        return ""
-
     def check(self) -> list[dict]:
         """One round.  Returns what happened: {"device_id", "event", "ticket"} for each event (ticket is the ensure() answer, or {"error": code})."""
         out: list[dict] = []
@@ -89,7 +71,6 @@ class RelocationWatcher:
                     known = self._known.get(device_id)
                     if known is not None and known.mac != mac:
                         self._known[device_id] = replace(known, mac=mac)
-                        self._learn_after.pop(device_id, None)        # cleared: learn the next answer now
             self._keep("flags", flags)
         for row in self._rows():
             device_id, ip, status = row.get("id"), row.get("ip") or "", row.get("status")
@@ -105,18 +86,8 @@ class RelocationWatcher:
                 known = replace(known, mac=row["mac"].strip().lower().replace("-", ":"))    # only a MAC a person entered; never learned from the network
             if known.state in ("normal", "resolved") and known.expected_ip != ip:
                 known = replace(known, expected_ip=ip)                          # the row's address is the plan's: an edit there is not a move
-            if before is None and self._loaded and self._store is not None:         # the device's row must exist before a MAC can be kept on it
-                self._keep("save", lambda: self._store.save(known, name=row.get("name", ""), kind=row.get("kind", "")))
             try:
-                owner = ""
-                if status in ANSWERING and (known.mac or (self._store is not None and self._loaded and now >= self._learn_after.get(device_id, now))):    # asked when there is a MAC to compare with, or to learn one
-                    owner = self._owner(ip)
-                    if not known.mac:
-                        kept = self._learn_mac(device_id, owner, now) if owner else ""
-                        if kept:
-                            known = replace(known, mac=kept)
-                        else:
-                            self._learn_after[device_id] = now + LEARN_RETRY
+                owner = self._owner(ip) if status in ANSWERING and known.mac else ""         # other hardware the address book saw at this address
                 result = step(known, Observation(ping_ok=status in ANSWERING, ip=ip, owner_of_ip=owner), now, plan=self._plan(), where=self._where, zone_trusted=self._zone)
             except Exception:  # noqa: BLE001 - one device must not stop the round
                 log.exception("relocation: %s skipped this round", device_id[:64])
@@ -146,7 +117,7 @@ class RelocationWatcher:
         return out
 
 
-async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: Callable[[str, dict], Any] | None = None) -> None:
+async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: Callable[[str, dict], Any] | None = None, quiet: frozenset = frozenset()) -> None:
     """Runs a round every `every` seconds.  `tell("device_event", {"title", "detail", "device"})` hands each event's message to e-mail/chat (it must return quickly)."""
     import asyncio
     failing = False
@@ -155,7 +126,7 @@ async def watch(watcher: RelocationWatcher, *, every: float = WATCH_SEC, tell: C
             for item in await asyncio.to_thread(watcher.check):
                 log.info("relocation: %s %s", item["device_id"][:64], item["event"].get("kind"))
                 note = item.get("notice") or {}
-                if tell is not None and note.get("subject"):
+                if tell is not None and note.get("subject") and item["event"].get("kind") not in quiet:      # quiet: another watcher already tells it
                     try:
                         tell("device_event", {"title": note["subject"], "detail": " · ".join(note.get("lines") or []), "device": item["device_id"]})
                     except Exception:  # noqa: BLE001 - a channel trouble must not stop the watch

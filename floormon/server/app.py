@@ -604,11 +604,18 @@ def create_app(
         app.include_router(_create_printer_router(printers=app.state.printers, verifier=_verifier))
         from floormon.devices.addresses import AddressBook as _AddressBook
         from floormon.server.address_api import create_router as _create_address_router
+        # One MAC per device, in the device table when there is PostgreSQL: the address page, the floor plan and the relocation checker read the same thing.
+        from floormon.devices.addresses import SharedMacs as _SharedMacs
+        from floormon.devices.relocation.store import PgStore as _RelocationPgStore
+        _rpool = getattr(store, "pool", None)
+        _rstore = _RelocationPgStore(_rpool) if _rpool is not None else None
         app.state.addresses = _AddressBook(
             Path(address_book) if address_book else None,
-            lambda: _device_rows(_floor, user_floors, store))
+            lambda: _device_rows(_floor, user_floors, store),
+            macs=_SharedMacs(_rstore) if _rstore is not None else None)
         app.include_router(_create_address_router(
-            book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins))
+            book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins,
+            granted=_rstore.granted if _rstore is not None else None))
         from floormon.assets.register import AssetBook as _AssetBook
         from floormon.server.asset_api import create_router as _create_asset_router
         app.state.assets = _AssetBook(
@@ -953,11 +960,8 @@ def create_app(
             rooms=lambda: {r.get("id") for r in _floor.get("rooms", []) if r.get("id")} | {d.get("room") for d in _device_rows(_floor, user_floors, store) if d.get("room")},
             audit=lambda event, **fields: log.info("location: %s %s", event, sorted(fields)))
         from floormon.devices.relocation.watcher import RelocationWatcher as _RelocationWatcher
-        from floormon.probes.arp import arp_owner as _arp_owner
-        from floormon.devices.relocation.store import PgStore as _RelocationPgStore
-        _rpool = getattr(store, "pool", None)            # PostgreSQL only; the lab store keeps the checker's memory in the process
-        app.state.relocation = _RelocationWatcher(lambda: _device_rows(_floor, user_floors, store), app.state.location, app.state.move_tickets, owner_of=_arp_owner,
-                                                    store=_RelocationPgStore(_rpool) if _rpool is not None else None)
+        app.state.relocation = _RelocationWatcher(lambda: _device_rows(_floor, user_floors, store), app.state.location, app.state.move_tickets,
+                                                    owner_of=app.state.addresses.owner_at, store=_rstore)
         app.include_router(_create_location_router(book=app.state.location, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))

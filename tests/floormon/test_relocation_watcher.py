@@ -201,28 +201,12 @@ def _learning(owner_mac):
     return w, store, answer, desk, rows, now
 
 
-def test_the_first_mac_that_answers_is_kept_and_a_different_one_later_is_an_ip_conflict():
-    w, store, answer, desk, rows, now = _learning("a4:bb:cc:00:00:01")
-    w.check()                                                                   # row made by the first save, then the MAC is learned in the next round
-    w.check()
-    assert store.rows["pc-1"].mac == "a4:bb:cc:00:00:01"
-    answer[0] = "a4:bb:cc:00:00:99"
-    assert [g["event"]["kind"] for g in w.check()] == ["ip_conflict"]
-
-
-def test_a_randomised_mac_is_never_learned_and_a_mac_held_by_another_device_is_refused_and_a_silent_device_is_not_asked_every_round():
-    w, store, answer, desk, rows, now = _learning("02:bb:cc:00:00:01")          # locally administered bit: randomised
-    asked = []
-    w._owner = lambda ip: asked.append(ip) or answer[0]
+def test_the_checker_never_learns_a_mac_itself_and_compares_with_the_one_in_the_table():
+    w, store, answer, desk, rows, now = _learning("a4:bb:cc:00:00:99")
     w.check(); w.check()
-    assert store.rows["pc-1"].mac == "" and len(asked) == 1                     # not kept, and the next round did not ask again
-    now[0] += timedelta(minutes=11)
-    answer[0] = "a4:bb:cc:00:00:01"
-    from floormon.devices.relocation import Known
-    store.rows["pc-9"] = Known("pc-9", mac="a4:bb:cc:00:00:01")
-    w.check()
-    assert store.rows["pc-1"].mac == ""                                         # another device already holds it: one identity per MAC
-
+    assert store.rows["pc-1"].mac == ""                                          # the address book is the one that learns
+    assert store.put_mac("pc-1", "a4:bb:cc:00:00:01")
+    assert [g["event"]["kind"] for g in w.check()] == ["ip_conflict"]
 
 def test_the_ot_flag_in_the_device_table_is_read_every_round_and_can_be_cleared():
     w, store, answer, desk, rows, now = _learning("")
@@ -234,11 +218,3 @@ def test_the_ot_flag_in_the_device_table_is_read_every_round_and_can_be_cleared(
     w.check()
     assert w._known["pc-1"].ot is False
 
-
-def test_a_cleared_mac_is_learned_again_from_the_next_answer_and_an_ip_conflict_ends_with_it():
-    w, store, answer, desk, rows, now = _learning("a4:bb:cc:00:00:01")
-    w.check()
-    answer[0] = "a4:bb:cc:00:00:99"                                             # the card was replaced
-    assert [g["event"]["kind"] for g in w.check()] == ["ip_conflict"]
-    assert store.clear_mac("pc-1", "a4:bb:cc:00:00:01")
-    assert [g["event"]["kind"] for g in w.check()] == ["resolved"] and store.rows["pc-1"].mac == "a4:bb:cc:00:00:99"
