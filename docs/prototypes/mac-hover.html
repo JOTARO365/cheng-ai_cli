@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ต้นแบบ: MAC บนแผนผัง</title>
+<style>
+:root{--ink:#1e4fa8;--soft:#5b7fc2;--faint:#c9d8ef;--paper:#fff;--ok:#2e7d46;--warn:#b26a00;--bad:#b3261e}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.5 "IBM Plex Sans Thai","Leelawadee UI",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+header{padding:12px 20px;border-bottom:1.5px solid var(--ink)}
+h1{font-size:18px;margin:0}
+header p{margin:2px 0 0;color:var(--soft)}
+main{display:flex;flex-wrap:wrap;gap:20px;padding:20px;align-items:flex-start}
+.plan{position:relative;width:640px;max-width:100%;height:380px;border:1.5px solid var(--ink);background-image:linear-gradient(var(--faint) 1px,transparent 1px),linear-gradient(90deg,var(--faint) 1px,transparent 1px);background-size:32px 32px}
+.room{position:absolute;border:1.5px solid var(--ink);padding:4px 8px;color:var(--soft)}
+.dev{position:absolute;width:74px;height:52px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);font:inherit;cursor:pointer}
+.dev:focus-visible,.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.dev i{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border-radius:50%;border:1.5px solid #fff;font-style:normal;font-size:11px;line-height:13px;color:#fff;background:var(--soft)}
+.dev[data-s=confirmed] i{background:var(--ok)} .dev[data-s=review] i{background:var(--bad)} .dev[data-s=none] i{background:#999}
+.card{position:absolute;z-index:5;width:250px;background:#fff;border:1.5px solid var(--ink);box-shadow:4px 4px 0 var(--faint);padding:10px 12px}
+.card b{font-size:15px}
+.mac{font-family:Consolas,monospace;font-size:15px}
+.tag{display:inline-block;border:1.5px solid currentColor;padding:0 6px;font-size:12px}
+.confirmed{color:var(--ok)} .learned{color:var(--soft)} .review{color:var(--bad)} .none{color:#777}
+.btn{font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--ink);padding:5px 12px;cursor:pointer}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+aside{width:330px;max-width:100%;border:1.5px solid var(--ink);padding:14px}
+aside h2{font-size:15px;margin:0 0 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.note{color:var(--soft);font-size:12.5px}
+label{display:flex;gap:8px;align-items:center;margin:3px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>แผนผังชั้น 1 — MAC ของอุปกรณ์ (ต้นแบบ)</h1>
+  <p>ข้อมูลตัวอย่างทั้งหมด ไม่ได้ต่อกับระบบ · ชี้เมาส์ แตะ หรือกด Tab ที่อุปกรณ์เพื่อดู MAC · คลิกเพื่อจัดการ</p>
+</header>
+<main>
+  <section>
+    <div class="row" style="margin:0 0 10px">
+      <span>ดูในฐานะ:</span>
+      <label><input type="radio" name="who" value="owner" checked> owner</label>
+      <label><input type="radio" name="who" value="granted"> IT ที่ได้สิทธิ์</label>
+      <label><input type="radio" name="who" value="it"> IT ทั่วไป</label>
+    </div>
+    <div class="plan" id="plan">
+      <div class="room" style="left:16px;top:16px;width:280px;height:200px">ห้องบัญชี</div>
+      <div class="room" style="left:320px;top:16px;width:300px;height:200px">ห้องขาย</div>
+      <div class="room" style="left:16px;top:232px;width:604px;height:128px">โรงผลิต</div>
+      <div class="card" id="card" role="tooltip" hidden></div>
+    </div>
+    <p class="note">จุดมุมไอคอน: เขียว = ยืนยันแล้ว · ฟ้า = จำอัตโนมัติ · แดง = ต้องทบทวน · เทา = ไม่มี MAC</p>
+  </section>
+  <aside>
+    <h2 id="title">เลือกอุปกรณ์บนผัง</h2>
+    <div id="detail" class="note">ปุ่มยืนยันและล้างอยู่ที่นี่ ไม่อยู่ในการ์ด hover เพื่อกันกดพลาด</div>
+    <div id="rights" style="margin-top:18px;border-top:1px dashed var(--soft);padding-top:10px">
+      <h2>ให้สิทธิ์จัดการ MAC (เห็นเฉพาะ owner)</h2>
+      <label><input type="checkbox" checked> somchai <span class="note">it_admin</span></label>
+      <label><input type="checkbox"> malee <span class="note">it_staff</span></label>
+    </div>
+  </aside>
+</main>
+<script>
+const D = [
+ {id:'pc-acc1',name:'PC บัญชี 1',x:50,y:80,mac:'a4:bb:6d:12:09:7f',s:'confirmed',learned:'9 ธ.ค. 10:12',by:'owner · 9 ธ.ค. 14:00',ip:'192.168.1.21'},
+ {id:'prn-acc',name:'เครื่องพิมพ์',x:180,y:130,mac:'3c:2a:f4:88:01:c2',s:'learned',learned:'9 ธ.ค. 10:13',by:'',ip:'192.168.1.30'},
+ {id:'pc-sale',name:'PC ขาย',x:380,y:90,mac:'b0:22:7a:40:5e:11',s:'review',learned:'9 ธ.ค. 10:15',by:'',ip:'192.168.1.41',other:'d8:5e:d3:09:aa:04'},
+ {id:'phone',name:'มือถือ',x:510,y:140,mac:'',s:'none',learned:'',by:'',ip:'192.168.1.77'},
+ {id:'plc-1',name:'ตู้คุมเตา',x:90,y:280,mac:'00:1d:9c:c7:30:05',s:'learned',learned:'9 ธ.ค. 10:20',by:'',ip:'192.168.1.90'},
+];
+const LABEL = {confirmed:'ยืนยันแล้ว',learned:'จำอัตโนมัติ',review:'ต้องทบทวน: มี MAC อื่นตอบบน IP นี้',none:'ไม่มี MAC'};
+const plan = document.getElementById('plan'), card = document.getElementById('card'), detail = document.getElementById('detail'), title = document.getElementById('title');
+let picked = null, armed = false, hideTimer = 0;
+const who = () => document.querySelector('[name=who]:checked').value;
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+
+function showCard(d, b) {
+  clearTimeout(hideTimer);
+  card.replaceChildren(el('b', d.name), el('div', d.mac || '—', 'mac'), el('span', LABEL[d.s], 'tag ' + d.s));
+  if (d.learned) card.append(el('div', 'จำเมื่อ ' + d.learned, 'note'));
+  if (d.by) card.append(el('div', 'ยืนยันโดย ' + d.by, 'note'));
+  card.append(el('div', 'IP ' + d.ip, 'note'));
+  if (!d.mac) card.append(el('div', 'ยังไม่เคยอ่านได้ หรือเป็น MAC แบบสุ่มที่ไม่เก็บ', 'note'));
+  if (d.mac) { const c = el('button', 'คัดลอก MAC', 'btn'); c.type = 'button'; c.onclick = () => { navigator.clipboard?.writeText(d.mac); c.textContent = 'คัดลอกแล้ว'; }; card.append(c); }
+  card.hidden = false;
+  card.style.left = Math.max(0, Math.min(b.offsetLeft, plan.clientWidth - 252)) + 'px';
+  const below = b.offsetTop + b.offsetHeight + 4;
+  card.style.top = (below + card.offsetHeight > plan.clientHeight ? Math.max(0, b.offsetTop - card.offsetHeight - 4) : below) + 'px';
+}
+const later = () => { hideTimer = setTimeout(() => card.hidden = true, 180); };   // time to move the mouse into the card
+card.onmouseenter = () => clearTimeout(hideTimer);
+card.onmouseleave = later;
+card.addEventListener('focusin', () => clearTimeout(hideTimer));
+card.addEventListener('focusout', later);
+
+function render() {
+  const may = who() !== 'it';
+  document.getElementById('rights').hidden = who() !== 'owner';
+  plan.querySelectorAll('.dev').forEach(e => e.remove());
+  for (const d of D) {
+    const b = el('button', d.name, 'dev'); b.type = 'button'; b.dataset.s = d.s; b.style.left = d.x + 'px'; b.style.top = d.y + 'px';
+    b.append(el('i', d.s === 'review' ? '!' : d.s === 'confirmed' ? '✓' : ''));
+    b.setAttribute('aria-label', d.name + ' ' + LABEL[d.s]);
+    b.onmouseenter = b.onfocus = () => showCard(d, b);
+    b.onmouseleave = b.onblur = later;
+    b.onclick = () => { picked = d; armed = false; showCard(d, b); side(); };
+    plan.append(b);
+  }
+  function side() {
+    if (!picked) return;
+    title.textContent = picked.name;
+    detail.className = '';
+    detail.replaceChildren(el('div', picked.mac || 'ไม่มี MAC', 'mac'), el('span', LABEL[picked.s], 'tag ' + picked.s));
+    if (picked.other) detail.append(el('div', 'MAC ที่มาตอบแทน: ' + picked.other, 'review'));
+    const row = el('div', undefined, 'row');
+    if (picked.mac) {
+      const ok = el('button', picked.other ? 'ใช่เครื่องนี้ (เปลี่ยนการ์ดจริง)' : 'ยืนยันว่าใช่เครื่องนี้', 'btn');
+      ok.disabled = !may || (picked.s === 'confirmed');
+      ok.onclick = () => {                      // a replaced card: forget the old MAC, the next answer is learned
+        if (picked.other) { picked.mac = picked.other; delete picked.other; picked.learned = 'เมื่อสักครู่'; picked.by = ''; picked.s = 'learned'; }
+        else { picked.s = 'confirmed'; picked.by = who() + ' · เมื่อสักครู่'; }
+        armed = false; card.hidden = true; render();
+      };
+      const clr = el('button', armed ? 'กดอีกครั้งเพื่อล้าง' : 'ล้างแล้วจำใหม่', 'btn danger');
+      clr.disabled = !may;
+      clr.onclick = () => {
+        if (!armed) { armed = true; render(); return; }
+        picked.mac = ''; delete picked.other; picked.s = 'none'; picked.learned = picked.by = ''; armed = false; card.hidden = true; render();
+      };
+      row.append(ok, clr);
+    }
+    detail.append(row);
+    if (armed) detail.append(el('div', 'ระบบจะจำ MAC ตัวถัดไปที่ตอบบน IP นี้ ถ้าตอนนี้มีเครื่องแปลกปลอมใช้ IP อยู่ มันจะถูกจำแทน', 'review'));
+    if (!may) detail.append(el('div', 'ดูได้อย่างเดียว ต้องให้ owner ให้สิทธิ์ก่อน', 'note'));
+  }
+  side();
+}
+document.querySelectorAll('[name=who]').forEach(r => r.onchange = () => { armed = false; render(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') card.hidden = true; });
+render();
+</script>
+</body>
+</html>
