@@ -6,8 +6,8 @@
     GET  /api/v1/devices/macs               the MAC of each device, when it was learned, who confirmed it (IT)
     POST /api/v1/devices/{id}/mac/confirm   {"mac"}: this is the right machine   (owner, or an IT account the owner granted)
     POST /api/v1/devices/{id}/mac/clear     {"mac"}: forget it, learn the next answer   (same)
-    GET  /api/v1/rights/mac                 who was granted that (owner only)
-    PUT  /api/v1/rights/mac/{username}      {"granted": true|false} (owner only)
+    GET  /api/v1/rights/{mac|ip}            who was granted that, or the right to edit the IP plan (owner only)
+    PUT  /api/v1/rights/{mac|ip}/{username} {"granted": true|false} (owner only)
     PUT  /api/v1/devices/{id}/ot            mark/unmark a control device (OT); owner and IT admin only
     POST /api/v1/incidents/{id}/ack         someone is looking at it
     POST /api/v1/incidents/{id}/close       close it by hand
@@ -67,6 +67,7 @@ def active_incidents(store: Any, limit: int = HISTORY_MAX) -> list:
     return [i for state in ACTIVE for i in store.list_incidents(status=state, limit=limit)]
 
 
+RIGHTS = {"mac": "mac.manage", "ip": "ip.manage"}          # what the owner can give to an IT account
 OT_SETTERS = frozenset({"owner", "it_admin", "admin"})     # "a head and above" among the roles that exist (it_staff is below)
 
 
@@ -232,27 +233,31 @@ def create_router(
     async def clear_mac(device_id: str, request: Request) -> JSONResponse:
         return await _mac_action(request, device_id, "clear")
 
-    @router.get("/rights/mac")
-    async def mac_grants(request: Request) -> JSONResponse:
+    @router.get("/rights/{what}")
+    async def right_grants(what: str, request: Request) -> JSONResponse:
         session, refused = _refuse(request, write=False)
         if refused:
             return refused
         if session.get("role") != "owner":
             return _err("forbidden", "owner only", 403)
+        if what not in RIGHTS:
+            return _err("not_found", "no such right", 404)
         if device_flags is None:
             return _err("not_available", "the device table is not in use", 503)
         try:
-            return _ok({"granted": await asyncio.to_thread(device_flags.granted)})
+            return _ok({"granted": await asyncio.to_thread(device_flags.granted, RIGHTS[what])})
         except Exception as exc:  # noqa: BLE001
             return _store_failed(exc)
 
-    @router.put("/rights/mac/{username}")
-    async def set_mac_grant(username: str, request: Request) -> JSONResponse:
+    @router.put("/rights/{what}/{username}")
+    async def set_right_grant(what: str, username: str, request: Request) -> JSONResponse:
         session, refused = _refuse(request, write=True)
         if refused:
             return refused
         if session.get("role") != "owner":
             return _err("forbidden", "owner only", 403)
+        if what not in RIGHTS:
+            return _err("not_found", "no such right", 404)
         if device_flags is None or role_of is None:
             return _err("not_available", "accounts or the device table are not in use", 503)
         granted = (await _body(request)).get("granted")
@@ -261,11 +266,11 @@ def create_router(
         try:
             if granted and await asyncio.to_thread(role_of, username) not in IT_ROLES:
                 return _err("bad_request", "only an IT account can be granted this", 400)
-            await asyncio.to_thread(device_flags.set_grant, username, granted, str(session.get("user_id") or "?"))
+            await asyncio.to_thread(device_flags.set_grant, username, granted, str(session.get("user_id") or "?"), RIGHTS[what])
         except Exception as exc:  # noqa: BLE001
             return _store_failed(exc)
-        log.info("AUDIT mac_right user=%s granted=%s by=%s", username[:32], granted, session.get("user_id"))
-        await audit.record(request, session, "mac_right", username[:32], granted=granted)
+        log.info("AUDIT %s_right user=%s granted=%s by=%s", what, username[:32], granted, session.get("user_id"))
+        await audit.record(request, session, f"{what}_right", username[:32], granted=granted)
         return _ok({"username": username, "granted": granted})
 
     @router.put("/devices/{device_id}/ot")

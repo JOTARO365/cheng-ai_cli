@@ -1007,3 +1007,12 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .ip-cell:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
 .ip-key { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink-faint); }
 #ipCards tr.on { background: #eef3fa; }
+
+/* IP plan (app-ipplan.js) */
+.plan-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.plan-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-soft); }
+.plan-form input, .plan-form select { font: inherit; padding: 4px 6px; min-width: 0; max-width: 220px; }
+.plan-bar { position: relative; height: 22px; border: 1.5px solid var(--ink); overflow: hidden; }
+.plan-bar span { position: absolute; top: 0; bottom: 0; background: var(--ink-faint); border-left: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink); }
+.plan-bar span.dhcp { background: repeating-linear-gradient(45deg, #fff, #fff 4px, var(--ink-faint) 4px, var(--ink-faint) 8px); }
+.plan-bar span.blocked { background: var(--down-bg); }

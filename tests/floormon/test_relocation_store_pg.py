@@ -34,6 +34,7 @@ def test_the_checker_memory_survives_a_restart():
     try:
         sql = for_database((ROOT / "floormon/store/migrations/202612080002_devices.sql").read_text(encoding="utf-8"), SCRATCH)
         extra = (ROOT / "floormon/store/migrations/202612100001_mac_and_rights.sql").read_text(encoding="utf-8")
+        extra += (ROOT / "floormon/store/migrations/202612100002_ip_right.sql").read_text(encoding="utf-8")
         with psycopg.connect(dbname=SCRATCH, user="postgres", autocommit=True, **base) as conn:
             conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fm_control') THEN CREATE ROLE fm_control; END IF; END $$")
             conn.execute(sql)
@@ -84,6 +85,10 @@ def test_the_checker_memory_survives_a_restart():
         assert store.macs()["pc-9"] == "" and store.put_mac("pc-8", "a4:bb:cc:00:00:09", kind="pc") is True
         store.forget("pc-9")                                                       # taken off the plans: a blank row, no MAC, no OT
         assert store.macs()["pc-9"] == "" and store.load()["pc-9"].state == "normal" and store.flags()["pc-9"] is False                  # was never OT
+        store.set_grant("bob", True, "boss", "ip.manage")                           # the second right (migration 202612100002), apart from the MAC one
+        assert list(store.granted("ip.manage")) == ["bob"] and "bob" not in store.granted()
+        store.set_grant("bob", False, "boss", "ip.manage")
+        assert store.granted("ip.manage") == {}
         store.add_event("pc-1", {"kind": "lost", "why": "no_answer"}, T0)
         store.add_event("pc-1", {"kind": "not_a_kind"}, T0)                        # not in the history's list: skipped
         with pytest.raises(psycopg.errors.InsufficientPrivilege):

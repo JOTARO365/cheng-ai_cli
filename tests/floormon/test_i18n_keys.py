@@ -80,6 +80,7 @@ JS_SCAN = [
     VIEWER_DIR / "app-health.js",
     VIEWER_DIR / "app-zones.js",
     VIEWER_DIR / "app-ip.js",
+    VIEWER_DIR / "app-ipplan.js",
     VIEWER_DIR / "app-audit.js",
     VIEWER_DIR / "app-depts.js",
     VIEWER_DIR / "app-fieldorder.js",

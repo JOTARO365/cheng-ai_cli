@@ -44,10 +44,11 @@ def _planned(devices: list[dict]) -> list[list[str]]:
 
 class IpOverview:
     def __init__(self, path: Path | None, rows: Callable[[], list[dict]], *, addresses: Callable[[], dict] = lambda: {"devices": []},
-                 ot: Callable[[], dict] = dict, scan: Callable[[], dict] = lan_scan.scan_lan,
+                 ot: Callable[[], dict] = dict, has_plan: Callable[[], bool] = lambda: False, scan: Callable[[], dict] = lan_scan.scan_lan,
                  clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> None:
         self.path = path
         self._rows, self._addresses, self._ot, self._scan, self._clock = rows, addresses, ot, scan, clock
+        self._has_plan = has_plan
         self._lock = threading.RLock()
         self._data: dict | None = None
 
@@ -167,7 +168,12 @@ class IpOverview:
         used = {r["host"] for r in rows}
         counts = {"used": len(used), "free": max(network.num_addresses - 2 - len(used), 0), "unregistered": sum(r["state"] == "unregistered" for r in rows),
                   "dup": len({r["host"] for r in rows if r["state"] == "dup"}), "unknown": sum(bool(r["mac"]) and not r["mode"] for r in rows)}
-        return {"scanned_at": scan["at"], "network": scan["network"], "truncated": bool(scan.get("truncated")), "size": network.num_addresses,
+        try:
+            planned = self._has_plan()
+        except Exception as exc:  # noqa: BLE001 - a damaged plan file must not take the overview with it
+            log.warning("ip overview: the IP plan cannot be read: %s", type(exc).__name__)
+            planned = False
+        return {"has_plan": planned, "scanned_at": scan["at"], "network": scan["network"], "truncated": bool(scan.get("truncated")), "size": network.num_addresses,
                 "plan_changed": "plans" in scan and scan["plans"] != _planned(self._rows()),
                 "rows": rows, "counts": counts, "draft": self._draft(network, rows)}
 

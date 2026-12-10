@@ -319,6 +319,7 @@ const _VIEW_LOADERS = {
   "v-inv": function () { if (window.inventoryViews) window.inventoryViews.show(); },
   "v-rep": function () { if (window.reportViews) window.reportViews.show(); },
   "v-hlt": function () { if (window.healthViews) window.healthViews.show(); },
+  "v-ipplan": function () { if (window.ipPlanViews) window.ipPlanViews.show(); },
   "v-ip": function () { if (window.ipViews) window.ipViews.show(); },
   "v-zn": function () { if (window.zoneViews) window.zoneViews.show(); },
   "v-au": function () { if (window.auditViews) window.auditViews.show(); },

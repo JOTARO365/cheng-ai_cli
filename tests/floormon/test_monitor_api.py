@@ -418,3 +418,18 @@ def test_only_the_owner_or_a_granted_it_account_can_confirm_or_clear_a_mac_and_o
     flags.set_mac("pc-1", mac)
     assert act("bob", "clear") == 403
     assert act("boss", "clear", "") == 400
+
+
+def test_the_ip_plan_right_is_separate_from_the_mac_right():
+    from fastapi import FastAPI
+    from floormon.devices.relocation.store import MemoryStore as _Flags
+    from floormon.server.monitor_api import create_router
+    flags = _Flags()
+    app = FastAPI()
+    app.include_router(create_router(store=_LabStore(), bus=Bus(), floor_data={"rooms": [], "devices": []}, user_floors=None, verifier=_UserVerifier("owner", "boss"),
+                                     allowed_origins=frozenset({ORIGIN}), device_flags=flags, role_of=lambda name: "it_staff"))
+    client = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000), headers={"origin": ORIGIN})
+    assert client.put("/api/v1/rights/ip/bob", json={"granted": True}).status_code == 200
+    assert list(flags.granted("ip.manage")) == ["bob"] and flags.granted() == {}
+    assert client.get("/api/v1/rights/ip").json()["data"]["granted"] == {"bob": "boss"}
+    assert client.get("/api/v1/rights/everything").status_code == 404

@@ -70,7 +70,7 @@
     const when = data && data.scanned_at ? t("ip.scanned") + " " + new Date(data.scanned_at).toLocaleString() : t("ip.never");
     const parts = [el("div", { className: "mon-actions" },
       el("b", { textContent: data && data.network ? data.network : "" }), scan, sub(when)),
-      el("div", { className: "card job-card" }, el("b", { textContent: t("ip.view_only") }), sub(t("ip.limits")))];
+      el("div", { className: "card job-card" }, el("b", { textContent: t(data && data.has_plan ? "ip.view_only_planned" : "ip.view_only") }), sub(t("ip.limits")))];
     if (data && data.truncated) parts.push(sub(t("ip.truncated")));
     if (data && data.plan_changed) parts.push(el("div", { className: "fe-msg bad", role: "status", textContent: t("ip.plan_changed") }));
     if (note) parts.push(el("div", { className: "fe-msg " + (note.bad ? "bad" : "ok"), role: "status", textContent: note.text() }));
@@ -145,7 +145,8 @@
 
   function draftCard() {
     const parts = [el("b", { textContent: t("ip.draft") }), sub(t("ip.draft_note")),
-      el("div", { className: "mon-actions" }, button(t("ip.draft_make"), () => { drafted = true; draw(); }, "primary"))];
+      el("div", { className: "mon-actions" }, button(t("ip.draft_make"), () => { drafted = true; draw(); }, "primary"),
+        button(t("ip.open_plan"), () => global.showView("v-ipplan")))];
     if (drafted && !data.draft.length) parts.push(sub(t("ip.draft_small")));
     if (drafted && data.draft.length) {
       const titles = [t("ip.type"), t("ip.range"), t("ip.how_given"), t("ip.inside")];

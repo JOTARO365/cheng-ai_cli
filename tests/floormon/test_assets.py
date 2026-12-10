@@ -349,8 +349,12 @@ def test_the_whole_way():
     for reply in (sam.post(f"{PATH}/ranges", json=a_range()), sam.post(f"{PATH}/remove", json={"key": "x"}),
                   sam.post(f"{PATH}/import", json={"csv": SHEET}), sam.get(f"{PATH}/export.csv")):
         assert error(reply) == "not_an_approver"
-    made = data(boss.post(f"{PATH}/ranges", json=a_range()))
-    number = made["plan"]["ranges"][0]["id"]
+    # With the IP plan page the ranges are written there only; the register shows how full they are and suggests from them.
+    assert error(boss.post(f"{PATH}/ranges", json=a_range())) == "use_ip_plan"
+    data(boss.put("/api/v1/ip/plan", json={"rev": 0, "networks": [{"name": "office", "cidr": "192.168.1.0/24"}], "ranges": [{"from": "192.168.1.1", "to": "192.168.1.254"}]}))
+    shown = data(boss.get(PATH))["plan"]
+    assert shown["from_ip_plan"] is True
+    number = shown["ranges"][0]["id"]
     offer = data(sam.post(f"{PATH}/ranges/{number}/suggest", json={}))
     assert offer["ip"] == "192.168.1.1" and offer["checked"] and site.asked == ["192.168.1.1"]
     preview = data(boss.post(f"{PATH}/import", json={"csv": SHEET}))
@@ -359,12 +363,12 @@ def test_the_whole_way():
     download = boss.get(f"{PATH}/export.csv")
     assert download.headers["content-type"].startswith("text/csv") and "attachment" in download.headers["content-disposition"]
     assert "สมชาย" in download.content.decode("utf-8-sig")
-    data(boss.post(f"{PATH}/ranges/{number}/remove", json={}))
+    assert error(boss.post(f"{PATH}/ranges/{number}/remove", json={})) == "use_ip_plan"
     key = data(boss.post(PATH, json={"key": "", "fields": {"name": "UPS2"}}))["saved"]
     data(boss.post(f"{PATH}/remove", json={"key": key}))
-    rows = [r for r in site.store.list_audit(50) if r.action.startswith(("asset_", "range_"))]
+    rows = [r for r in site.store.list_audit(50) if r.action.startswith(("asset_", "range_", "ip_plan"))]
     assert {r.action for r in rows} == {"asset_save", "asset_remove", "asset_import", "asset_export",
-                                        "range_add", "range_remove"}
+                                        "ip_plan_save"}
     assert "OWNER-CANARY" not in json.dumps([r.detail for r in rows], ensure_ascii=False)
 
 

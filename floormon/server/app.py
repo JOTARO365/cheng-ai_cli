@@ -629,7 +629,8 @@ def create_app(
             Path(address_book).with_name("ip_overview.json") if address_book else None,
             lambda: _device_rows(_floor, user_floors, store),
             addresses=lambda: app.state.addresses.listed(),
-            ot=_rstore.flags if _rstore is not None else dict)
+            ot=_rstore.flags if _rstore is not None else dict,
+            has_plan=lambda: bool(app.state.ip_plan.get()["networks"]))
         app.include_router(_create_ip_router(overview=app.state.ip_overview, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.assets.register import AssetBook as _AssetBook
         from floormon.server.asset_api import create_router as _create_asset_router
@@ -637,6 +638,24 @@ def create_app(
             Path(assets_file) if assets_file else None,
             lambda: _device_rows(_floor, user_floors, store),
             rules_path=(Path(assets_file).with_name("asset_rules.yaml") if assets_file and Path(assets_file).with_name("asset_rules.yaml").exists() else None))
+        from floormon.devices.ip_plan import IpPlanBook as _IpPlanBook
+        from floormon.server.ip_plan_api import create_router as _create_ip_plan_router
+        app.state.ip_plan = _IpPlanBook(Path(address_book).with_name("ip_plan.json") if address_book else None, old_ranges=app.state.assets.old_ranges)
+
+        def _marked_ot() -> dict:
+            try:
+                return _rstore.flags() if _rstore is not None else {}
+            except Exception as exc:  # noqa: BLE001 - the database is away
+                log.warning("ip plan: OT marks unreadable: %s", type(exc).__name__)
+                return {}
+
+        def _plan_devices() -> list[dict]:                  # what the plan is judged against: the floor plans, with the register's department and the OT mark
+            marked = _marked_ot()
+            return [{**r, "id": r["device_id"], "ot": bool(marked.get(r["device_id"]))} for r in app.state.assets.assets() if r.get("on_plan")]
+        app.state.assets.ip_plan = lambda: (app.state.ip_plan.get(), _marked_ot())
+        app.include_router(_create_ip_plan_router(
+            book=app.state.ip_plan, devices=_plan_devices, verifier=_verifier, allowed_origins=_allowed_origins,
+            granted=(lambda: _rstore.granted("ip.manage")) if _rstore is not None else None, ask=app.state.addresses.answers_at))
         app.include_router(_create_asset_router(
             book=app.state.assets, ask=app.state.addresses.answers_at, verifier=_verifier,
             allowed_origins=_allowed_origins))

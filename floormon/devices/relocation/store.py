@@ -42,6 +42,7 @@ class MemoryStore:
         self.events: list[tuple[str, dict, datetime]] = []
         self.mac_meta: dict[str, dict] = {}
         self.grants: dict[str, str] = {}                      # username -> who granted the MAC right
+        self.other_grants: dict[str, dict[str, str]] = {}     # right name -> the same, for other rights
 
     def load(self) -> dict[str, Known]:
         return dict(self.rows)
@@ -107,14 +108,15 @@ class MemoryStore:
         self.mac_meta.pop(device_id, None)
         return True
 
-    def granted(self) -> dict[str, str]:
-        return dict(self.grants)
+    def granted(self, right: str = "mac.manage") -> dict[str, str]:
+        return dict(self.grants if right == "mac.manage" else self.other_grants.get(right, {}))
 
-    def set_grant(self, username: str, granted: bool, by: str) -> None:
+    def set_grant(self, username: str, granted: bool, by: str, right: str = "mac.manage") -> None:
+        held = self.grants if right == "mac.manage" else self.other_grants.setdefault(right, {})
         if granted:
-            self.grants.setdefault(username, by)
+            held.setdefault(username, by)
         else:
-            self.grants.pop(username, None)
+            held.pop(username, None)
 
 
 class PgStore:
@@ -228,16 +230,16 @@ class PgStore:
             return conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, updated = now() "
                                 "WHERE device_id = %s AND mac = %s", (device_id, mac)).rowcount == 1
 
-    def granted(self) -> dict[str, str]:
+    def granted(self, right: str = "mac.manage") -> dict[str, str]:
         with self._pool.connection() as conn:
-            return {r["username"]: r["granted_by"] for r in conn.execute("SELECT username, granted_by FROM fm_right_grant WHERE right_name = 'mac.manage'").fetchall()}
+            return {r["username"]: r["granted_by"] for r in conn.execute("SELECT username, granted_by FROM fm_right_grant WHERE right_name = %s", (right,)).fetchall()}
 
-    def set_grant(self, username: str, granted: bool, by: str) -> None:
+    def set_grant(self, username: str, granted: bool, by: str, right: str = "mac.manage") -> None:
         with self._pool.connection() as conn:
             if granted:
-                conn.execute("INSERT INTO fm_right_grant (username, right_name, granted_by) VALUES (%s, 'mac.manage', %s) ON CONFLICT DO NOTHING", (username, _clip(by, 64)))
+                conn.execute("INSERT INTO fm_right_grant (username, right_name, granted_by) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (username, right, _clip(by, 64)))
             else:
-                conn.execute("DELETE FROM fm_right_grant WHERE username = %s AND right_name = 'mac.manage'", (username,))
+                conn.execute("DELETE FROM fm_right_grant WHERE username = %s AND right_name = %s", (username, right))
 
     def add_event(self, device_id: str, event: dict, at: datetime) -> None:
         kind = event.get("kind") if isinstance(event, dict) else None

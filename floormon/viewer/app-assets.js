@@ -185,7 +185,7 @@
       const reply = await global.apiPost("/api/v1/assets/ranges/" + item.id + "/suggest", {});
       offers[item.id] = reply.data;
     })));
-    if (data.can_manage) {
+    if (data.can_manage && !data.plan.from_ip_plan) {
       actions.append(button(t(sure === "r" + item.id ? "asset.remove_sure" : "asset.remove"),
         () => twice("r" + item.id, () => send("/ranges/" + item.id + "/remove", {}, "asset.removed")), "danger"));
     }
@@ -223,7 +223,9 @@
         ...data.plan.problems.slice(0, SHOWN).map((p) => el("div", { className: "fe-msg bad asset-problem",
           textContent: [t("asset.p_" + p.code), p.ip, p.devices.join(", "), p.range].filter(Boolean).join(" · ") })));
     }
-    if (data.can_manage) parts.push(rangeForm());
+    if (data.plan.from_ip_plan) {
+      parts.push(el("div", { className: "mon-actions" }, button(t("asset.open_plan"), () => global.showView("v-ipplan"))));
+    } else if (data.can_manage) parts.push(rangeForm());
     return parts;
   }
 

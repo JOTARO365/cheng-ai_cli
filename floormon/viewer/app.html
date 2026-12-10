@@ -96,6 +96,10 @@
     <a href="#" data-view="v-pc">
       <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><span data-i18n="nav.computers">คอมพิวเตอร์ที่สั่งงานได้</span>
     </a>
+    <a href="#" data-view="v-ipplan">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span data-i18n="nav.ipplan">แผน IP</span>
+    </a>
     <a href="#" data-view="v-alr">
       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       <span data-i18n="nav.alerts">การแจ้งเตือน</span>
@@ -499,6 +503,11 @@
         <div class="title"><h1 data-i18n="view.hlt_title">สุขภาพของระบบ</h1><span class="code">FM-HLT</span></div>
         <div class="list" id="hltCards"></div>
       </section>
+      <section class="view" id="v-ipplan" hidden>
+        <div class="title"><h1 data-i18n="view.ipplan_title">แผน IP</h1><span class="code">SET-IP</span></div>
+        <div class="list" id="ipPlanCards"></div>
+      </section>
+
       <section class="view" id="v-ip" hidden>
         <div class="title"><h1 data-i18n="view.ip_title">ภาพรวม IP</h1><span class="code">NET-IP</span></div>
         <div class="list" id="ipCards"></div>
@@ -946,6 +955,7 @@
 <script src="app-health.js"></script>
 <script src="app-zones.js"></script>
 <script src="app-ip.js"></script>
+<script src="app-ipplan.js"></script>
 <script src="app-audit.js"></script>
 <script src="app-depts.js"></script>
 <script src="app-fieldorder.js"></script>

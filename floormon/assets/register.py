@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from floormon.accounts.service import DEPARTMENTS
+from floormon.devices import ip_plan
 from floormon.assets import plan
 from floormon.assets.plan import AssetError
 from floormon.work.triage import clean
@@ -151,6 +152,8 @@ def flags(row: dict, today: date, rules: dict | None = None) -> list[str]:
 class AssetBook:
     def __init__(self, path: Path | None, rows: Callable[[], list[dict]], *,
                  clock: Callable[[], datetime] | None = None, rules_path: Path | None = None) -> None:
+        # Set by the server when there is an IP plan page: (plan, OT marks).  The ranges are then written there only; the ones kept here are what it started from.
+        self.ip_plan: Callable[[], tuple[dict, dict]] | None = None
         self.path = path
         self.rules, self.rules_problem = rules_from_file(rules_path)
         self._rows = rows                        # devices on the user's floor plans
@@ -226,9 +229,13 @@ class AssetBook:
 
     def view(self) -> dict:
         rows = self.assets()
-        with self._lock:
-            ranges = self._copy()["ranges"]
-        return {"assets": rows, "plan": plan.check(ranges, rows),
+        if self.ip_plan is None:
+            checked = plan.check(self.old_ranges(), rows)
+        else:                                       # one plan, one judge: the same answers as on the IP plan page
+            saved, marked = self.ip_plan()
+            judged = [{**r, "id": r["device_id"], "ot": bool(marked.get(r["device_id"]))} for r in rows if r.get("ip")]
+            checked = {"ranges": plan.check(ip_plan.as_asset_ranges(saved), rows)["ranges"], "problems": ip_plan.problems(saved, judged), "from_ip_plan": True}
+        return {"assets": rows, "plan": checked,
                 "rules": {**self.rules, "update_kinds": list(self.rules["update_kinds"])}, "rules_problem": self.rules_problem}
 
     # ── writing ─────────────────────────────────────────────────────────────
@@ -279,7 +286,13 @@ class AssetBook:
             self._save(data)
             return name
 
+    def old_ranges(self) -> list[dict]:
+        with self._lock:
+            return self._copy()["ranges"]
+
     def add_range(self, fields: object) -> dict:
+        if self.ip_plan is not None:
+            raise AssetError("use_ip_plan", 409)
         with self._lock:
             data = self._copy()
             if len(data["ranges"]) >= plan.RANGES_MAX:
@@ -298,6 +311,8 @@ class AssetBook:
         return found
 
     def remove_range(self, number: int) -> str:
+        if self.ip_plan is not None:
+            raise AssetError("use_ip_plan", 409)
         with self._lock:
             data = self._copy()
             found = self._range(data, number)
@@ -306,8 +321,13 @@ class AssetBook:
             return found["name"]
 
     def suggest(self, number: int, ask: Callable[[str], str | None]) -> dict:
-        with self._lock:
-            item = self._range(self._copy(), number)
+        if self.ip_plan is None:
+            with self._lock:
+                item = self._range(self._copy(), number)
+        else:
+            item = next((r for r in ip_plan.as_asset_ranges(self.ip_plan()[0]) if r["id"] == number), None)
+            if item is None:
+                raise AssetError("not_found", 404)
         return plan.suggest(item, self.assets(), ask)
 
     # ── spreadsheets ────────────────────────────────────────────────────────
