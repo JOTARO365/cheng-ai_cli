@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ต้นแบบ: แผน IP</title>
+<style>
+:root{--ink:#1e4fa8;--soft:#5b7fc2;--faint:#c9d8ef;--paper:#f7f9fc;--ok:#14804a;--bad:#b3261e;--warn:#8a5300}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.5 "IBM Plex Sans Thai","Leelawadee UI",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+header{padding:12px 20px;border-bottom:1.5px solid var(--ink);background:#fff}
+h1{font-size:19px;margin:0} h2{font-size:15px;margin:0 0 8px}
+.note{color:var(--soft);font-size:12.5px;margin:2px 0}
+main{padding:16px 20px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{border:1.5px solid var(--ink);background:#fff;padding:12px 14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--soft);gap:2px}
+input,select{font:inherit;color:var(--ink);border:1.5px solid var(--faint);padding:5px 8px;background:#fff;min-width:0}
+input.ip{width:135px;font-family:Consolas,monospace}
+.btn{font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--ink);padding:5px 12px;cursor:pointer}
+.btn.primary{background:var(--ink);color:#fff} .btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn[disabled],input[disabled],select[disabled]{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:6px 8px;border-bottom:1px dashed var(--faint);vertical-align:top}
+th{font-size:12px;color:var(--soft);font-weight:500} td.mono{font-family:Consolas,monospace;white-space:nowrap}
+.tscroll{overflow-x:auto}
+.tag{display:inline-block;border:1.5px solid currentColor;padding:0 6px;font-size:12px;margin:0 4px 2px 0;white-space:nowrap}
+.bar{display:flex;height:22px;border:1.5px solid var(--ink);margin:8px 0;position:relative;overflow:hidden}
+.bar span{position:absolute;top:0;bottom:0;background:var(--faint);border-left:1.5px solid var(--ink);border-right:1.5px solid var(--ink)}
+.bar span.dhcp{background:repeating-linear-gradient(45deg,#fff,#fff 4px,var(--faint) 4px,var(--faint) 8px)}
+.bar span.blocked{background:#f3c9c6}
+.msg{margin-top:8px;padding:6px 10px;border:1.5px solid currentColor} .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+</style>
+</head>
+<body>
+<header>
+  <h1>แผน IP <span class="note">SET-IP · ต้นแบบ ข้อมูลตัวอย่างทั้งหมด ไม่ได้ต่อกับระบบ</span></h1>
+  <div class="row" style="margin-top:6px">
+    <span class="note">ดูในฐานะ:</span>
+    <label style="flex-direction:row"><input type="radio" name="who" value="owner" checked> owner</label>
+    <label style="flex-direction:row"><input type="radio" name="who" value="granted"> IT ที่ได้สิทธิ์</label>
+    <label style="flex-direction:row"><input type="radio" name="who" value="it"> IT ทั่วไป (ดูอย่างเดียว)</label>
+  </div>
+</header>
+<main>
+  <div>
+    <section class="card">
+      <h2>เริ่มจากแม่แบบ</h2>
+      <div class="row">
+        <button class="btn edit" data-preset="flat">วงเดียวทั้งโรงงาน</button>
+        <button class="btn edit" data-preset="dept">แยกวงตามแผนก</button>
+        <button class="btn edit" data-preset="type">แยกช่วงตามประเภทเครื่อง</button>
+        <button class="btn danger edit" data-preset="none">เริ่มจากว่าง</button>
+      </div>
+      <p class="note">แม่แบบแค่เติมตัวอย่างให้แก้ต่อ ไม่แตะเราเตอร์หรือเครื่องใด ๆ</p>
+    </section>
+
+    <section class="card">
+      <h2>1. วงเครือข่าย</h2>
+      <div class="tscroll"><table><thead><tr><th>ชื่อ</th><th>CIDR</th><th>VLAN</th><th>เกตเวย์</th><th></th></tr></thead><tbody id="nets"></tbody></table></div>
+      <form id="netForm" class="row" style="margin-top:8px">
+        <label>ชื่อ<input name="name" required maxlength="32" placeholder="สำนักงาน"></label>
+        <label>CIDR<input class="ip" name="cidr" required placeholder="192.168.1.0/24"></label>
+        <label>VLAN (ถ้ามี)<input name="vlan" inputmode="numeric" style="width:80px"></label>
+        <label>เกตเวย์<input class="ip" name="gw" placeholder="192.168.1.1"></label>
+        <button class="btn edit">+ เพิ่มวง</button>
+      </form>
+      <div id="netMsg" class="msg bad" role="status" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>2. ช่วงย่อยในวง</h2>
+      <div id="bars"></div>
+      <p class="note">ลายขีด = DHCP · พื้นฟ้า = ตั้งเอง/จองตาม MAC · แดง = สงวน ห้ามใช้ · ช่องว่าง = ยังไม่มีกฎ (ระบบไม่เตือน)</p>
+      <div class="tscroll"><table><thead><tr><th>ช่วง</th><th>ใช้กับ</th><th>แจกแบบ</th><th>ถ้าไม่ตรง</th><th></th></tr></thead><tbody id="ranges"></tbody></table></div>
+      <form id="rangeForm" style="margin-top:10px">
+        <div class="row">
+          <label>ตั้งแต่<input class="ip" name="from" required placeholder="192.168.1.20"></label>
+          <label>ถึง<input class="ip" name="to" required placeholder="192.168.1.49"></label>
+          <label>ห้อง<select name="room"></select></label>
+          <label>แผนก<select name="dept"></select></label>
+          <label>ประเภท<select name="type"></select></label>
+          <label>เครื่อง<select name="device"></select></label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label>แจกแบบ<select name="mode"><option value="dhcp">DHCP</option><option value="static">ตั้งเอง</option><option value="reservation">DHCP จองตาม MAC</option><option value="blocked">สงวน ห้ามใช้</option></select></label>
+          <label>ถ้าเครื่องไม่ตรง<select name="action"><option value="notify">แจ้งเตือนอย่างเดียว</option><option value="ticket">แจ้งเตือน + เปิด ticket</option></select></label>
+          <button class="btn primary edit">+ เพิ่มช่วง</button>
+        </div>
+      </form>
+      <div id="rangeMsg" class="msg bad" role="status" hidden></div>
+    </section>
+    <div class="row">
+      <button class="btn primary edit" id="save">บันทึกแผน</button>
+      <span id="saved" class="note" role="status"></span>
+    </div>
+  </div>
+
+  <aside>
+    <section class="card">
+      <h2>ลองตรวจก่อนบันทึก</h2>
+      <div class="row">
+        <label>เครื่อง<select id="tDev"></select></label>
+        <label>IP ที่ใช้<input class="ip" id="tIp" value="192.168.1.120"></label>
+      </div>
+      <div id="tOut" class="msg" role="status"></div>
+      <p class="note">กฎที่เจาะจงกว่าชนะ: รายเครื่อง &gt; ประเภท &gt; ห้อง &gt; แผนก &gt; ทั้งวง</p>
+    </section>
+    <section class="card" id="rights">
+      <h2>ใครแก้แผนได้</h2>
+      <p class="note">owner แก้ได้เสมอ ให้สิทธิ์คนอื่นที่หน้า "ผู้ใช้" ด้วยปุ่ม "ให้สิทธิ์แผน IP" (แยกจากสิทธิ์ MAC)</p>
+    </section>
+  </aside>
+</main>
+<script>
+const ROOMS=['บัญชี','ขาย','โรงผลิต'], DEPTS=['accounting','sales','production','it'];
+const TYPES=['pc','laptop','printer','camera','plc','ap','server','phone'];
+const DEVICES=[{id:'pc-acc',type:'pc',room:'บัญชี',dept:'accounting'},{id:'printer',type:'printer',room:'บัญชี',dept:'accounting'},{id:'pc-sale',type:'pc',room:'ขาย',dept:'sales'},{id:'plc-1',type:'plc',room:'โรงผลิต',dept:'production'}];
+const MODE={dhcp:'DHCP',static:'ตั้งเอง',reservation:'จองตาม MAC',blocked:'สงวน ห้ามใช้'};
+const PRESETS={
+ flat:{nets:[{name:'ทั้งโรงงาน',cidr:'192.168.1.0/24',vlan:'',gw:'192.168.1.1'}],ranges:[
+  r('192.168.1.1','192.168.1.19',{},'blocked','notify'),r('192.168.1.20','192.168.1.49',{type:'printer'},'reservation','notify'),r('192.168.1.100','192.168.1.220',{},'dhcp','notify')]},
+ dept:{nets:[{name:'บัญชี',cidr:'192.168.10.0/24',vlan:'10',gw:'192.168.10.1'},{name:'ผลิต',cidr:'192.168.30.0/24',vlan:'30',gw:'192.168.30.1'}],ranges:[
+  r('192.168.10.50','192.168.10.200',{dept:'accounting'},'dhcp','notify'),r('192.168.30.10','192.168.30.99',{dept:'production'},'static','ticket')]},
+ type:{nets:[{name:'ทั้งโรงงาน',cidr:'192.168.1.0/24',vlan:'',gw:'192.168.1.1'}],ranges:[
+  r('192.168.1.20','192.168.1.39',{type:'printer'},'reservation','notify'),r('192.168.1.40','192.168.1.59',{type:'camera'},'static','notify'),
+  r('192.168.1.90','192.168.1.99',{type:'plc'},'static','ticket'),r('192.168.1.100','192.168.1.220',{type:'pc'},'dhcp','notify')]},
+ none:{nets:[],ranges:[]}};
+function r(from,to,scope,mode,action){return{from,to,room:'',dept:'',type:'',device:'',...scope,mode,action}}
+let plan=structuredClone(PRESETS.flat), dirty=false;
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+const num=s=>{const m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim());if(!m||m.slice(1).some(x=>+x>255))return null;return m.slice(1).reduce((a,x)=>a*256+ +x,0)};
+function net(cidr){const m=/^(.+)\/(\d{1,2})$/.exec(cidr.trim());if(!m)return null;const a=num(m[1]),p=+m[2];if(a===null||p<8||p>30)return null;const size=2**(32-p);if(a%size)return null;return{lo:a,hi:a+size-1}}
+const netOf=ip=>plan.nets.find(n=>{const b=net(n.cidr);return ip>=b.lo&&ip<=b.hi});
+const who=()=>document.querySelector('[name=who]:checked').value, may=()=>who()!=='it';
+const scopeText=x=>[x.device&&'เครื่อง '+x.device,x.type&&'ประเภท '+x.type,x.room&&'ห้อง '+x.room,x.dept&&'แผนก '+x.dept].filter(Boolean);
+const rank=x=>[x.device?1:0,x.type?1:0,x.room?1:0,x.dept?1:0];
+const cmp=(a,b)=>{const p=rank(a),q=rank(b);for(let i=0;i<4;i++)if(p[i]!==q[i])return q[i]-p[i];return 0};
+const matches=(x,d)=>(!x.device||x.device===d.id)&&(!x.type||x.type===d.type)&&(!x.room||x.room===d.room)&&(!x.dept||x.dept===d.dept);
+function say(id,text){$(id).textContent=text;$(id).hidden=!text}
+function changed(){dirty=true;$('saved').textContent='มีการแก้ที่ยังไม่บันทึก';render()}
+
+function check(){
+  const d=DEVICES.find(x=>x.id===$('tDev').value), ip=num($('tIp').value), out=$('tOut');
+  const set=(cls,lines)=>{out.className='msg '+cls;out.replaceChildren(...lines.map(t=>el('div',t)))};
+  if(ip===null)return set('warn',['พิมพ์ IP ให้ครบ']);
+  if(!plan.nets.length)return set('warn',['ยังไม่มีแผน ระบบจะไม่เตือน']);
+  if(!netOf(ip))return set('bad',['ไม่อยู่ในวงเครือข่ายใดในแผน']);
+  const inside=plan.ranges.find(x=>ip>=num(x.from)&&ip<=num(x.to));
+  if(inside&&inside.mode==='blocked')return set('bad',['อยู่ในช่วงสงวน ห้ามใช้',inside.from+'–'+inside.to]);
+  const mine=plan.ranges.filter(x=>x.mode!=='blocked'&&scopeText(x).length&&matches(x,d)).sort(cmp);
+  if(!mine.length){
+    if(inside&&scopeText(inside).length&&!matches(inside,d))return set('bad',['ช่วงนี้กำหนดไว้ให้ '+scopeText(inside).join(', '),inside.action==='ticket'?'จะแจ้งเตือนและเปิด ticket':'จะแจ้งเตือน']);
+    return set('ok',['ไม่มีกฎเฉพาะของเครื่องนี้ ระบบไม่เตือน']);
+  }
+  const best=mine.filter(x=>cmp(x,mine[0])===0), hit=best.find(x=>ip>=num(x.from)&&ip<=num(x.to));
+  if(hit)return set('ok',['ถูกช่วง: '+hit.from+'–'+hit.to,'กฎ: '+scopeText(hit).join(', ')+' ('+MODE[hit.mode]+')']);
+  const used=new Set([ip]); let free='';
+  for(let a=num(best[0].from);a<=num(best[0].to);a++)if(!used.has(a)){free=[a>>>24,a>>>16&255,a>>>8&255,a&255].join('.');break}
+  set('bad',['ผิดช่วง ควรอยู่ใน '+best.map(x=>x.from+'–'+x.to).join(' หรือ '),'กฎ: '+scopeText(best[0]).join(', '),
+    best[0].mode==='dhcp'?'เครื่อง DHCP: ตรวจการตั้งค่าที่เราเตอร์':'IP ที่แนะนำ: '+free+' (ระบบไม่ตั้งให้)',best[0].action==='ticket'?'จะแจ้งเตือนและเปิด ticket':'จะแจ้งเตือน']);
+}
+
+let arming=null;
+function remove(button,key,doIt){ if(arming===key){arming=null;doIt();changed()} else {arming=key;render()} }
+function render(){
+  $('nets').replaceChildren(...plan.nets.map((n,i)=>{const tr=el('tr'),td=el('td');
+    const b=el('button',arming==='n'+i?'กดอีกครั้งเพื่อลบ':'ลบ','btn danger edit');b.type='button';
+    b.onclick=()=>remove(b,'n'+i,()=>{const box=net(n.cidr);plan.ranges=plan.ranges.filter(x=>num(x.from)<box.lo||num(x.from)>box.hi);plan.nets.splice(i,1)});
+    td.append(b);tr.append(el('td',n.name),el('td',n.cidr,'mono'),el('td',n.vlan||'—'),el('td',n.gw||'—','mono'),td);return tr}));
+  $('bars').replaceChildren(...plan.nets.map(n=>{const box=net(n.cidr),size=box.hi-box.lo+1,wrap=el('div'),bar=el('div',undefined,'bar');
+    wrap.append(el('div',n.name+' '+n.cidr,'note'),bar);
+    for(const x of plan.ranges){const a=num(x.from),z=num(x.to);if(a<box.lo||a>box.hi)continue;const s=el('span',undefined,x.mode==='dhcp'?'dhcp':x.mode==='blocked'?'blocked':'');
+      s.style.left=(a-box.lo)/size*100+'%';s.style.width=(z-a+1)/size*100+'%';s.title=x.from+'–'+x.to+' '+(scopeText(x).join(', ')||'ทั้งวง');bar.append(s)}
+    return wrap}));
+  const sorted=plan.ranges.map((x,i)=>[x,i]).sort((a,b)=>num(a[0].from)-num(b[0].from));
+  $('ranges').replaceChildren(...sorted.map(([x,i])=>{const tr=el('tr'),who_=el('td'),act=el('td'),td=el('td');
+    for(const t of (scopeText(x).length?scopeText(x):[x.mode==='blocked'?'—':'ทุกเครื่องในวง']))who_.append(el('span',t,'tag'));
+    act.textContent=x.mode==='blocked'?'แจ้งเตือน':x.action==='ticket'?'เตือน + ticket':'เตือน';
+    const b=el('button',arming==='r'+i?'กดอีกครั้งเพื่อลบ':'ลบ','btn danger edit');b.type='button';b.onclick=()=>remove(b,'r'+i,()=>plan.ranges.splice(i,1));td.append(b);
+    tr.append(el('td',x.from+' – '+x.to,'mono'),who_,el('td',MODE[x.mode]),act,td);return tr}));
+  if(!plan.ranges.length){const tr=el('tr'),td=el('td','ยังไม่มีช่วงย่อย','note');td.colSpan=5;tr.append(td);$('ranges').append(tr)}
+  $('rights').hidden=who()!=='owner';
+  document.querySelectorAll('.edit,#netForm input,#rangeForm input,#rangeForm select').forEach(e=>e.disabled=!may());
+  $('save').disabled=!may()||!dirty;
+  check();
+}
+
+$('netForm').onsubmit=e=>{e.preventDefault();const f=e.target,name=f.name.value.trim(),cidr=f.cidr.value.trim(),box=net(cidr),gw=f.gw.value.trim(),vlan=f.vlan.value.trim();
+  if(!box)return say('netMsg','CIDR ไม่ถูกต้อง เช่น 192.168.1.0/24 (เลขท้ายต้องเป็นต้นวง)');
+  if(plan.nets.some(n=>n.name===name))return say('netMsg','ชื่อวงซ้ำ');
+  const clash=plan.nets.find(n=>{const o=net(n.cidr);return box.lo<=o.hi&&box.hi>=o.lo});if(clash)return say('netMsg','ทับกับวง '+clash.name);
+  if(gw&&(num(gw)===null||num(gw)<=box.lo||num(gw)>=box.hi))return say('netMsg','เกตเวย์ต้องอยู่ในวง');
+  if(vlan&&!(+vlan>=1&&+vlan<=4094))return say('netMsg','VLAN ต้องเป็น 1–4094');
+  say('netMsg','');plan.nets.push({name,cidr,vlan,gw});f.reset();changed()};
+$('rangeForm').onsubmit=e=>{e.preventDefault();const f=e.target,a=num(f.from.value),z=num(f.to.value);
+  if(a===null||z===null||a>z)return say('rangeMsg','IP ไม่ถูกต้อง หรือ "ตั้งแต่" มากกว่า "ถึง"');
+  const n=netOf(a);if(!n||netOf(z)!==n)return say('rangeMsg','ช่วงต้องอยู่ในวงเดียวกันที่ประกาศไว้');
+  const box=net(n.cidr);if(a===box.lo||z===box.hi)return say('rangeMsg','ใช้เลขต้นวงหรือ broadcast ไม่ได้');
+  const clash=plan.ranges.find(x=>a<=num(x.to)&&z>=num(x.from));if(clash)return say('rangeMsg','ทับกับช่วง '+clash.from+'–'+clash.to);
+  const x=r(f.from.value.trim(),f.to.value.trim(),{room:f.room.value,dept:f.dept.value,type:f.type.value,device:f.device.value},f.mode.value,f.action.value);
+  if(x.mode==='blocked')Object.assign(x,{room:'',dept:'',type:'',device:''});
+  say('rangeMsg','');plan.ranges.push(x);f.reset();changed()};
+for(const [name,list] of [['room',ROOMS],['dept',DEPTS],['type',TYPES],['device',DEVICES.map(d=>d.id)]])
+  document.querySelector('#rangeForm [name='+name+']').replaceChildren(new Option('ไม่จำกัด',''),...list.map(v=>new Option(v,v)));
+$('tDev').replaceChildren(...DEVICES.map(d=>new Option(d.id+' ('+d.type+', '+d.room+')',d.id)));$('tDev').value='printer';
+$('tDev').onchange=check;$('tIp').oninput=check;
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
+  if(dirty&&arming!=='p'+b.dataset.preset){arming='p'+b.dataset.preset;$('saved').textContent='จะทับของที่ยังไม่บันทึก กดปุ่มเดิมอีกครั้ง';return}
+  arming=null;plan=structuredClone(PRESETS[b.dataset.preset]);changed()});
+$('save').onclick=()=>{dirty=false;$('saved').textContent='บันทึกแล้ว (ตัวอย่าง ไม่ได้เก็บจริง)';render()};
+document.querySelectorAll('[name=who]').forEach(x=>x.onchange=()=>{arming=null;render()});
+render();
+</script>
+</body>
+</html>
