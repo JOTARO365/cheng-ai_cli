@@ -155,3 +155,43 @@ def test_the_asset_register_still_opens_when_the_plan_cannot_be_read(tmp_path):
     assert book.view()["plan"]["unreadable"] is True
     with pytest.raises(AssetError):
         book.suggest(1, lambda ip: "")
+
+
+@pytest.mark.parametrize("address", ["10.0.0.0", "10.255.255.255", "192.168.0.0", "192.168.255.255", "172.16.0.0", "172.31.255.255"])
+def test_an_old_range_of_one_unusable_address_does_not_stop_the_rest(address):
+    got = ip_plan.from_asset_ranges([_old(address, address), _old("192.168.5.10", "192.168.5.20")])
+    assert [r["from"] for r in got["ranges"]] == ["192.168.5.10"]
+
+
+def test_no_department_written_down_keeps_a_pc_where_it_is_even_when_other_rules_fit_it():
+    plan = checked({"networks": [NET], "ranges": [rng(20, 29, dept="accounting", types=["pc"]), rng(100, 220, types=["pc"])]})
+    assert judge(plan, PC, "192.168.1.25")["ok"]
+    assert judge(plan, {**PC, "dept": "sales"}, "192.168.1.25")["code"] == "wrong_range"
+    assert judge(plan, {**PC, "kind": "printer"}, "192.168.1.25")["code"] == "other_scope"
+
+
+def test_only_the_owner_switches_the_warnings_and_the_page_shows_what_would_be_told():
+    from floormon.devices.ip_watch import IpWatch
+    book = IpPlanBook(None)
+    devices = lambda: [{**PC, "kind": "printer", "ip": "192.168.1.120"}]
+    watch = IpWatch(None, book.get, devices)
+
+    def client(role, user="u", origin=ORIGIN):
+        class Verifier:
+            def verify(self, request):
+                return {"user_id": user, "role": role}
+        app = FastAPI()
+        app.include_router(create_router(book=book, devices=devices, verifier=Verifier(), allowed_origins=frozenset({ORIGIN}),
+                                         granted=lambda: {"bob": "boss"}, watch=watch, can_tell=lambda: False))
+        return TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000), headers={"origin": origin})
+
+    url = "/api/v1/ip/plan/alerts"
+    assert client("owner").put(url, json={"on": True}).json()["error"]["code"] == "no_plan"
+    book.save(0, {"networks": [NET], "ranges": [rng(20, 49, types=["printer"])]})
+    for who in (client("it_admin"), client("it_staff", "bob"), client("owner", origin="http://evil")):
+        assert who.put(url, json={"on": True}).status_code == 403
+    assert client("owner").put(url, json={"on": "yes"}).status_code == 400 and watch.status()["on"] is False
+    shown = client("owner").put(url, json={"on": True}).json()["data"]["alerts"]
+    assert shown["on"] is True and shown["can_switch"] is True and shown["channel"] is False and [p["code"] for p in shown["problems"]] == ["wrong_range"]
+    assert client("it_admin").get("/api/v1/ip/plan").json()["data"]["alerts"]["can_switch"] is False
+    assert client("owner").put(url, json={"on": False}).json()["data"]["alerts"]["on"] is False

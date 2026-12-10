@@ -639,6 +639,7 @@ def create_app(
             lambda: _device_rows(_floor, user_floors, store),
             rules_path=(Path(assets_file).with_name("asset_rules.yaml") if assets_file and Path(assets_file).with_name("asset_rules.yaml").exists() else None))
         from floormon.devices.ip_plan import IpPlanBook as _IpPlanBook
+        from floormon.work.notices import has_channel as _has_channel
         from floormon.server.ip_plan_api import create_router as _create_ip_plan_router
         app.state.ip_plan = _IpPlanBook(Path(address_book).with_name("ip_plan.json") if address_book else None, old_ranges=app.state.assets.old_ranges)
 
@@ -653,9 +654,18 @@ def create_app(
             marked = _marked_ot()
             return [{**r, "id": r["device_id"], "ot": bool(marked.get(r["device_id"]))} for r in app.state.assets.assets() if r.get("on_plan")]
         app.state.assets.ip_plan = lambda: (app.state.ip_plan.get(), _marked_ot())
+        from floormon.devices.ip_watch import IpWatch as _IpWatch
+
+        def _watched_plan_devices() -> list[dict]:          # unlike the page: unreadable marks stop the round, or warnings would come and go
+            marked = _rstore.flags() if _rstore is not None else {}
+            return [{**r, "id": r["device_id"], "ot": bool(marked.get(r["device_id"]))} for r in app.state.assets.assets() if r.get("on_plan")]
+        app.state.ip_watch = _IpWatch(
+            Path(address_book).with_name("ip_alerts.json") if address_book else None, app.state.ip_plan.get, _watched_plan_devices,
+            open_ticket=lambda actor, data: app.state.work.open_ticket(actor, data), list_tickets=lambda: app.state.work.tickets(False))
         app.include_router(_create_ip_plan_router(
             book=app.state.ip_plan, devices=_plan_devices, verifier=_verifier, allowed_origins=_allowed_origins,
-            granted=(lambda: _rstore.granted("ip.manage")) if _rstore is not None else None, ask=app.state.addresses.answers_at))
+            granted=(lambda: _rstore.granted("ip.manage")) if _rstore is not None else None, ask=app.state.addresses.answers_at,
+            watch=app.state.ip_watch, can_tell=lambda: _has_channel(app.state)))
         app.include_router(_create_asset_router(
             book=app.state.assets, ask=app.state.addresses.answers_at, verifier=_verifier,
             allowed_origins=_allowed_origins))

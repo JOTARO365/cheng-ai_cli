@@ -181,6 +181,9 @@ def judge(plan: dict, device: dict, ip: str, taken: set[str] = frozenset()) -> d
         if why:
             return {"ok": False, "code": "other_scope", "why": why, "range": inside, "action": inside["action"]}
         return {"ok": True, "code": "no_rule"}
+    if inside and inside["dept"] and not device.get("dept") and _scoped(inside) and not _kept_for_others(inside, device, kinds):
+        # Only the department is unknown: where it is now may well be its department's range, so it is not sent elsewhere.
+        return {"ok": True, "code": "self" if inside["manage"] == "self" else "in_range", "range": inside}
     best = [r for r in mine if _rank(r) == _rank(mine[0])]
     managed = next((r for r in best if r["manage"] == "self"), None)
     if managed:
@@ -196,6 +199,12 @@ def judge(plan: dict, device: dict, ip: str, taken: set[str] = frozenset()) -> d
                 free = str(a)
             a += 1
     return {"ok": False, "code": "wrong_range", "range": best[0], "expected": [f"{r['from']}-{r['to']}" for r in best], "suggest": free, "action": best[0]["action"]}
+
+
+def code_of(verdict: dict) -> str:
+    """What a "does not fit" verdict is called in lists and warnings."""
+    code = {"outside_network": "outside", "blocked": "reserved_used", "reserved": "reserved_used", "wrong_range": "wrong_range"}.get(verdict["code"])
+    return code or {"dept": "wrong_dept", "room": "wrong_room"}.get(verdict["why"], "wrong_kind")       # else: a range kept for others
 
 
 def problems(plan: dict, rows: list[dict]) -> list[dict]:
@@ -216,10 +225,7 @@ def problems(plan: dict, rows: list[dict]) -> list[dict]:
         if verdict["ok"]:
             continue
         r = verdict.get("range") or {}
-        code = {"outside_network": "outside", "blocked": "reserved_used", "reserved": "reserved_used", "wrong_range": "wrong_range"}.get(verdict["code"])
-        if code is None:                           # a range kept for others
-            code = {"dept": "wrong_dept", "room": "wrong_room"}.get(verdict["why"], "wrong_kind")
-        found.append({"code": code, "ip": str(address), "devices": [row["name"]], "range": r.get("name") or (f"{r['from']}-{r['to']}" if r else "")})
+        found.append({"code": code_of(verdict), "ip": str(address), "devices": [row["name"]], "range": r.get("name") or (f"{r['from']}-{r['to']}" if r else "")})
     return found
 
 
@@ -240,6 +246,9 @@ def from_asset_ranges(old: list[dict]) -> dict:
             first += 1
         if int(last) % 256 == 255 and last > first:
             last -= 1
+        if first == last and int(first) % 256 in (0, 255):
+            log.warning("ip plan: old range %s-%s is not a device address and is not taken over", item["first"], item["last"])
+            continue
         taken.append({**item, "first": str(first), "last": str(last), "reserved": [a for a in item.get("reserved", []) if first <= _address(a) <= last]})
         net = ipaddress.IPv4Network(f"{first}/24", strict=False)
         while net.prefixlen > 8 and (last not in net or first == net.network_address or last == net.broadcast_address

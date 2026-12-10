@@ -313,9 +313,46 @@
         keep.disabled = busy || !(dirty || data.moved_in);
         parts.push(el("div", { className: "mon-actions" }, keep, sub(dirty ? t("plan.unsaved") : "")));
       }
+      if (data.alerts) parts.push(alertCard());
       parts.push(tryCard());
     }
     node.replaceChildren(...parts);
+  }
+
+  async function switchAlerts(on) {
+    if (busy) return;
+    busy = true;
+    note = null;
+    try {
+      const reply = await global.apiPut("/api/v1/ip/plan/alerts", { on });
+      if (dirty) data = { ...data, alerts: reply.data.alerts };      // keep what is being edited
+      else take(reply);
+    } catch (err) {
+      fail(err);
+    }
+    busy = false;
+    draw();
+  }
+
+  function alertCard() {
+    const a = data.alerts;
+    const parts = [el("h3", { textContent: t("plan.alerts") }),
+      el("p", { textContent: t(a.on ? "plan.alerts_on" : "plan.alerts_off") }),
+      sub(t("plan.alerts_how"))];
+    if (!a.channel) parts.push(el("div", { className: "fe-msg bad", textContent: t("plan.alerts_no_channel") }));
+    parts.push(sub(t("plan.alerts_now") + " " + a.problems.length));
+    parts.push(...a.problems.slice(0, 10).map((p) => el("div", {
+      textContent: [t("asset.p_" + p.code), p.ip, p.name, p.range, p.ticket ? t("plan.alerts_ticket") : ""].filter(Boolean).join(" · "),
+    })));
+    if (a.problems.length > 10) parts.push(sub("+" + (a.problems.length - 10)));
+    if (a.can_switch) {
+      const flip = a.on
+        ? button(t("plan.alerts_stop"), () => switchAlerts(false))
+        : button(t(sure === "alerts" ? "plan.alerts_sure" : "plan.alerts_start"), () => twice("alerts", () => switchAlerts(true)), "primary");
+      flip.disabled = busy || (!a.on && !data.networks.length);
+      parts.push(el("div", { className: "mon-actions" }, flip));
+    } else parts.push(sub(t("plan.alerts_owner")));
+    return card(...parts);
   }
 
   function show() {

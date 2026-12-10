@@ -4,9 +4,10 @@
     PUT  /api/v1/ip/plan            {rev, networks, ranges}: save the whole plan
     POST /api/v1/ip/plan/try        {networks, ranges, device_id, ip}: judge one device against a plan that is not saved yet
     POST /api/v1/ip/plan/suggest    {id, rev}: a free address of a saved range
+    PUT  /api/v1/ip/plan/alerts     {on}: the owner switches the plan's warnings on or off
 
 Signed-in IT users on this machine; writes also need an allowed Origin.  Only the owner, or an IT account the owner granted, saves.  Nothing here changes
-anything on the network or on a device.
+anything on the network or on a device.  The warnings themselves are devices/ip_watch.py.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from fastapi.responses import JSONResponse
 from floormon.accounts.service import DEPARTMENTS
 from floormon.assets import plan as asset_plan
 from floormon.devices import ip_plan
+from floormon.devices.ip_watch import IpWatch
 from floormon.origin import is_origin_allowed
 from floormon.server import audit
 from floormon.server.api_v1 import _err, _is_direct_local_browser, _ok, _read_object
@@ -30,7 +32,8 @@ log = logging.getLogger(__name__)
 
 
 def create_router(*, book: ip_plan.IpPlanBook, devices: Callable[[], list[dict]], verifier: Any, allowed_origins: frozenset[str],
-                  granted: Callable[[], dict] | None = None, ask: Callable[[str], str | None] = lambda ip: None) -> APIRouter:
+                  granted: Callable[[], dict] | None = None, ask: Callable[[str], str | None] = lambda ip: None,
+                  watch: IpWatch | None = None, can_tell: Callable[[], bool] = lambda: False) -> APIRouter:
     """*devices*: the devices on the floor plans as {id, name, kind, room, dept, ot, ip}.  *granted*: who the owner gave the right to (None: only the owner)."""
     router = APIRouter(prefix="/api/v1/ip/plan")
 
@@ -78,7 +81,16 @@ def create_router(*, book: ip_plan.IpPlanBook, devices: Callable[[], list[dict]]
 
     async def _page(session: dict) -> JSONResponse:
         shown, bad = await _do(_shown)
-        return bad if bad is not None else _ok({**shown, "can_edit": await _may_edit(session)})
+        if bad is not None:
+            return bad
+        alerts = None
+        if watch is not None:
+            alerts, bad = await _do(lambda: {**watch.status(), "channel": bool(can_tell())})
+            if bad is not None:
+                alerts = None                       # the plan still opens when the warnings cannot be looked at
+            else:
+                alerts["can_switch"] = session.get("role") == "owner"
+        return _ok({**shown, "can_edit": await _may_edit(session), "alerts": alerts})
 
     @router.get("")
     async def look(request: Request) -> JSONResponse:
@@ -99,6 +111,25 @@ def create_router(*, book: ip_plan.IpPlanBook, devices: Callable[[], list[dict]]
         if bad is not None:
             return bad
         await audit.record(request, session, "ip_plan_save", f"rev-{done['rev']}", networks=len(done["networks"]), ranges=len(done["ranges"]))
+        return await _page(session)
+
+    @router.put("/alerts")
+    async def alerts(request: Request) -> JSONResponse:
+        session, refused = _refuse(request, write=True)
+        if refused:
+            return refused
+        if session.get("role") != "owner":
+            return _err("owner_only", "only the owner switches warnings", 403)
+        body, bad = await _read_object(request)
+        if bad:
+            return bad
+        on = body.get("on")
+        if watch is None or not isinstance(on, bool):
+            return _err("bad_request", "on must be true or false", 400)
+        _, bad = await _do(lambda: watch.switch(on))
+        if bad is not None:
+            return bad
+        await audit.record(request, session, "ip_plan_alerts", "on" if on else "off")
         return await _page(session)
 
     @router.post("/try")
