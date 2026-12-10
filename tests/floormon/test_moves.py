@@ -246,7 +246,8 @@ WANTED = {"device_id": "prn-1", "to_room": "ฝ่ายขาย", "to_dept": "
 def test_the_whole_way():
     site = Site()
     boss, sam = site.signed("boss"), site.signed("sam")
-    site.app.state.assets.add_range({"name": "ขาย", "addresses": "192.168.2.0/24", "dept": "sales"})
+    site.app.state.ip_plan.save(site.app.state.ip_plan.get()["rev"], {"networks": [{"name": "lan", "cidr": "192.168.2.0/24"}],
+                                                                       "ranges": [{"name": "ขาย", "from": "192.168.2.1", "to": "192.168.2.254", "dept": "sales"}]})
     assert sam.post(PATH, json=WANTED).json()["error"]["code"] == "not_an_approver"
     made = boss.post(PATH, json=WANTED).json()["data"]
     row = made["moves"][0]

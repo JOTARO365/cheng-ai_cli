@@ -692,6 +692,10 @@ def create_app(
             lambda: _device_rows(_floor, user_floors, store),
             found_at=app.state.addresses.moved_to,
             ranges=lambda: app.state.assets.view()["plan"]["ranges"])
+        def _moving_now() -> set:
+            return {m["device_id"] for m in app.state.moves.listed()["moves"] if m["state"] == "moving"}
+        if user_floors is not None:
+            user_floors.moving = _moving_now
         app.include_router(_create_move_router(
             book=app.state.moves, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.watch_api import create_router as _create_watch_router
@@ -1012,7 +1016,8 @@ def create_app(
             except _IpPlanError:                            # damaged: judged without a plan, as when there is none
                 return None
         app.state.relocation = _RelocationWatcher(lambda: _device_rows(_floor, user_floors, store), app.state.location, app.state.move_tickets,
-                                                    plan=_relocation_plan, owner_of=app.state.addresses.owner_at, mac_at=app.state.addresses.answers_at, store=_rstore)
+                                                    plan=_relocation_plan, owner_of=app.state.addresses.owner_at, mac_at=app.state.addresses.answers_at, store=_rstore,
+                                                    moving=_moving_now)
         app.include_router(_create_location_router(book=app.state.location, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.qr_api import create_router as _create_qr_router
         app.include_router(_create_doctor_router(verifier=_verifier, allowed_origins=_allowed_origins))

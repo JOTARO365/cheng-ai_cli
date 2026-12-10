@@ -100,6 +100,7 @@ class FloorService:
         self._added: dict[str, dict] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self.on_removed = None                          # called with the ids of devices a person took off a floor
+        self.moving = None                              # the ids of devices a person said are being moved
         self._lock = asyncio.Lock()
 
     def device_ids(self) -> set[str]:
@@ -193,6 +194,7 @@ class FloorService:
             bus=self._bus,
             correlation_window_sec=self._window,
         )
+        runtime.moving = lambda: self.moving() if self.moving is not None else set()       # set later by the app, so asked each time
         self._tasks[floor_id] = asyncio.create_task(
             runtime.run_loop(interval_sec=self._interval), name=f"userfloor-{floor_id}")
 

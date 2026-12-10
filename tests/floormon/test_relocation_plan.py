@@ -1,4 +1,6 @@
 """T-90 with the saved IP plan's room ranges, and with ARP as a second opinion before a silent device is called lost."""
+from datetime import datetime, timezone
+
 from floormon.devices import ip_plan
 from floormon.devices.relocation.notice import free_address
 from floormon.devices.relocation.watcher import RelocationWatcher
@@ -76,3 +78,55 @@ def test_a_move_to_a_room_with_another_range_names_the_range_it_should_be_in():
     [out] = w.check()
     assert out["event"]["ok"] is False and out["event"]["should_be"] == ["192.168.1.20-192.168.1.29"]
     assert "192.168.1.20" in " ".join(out["notice"]["lines"])
+
+
+def test_a_device_announced_as_moving_is_not_lost_until_the_announcement_runs_out():
+    rows, moving = [_row("OK")], {"p"}
+    w, tickets = _watcher(rows, moving=lambda: moving)
+    w.check()
+    rows[0] = _row("DOWN")
+    for _ in range(5):
+        w.check()
+    assert tickets.seen == []
+    moving.clear()
+    for _ in range(3):
+        w.check()
+    assert tickets.seen == ["lost"]
+
+
+def test_the_monitor_opens_no_incident_for_a_moving_device_until_the_announcement_runs_out():
+    import asyncio
+
+    from floormon.probes.base import ProbeResult
+    from floormon.runtime import CollectorRuntime
+    from floormon.server.run import _LabStore
+
+    class Probe:
+        ok = True
+
+        def check(self, device_id):
+            return ProbeResult(ok=self.ok, latency_ms=1, detail="x", ts=datetime.now(timezone.utc))
+
+    class Bus:
+        def __init__(self):
+            self.kinds = []
+
+        async def publish(self, event):
+            self.kinds.append(event.kind)
+
+    probe, bus, moving = Probe(), Bus(), {"p"}
+    floor = {"rooms": [], "devices": [{"id": "p", "name": "P", "kind": "printer"}], "links": []}
+    runtime = CollectorRuntime(probe=probe, device_ids=["p"], floor_data=floor, store=_LabStore(), bus=bus)
+    runtime.moving = lambda: moving
+
+    async def rounds(n):
+        for _ in range(n):
+            await runtime.run_once()
+
+    asyncio.run(rounds(2))
+    probe.ok = False
+    asyncio.run(rounds(6))
+    assert "status_changed" in bus.kinds and not [k for k in bus.kinds if k.startswith("incident")]
+    moving.clear()
+    asyncio.run(rounds(2))
+    assert [k for k in bus.kinds if k.startswith("incident")] == ["incident_opened"]

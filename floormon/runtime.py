@@ -30,7 +30,7 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Callable, Any
 from uuid import uuid4
 
 from engine.rules import ACTION_ALERT, ACTION_WAIT, ACTION_LOG, decide_probe_result
@@ -163,6 +163,11 @@ class CollectorRuntime:
         self._consecutive_fails: dict[str, int] = {}
         # Last known status per device (string: "OK"|"WARN"|"DOWN"|"UNKNOWN").
         self._statuses: dict[str, str] = {}
+        # Devices a person said are being moved: their silence opens no incident until the announcement runs out.
+        self.moving: Callable[[], set] | None = None
+        self._moving_now: set = set()
+        self._held: dict[str, dict] = {}          # DOWN events kept back from the Analyzer for such devices
+
         # Status rows the store refused; written again on the next cycle.
         self._unsaved: dict[str, tuple[str, Any, str]] = {}
 
@@ -244,8 +249,21 @@ class CollectorRuntime:
         for device_id, row in list(self._unsaved.items()):
             await self._save_status(device_id, *row)
 
+        self._moving_now: set = set()
+        if self.moving is not None:
+            try:
+                self._moving_now = set(await asyncio.to_thread(self.moving))
+            except Exception as exc:  # noqa: BLE001 - cannot tell: warn as usual rather than stay silent
+                log.warning("runtime: announced moves unreadable: %s", type(exc).__name__)
+
         for device_id in self._device_ids:
             await self._probe_device(device_id)
+
+        # An announcement that ran out while the device is still silent: now it is an ordinary outage.
+        for device_id in [d for d in self._held if d not in self._moving_now]:
+            event = self._held.pop(device_id)
+            if self._statuses.get(device_id) == "DOWN" and not await self._analyze(event):
+                self._held[device_id] = event
 
     async def run_loop(
         self,
@@ -440,17 +458,26 @@ class CollectorRuntime:
         # WHY separate dict: the wire-format event carries since as ISO string; the
         # analyzer type annotation is `datetime` and calls .isoformat() internally.
         analyzer_event = {**status_event, "since": result.ts}
+        self._held.pop(device_id, None)
+        if new_status == "DOWN" and device_id in self._moving_now:
+            self._held[device_id] = analyzer_event
+            return
+        if not await self._analyze(analyzer_event):
+            self._statuses[device_id] = old_status
+
+    async def _analyze(self, analyzer_event: dict) -> bool:
+        """Route one change through the Analyzer; False when it could not be recorded."""
         state = self._analyzer.checkpoint()
         try:
             analyzer_events = self._analyzer.process_status_changed(analyzer_event)
         except Exception as exc:  # noqa: BLE001 - e.g. the database is unreachable
             # Forget this change so the next cycle detects and handles it again.
             self._analyzer.restore(state)
-            self._statuses[device_id] = old_status
-            log.warning("runtime: could not record the change of %s: %s", device_id, exc)
-            return
+            log.warning("runtime: could not record the change of %s: %s", analyzer_event["device_id"], exc)
+            return False
         for ae in analyzer_events:
             await self._bus.publish(BusEvent(kind=ae.get("kind", ""), payload=ae))
+        return True
 
     def _is_inconclusive(self, device_id: str, result: Any) -> bool:
         """True when a probe result says nothing about the device's health."""

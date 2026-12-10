@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ต้นแบบ: ตรวจช่องโหว่ด้วย AI</title>
+<style>
+:root{--ink:#1e4fa8;--soft:#5b7fc2;--faint:#c9d8ef;--paper:#f7f9fc;--ok:#14804a;--bad:#b3261e;--warn:#8a5300}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:14px/1.5 "IBM Plex Sans Thai","Leelawadee UI",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+header{padding:12px 20px;border-bottom:1.5px solid var(--ink);background:#fff}
+h1{font-size:19px;margin:0}h2{font-size:15px;margin:0 0 8px}
+.note{color:var(--soft);font-size:12.5px;margin:2px 0}
+main{padding:16px 20px;max-width:980px}
+.card{border:1.5px solid var(--ink);background:#fff;padding:12px 14px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:inherit;color:var(--ink);background:#fff;border:1.5px solid var(--ink);padding:5px 12px;cursor:pointer}
+.btn.primary{background:var(--ink);color:#fff}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ink);outline-offset:1px}
+select{font:inherit;color:var(--ink);border:1.5px solid var(--faint);padding:5px 8px;background:#fff}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px dashed var(--faint);vertical-align:top}
+th{font-size:12px;color:var(--soft);font-weight:500}.tscroll{overflow-x:auto}
+.tag{display:inline-block;border:1.5px solid currentColor;padding:0 6px;font-size:12px;white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.msg{margin-top:8px;padding:6px 10px;border:1.5px solid currentColor}
+pre{background:var(--paper);border:1.5px solid var(--faint);padding:8px 10px;white-space:pre-wrap;font:12.5px Consolas,monospace;color:#1b2b4b}
+</style>
+</head>
+<body>
+<header>
+  <h1>ตรวจช่องโหว่ด้วย AI <span class="note">SEC-AI · ต้นแบบ ข้อมูลตัวอย่างทั้งหมด ไม่ได้ต่อกับระบบ</span></h1>
+</header>
+<main>
+  <section class="card">
+    <h2>โมเดลที่ใช้ตรวจ</h2>
+    <div class="row">
+      <select id="model" aria-label="โมเดล">
+        <option value="ext">ผู้ให้บริการภายนอก · โมเดลระดับสูง (strong)</option>
+        <option value="local">โมเดลในเครื่อง · ระดับสูง (ตัวอย่างกรณีมี)</option>
+      </select>
+      <span class="note">รายการมีเฉพาะโมเดลระดับ strong ที่เจ้าของเปิดไว้</span>
+    </div>
+    <div id="modelNote" class="msg warn">ข้อมูลจะออกนอกบริษัท (ปิดบังก่อนส่ง) · ถ้าติดตั้งโมเดลระดับสูงในเครื่องได้ แนะนำให้ใช้แทน</div>
+  </section>
+
+  <section class="card">
+    <h2>1. เลือกสิ่งที่จะตรวจ แล้วกดสั่งเอง</h2>
+    <div class="tscroll"><table>
+      <thead><tr><th>เป้าหมาย</th><th>ใช้ข้อมูลอะไร</th><th>ตรวจล่าสุด</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><b>อุปกรณ์ในวงโรงงาน</b></td><td>ผลหน้า "ตรวจอุปกรณ์" (พอร์ตที่เปิด, กล้อง, รุ่นเฟิร์มแวร์) + ทะเบียนซอฟต์แวร์</td><td>ยังไม่เคย</td><td><button class="btn" data-t="devices">ดูข้อความที่จะส่ง</button></td></tr>
+        <tr><td><b>ตัวระบบ VISSANIX</b></td><td>โค้ดและค่าตั้งของระบบนี้ (ไม่รวมกุญแจ รหัส และข้อมูลผู้ใช้)</td><td>ยังไม่เคย</td><td><button class="btn" data-t="self">ดูข้อความที่จะส่ง</button></td></tr>
+        <tr><td><b>โค้ด/ระบบอื่นของบริษัท</b></td><td>โฟลเดอร์ที่ลงทะเบียนไว้ในหน้า "ไฟล์ที่ AI ใช้" เท่านั้น</td><td>ยังไม่เคย</td><td><button class="btn" data-t="code">ดูข้อความที่จะส่ง</button></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">ตรวจแบบอ่านอย่างเดียว ไม่โจมตี ไม่ลองรหัสผ่าน ไม่แก้อุปกรณ์หรือโค้ด · สั่งได้เฉพาะ owner และ IT admin</p>
+    <div id="preview" hidden>
+      <h2>ข้อความที่จะส่ง (ปิดบังแล้ว)</h2>
+      <pre id="text"></pre>
+      <p class="note" id="cost"></p>
+      <div class="row"><button class="btn primary" id="send">ส่งให้ AI ตรวจ</button><button class="btn" id="cancel">ยกเลิก</button></div>
+    </div>
+  </section>
+
+  <section class="card" id="results" hidden>
+    <h2>2. ผลตรวจ <span class="note">เป็นความเห็นของ AI ต้องให้คนยืนยันก่อนแก้</span></h2>
+    <div class="tscroll"><table>
+      <thead><tr><th>ระดับ</th><th>เรื่อง</th><th>ที่ไหน</th><th>วิธีแก้ที่เสนอ</th><th></th></tr></thead>
+      <tbody id="found"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>3. ไฟล์ที่ผู้ใช้อัปโหลดเข้าระบบ (ตรวจทันทีที่เข้ามา)</h2>
+    <p class="note">ขั้นอัตโนมัติ: โปรแกรมป้องกันไวรัสของ Windows → ตัวตรวจรูปแบบไฟล์ของระบบ · AI ใช้ต่อเมื่อกดเอง (อธิบายสิ่งที่พบ ไม่ใช่ตัวจับไวรัส)</p>
+    <div class="tscroll"><table>
+      <thead><tr><th>ไฟล์</th><th>มาจาก</th><th>ไวรัส</th><th>รูปแบบไฟล์</th><th>สถานะ</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>quotation.xlsx</td><td>ตั๋ว #214 · ฝ่ายขาย</td><td><span class="tag ok">ไม่พบ</span></td><td><span class="tag ok">ปกติ</span></td><td>เปิดได้</td><td></td></tr>
+        <tr><td>invoice.docm</td><td>ประตูพนักงาน (LAN)</td><td><span class="tag ok">ไม่พบ</span></td><td><span class="tag warn">มีมาโคร</span></td><td>กักไว้รอ IT</td><td><button class="btn" data-t="file">ให้ AI อธิบาย</button></td></tr>
+        <tr><td>setup.pdf</td><td>ตั๋ว #219 · บัญชี</td><td><span class="tag bad">พบ</span></td><td><span class="tag bad">ผิดรูปแบบ</span></td><td>กักไว้ ดาวน์โหลดไม่ได้</td><td></td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">ครอบคลุมเฉพาะไฟล์ที่ผ่านระบบนี้ ไฟล์ที่พนักงานโหลดจากเว็บลงคอมตัวเองยังมองไม่เห็น (ต้องติดตั้งตัวช่วยบนคอมแต่ละเครื่อง)</p>
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var TEXT = {
+    devices: "อุปกรณ์ D01 ชนิด: กล้อง ผู้ผลิต: (ตัวอย่าง) เฟิร์มแวร์ 5.4.0\n  พอร์ตเปิด: 80, 554, 23\n  RTSP เปิดดูได้โดยไม่ล็อกอิน\nอุปกรณ์ D02 ชนิด: คอมตั้งโต๊ะ Windows 10 รุ่น 19044\n  พอร์ตเปิด: 445\n\nไม่ส่ง: IP, MAC, ชื่อเครื่อง, ห้อง, ชื่อคน",
+    self: "ไฟล์ server/example_api.py (ตัวอย่าง)\n  ... โค้ดส่วนที่รับข้อมูลจากภายนอก ...\n\nไม่ส่ง: .env, กุญแจ, รหัส, ฐานข้อมูล, ชื่อผู้ใช้",
+    code: "โฟลเดอร์ F1 ไฟล์ app/config.ini (ตัวอย่าง)\n  password = [ซ่อน]\n  debug = true\n\nไม่ส่ง: บรรทัดที่เป็นรหัส/กุญแจ, IP, อีเมล, ชื่อโฟลเดอร์จริง",
+    file: "ไฟล์ X1 ชนิดจริง: docm\n  ตัวตรวจพบ: มีมาโคร, มีลิงก์ออกภายนอก\n\nไม่ส่ง: ชื่อไฟล์ เนื้อหา ชื่อผู้ส่ง"
+  };
+  var FOUND = {
+    devices: [["สูง", "กล้องเปิดสตรีมได้โดยไม่ล็อกอิน", "D01 = กล้องหน้าโกดัง", "ตั้งรหัส และปิดการดูแบบไม่ล็อกอิน"], ["สูง", "เปิด Telnet", "D01 = กล้องหน้าโกดัง", "ปิด Telnet หรืออัปเดตเฟิร์มแวร์"], ["กลาง", "Windows รุ่นเก่า", "D02 = pc-acc", "อัปเดต Windows"]],
+    self: [["กลาง", "ตัวอย่าง: ไม่จำกัดขนาดข้อมูลที่รับ", "server/example_api.py", "จำกัดขนาดก่อนอ่าน"]],
+    code: [["กลาง", "เปิดโหมด debug ในค่าตั้งจริง", "F1 app/config.ini", "ปิด debug"]],
+    file: [["กลาง", "มาโครอาจรันคำสั่งเมื่อเปิดไฟล์", "invoice.docm", "ขอไฟล์แบบไม่มีมาโครจากผู้ส่ง"]]
+  };
+  var COST = { ext: "ประมาณ 6,000 token ต่อครั้ง (ตัวเลขตัวอย่าง) คิดเงินตามผู้ให้บริการ", local: "รันในเครื่อง ไม่มีค่าใช้จ่ายต่อครั้ง ไม่มีข้อมูลออกนอกบริษัท" };
+  var now = "";
+  $("model").onchange = function () {
+    var local = $("model").value === "local";
+    $("modelNote").className = "msg " + (local ? "ok" : "warn");
+    $("modelNote").textContent = local ? "ใช้โมเดลในเครื่อง ข้อมูลไม่ออกนอกบริษัท (แนะนำ)" : "ข้อมูลจะออกนอกบริษัท (ปิดบังก่อนส่ง) · ถ้าติดตั้งโมเดลระดับสูงในเครื่องได้ แนะนำให้ใช้แทน";
+    if (now) $("cost").textContent = COST[$("model").value];
+  };
+  document.querySelectorAll("button[data-t]").forEach(function (b) {
+    b.onclick = function () {
+      now = b.dataset.t;
+      $("text").textContent = TEXT[now];
+      $("cost").textContent = COST[$("model").value];
+      $("preview").hidden = false;
+      $("preview").scrollIntoView({ block: "nearest" });
+    };
+  });
+  $("cancel").onclick = function () { $("preview").hidden = true; };
+  $("send").onclick = function () {
+    $("preview").hidden = true;
+    $("found").replaceChildren.apply($("found"), FOUND[now].map(function (row) {
+      var tr = document.createElement("tr");
+      row.forEach(function (value, i) {
+        var td = document.createElement("td");
+        if (i === 0) { var s = document.createElement("span"); s.className = "tag " + (value === "สูง" ? "bad" : "warn"); s.textContent = value; td.append(s); }
+        else td.textContent = value;
+        tr.append(td);
+      });
+      var td = document.createElement("td"), btn = document.createElement("button");
+      btn.className = "btn"; btn.textContent = "สร้างใบงานแก้";
+      btn.onclick = function () { btn.textContent = "สร้างแล้ว"; btn.disabled = true; };
+      td.append(btn); tr.append(td);
+      return tr;
+    }));
+    $("results").hidden = false;
+    $("results").scrollIntoView({ block: "nearest" });
+  };
+})();
+</script>
+</body>
+</html>

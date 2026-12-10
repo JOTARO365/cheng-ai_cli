@@ -25,8 +25,8 @@ ANSWERING = frozenset({"OK", "WARN"})
 class RelocationWatcher:
     def __init__(self, rows: Callable[[], list[dict]], where: Any, tickets: MoveTickets, *, plan: Callable[[], Any] = lambda: None,
                  zone_trusted: Callable[[str], bool] = lambda room: True, owner_of: Callable[[str], str] = lambda ip: "", ot: Callable[[str], bool] = lambda device_id: False,
-                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), store: Any = None, mac_at: Callable[[str], str | None] | None = None) -> None:
-        self._mac_at = mac_at
+                 clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc), store: Any = None, mac_at: Callable[[str], str | None] | None = None, moving: Callable[[], set] = set) -> None:
+        self._mac_at, self._moving = mac_at, moving
         self._rows, self._where, self._tickets, self._plan, self._zone, self._owner, self._ot, self._clock = rows, where, tickets, plan, zone_trusted, owner_of, ot, clock
         self._known: dict[str, Known] = {}
         self._lock = threading.RLock()                                          # a round and forget() (another thread) must not cross
@@ -87,12 +87,19 @@ class RelocationWatcher:
                     if known is not None and known.mac != mac:
                         self._known[device_id] = replace(known, mac=mac)
             self._keep("flags", flags)
+        try:
+            moving = set(self._moving())
+        except Exception:  # noqa: BLE001 - cannot tell: judge as usual
+            log.exception("relocation: announced moves unreadable")
+            moving = set()
         for row in self._rows():
             device_id, ip, status = row.get("id"), row.get("ip") or "", row.get("status")
             if not isinstance(device_id, str) or not device_id or not ip or status not in ANSWERING | {"DOWN"}:
                 continue
             if status == "DOWN" and row.get("sleeps") is True:
                 continue                                                        # a device that sleeps when idle: silence is not a miss
+            if status == "DOWN" and device_id in moving:
+                continue                                                        # announced move: not lost while the announcement stands
             before = self._known.get(device_id)
             known = before or Known(device_id, expected_ip=ip)
             person_ot = self._ot_flags.get(device_id, False) if self._store is not None else known.ot
