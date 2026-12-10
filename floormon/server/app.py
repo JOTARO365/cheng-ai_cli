@@ -623,6 +623,14 @@ def create_app(
             app.state.addresses.forget(device_ids)
         if user_floors is not None:
             user_floors.on_removed = _forget_devices
+        from floormon.devices.ip_overview import IpOverview as _IpOverview
+        from floormon.server.ip_api import create_router as _create_ip_router
+        app.state.ip_overview = _IpOverview(
+            Path(address_book).with_name("ip_overview.json") if address_book else None,
+            lambda: _device_rows(_floor, user_floors, store),
+            addresses=lambda: app.state.addresses.listed(),
+            ot=_rstore.flags if _rstore is not None else dict)
+        app.include_router(_create_ip_router(overview=app.state.ip_overview, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.assets.register import AssetBook as _AssetBook
         from floormon.server.asset_api import create_router as _create_asset_router
         app.state.assets = _AssetBook(

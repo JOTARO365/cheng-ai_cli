@@ -990,3 +990,19 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .mac-tag.none { color: #6b7280; }
 #plan [data-device] { cursor: pointer; }
 #plan [data-device]:focus-visible { outline: 3px solid var(--ink); }
+
+/* IP overview (app-ip.js) */
+.ip-stats { display: flex; flex-wrap: wrap; gap: 10px; }
+.ip-stats > .card { min-width: 130px; padding: 8px 14px; }
+.ip-stats b { display: block; font-size: 22px; line-height: 1.2; }
+.ip-grid { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 2px; margin: 8px 0; }
+@media (max-width: 700px) { .ip-grid { grid-template-columns: repeat(16, minmax(0, 1fr)); } }
+.ip-cell { aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid var(--ink-faint); background: #fff; color: var(--ink-soft); font: 10px Consolas, monospace; cursor: pointer; }
+.ip-cell:disabled { background: #e5e7eb; cursor: default; }
+.ip-cell.reg, .ip-key.reg { background: var(--ink); border-color: var(--ink); color: #fff; }
+.ip-cell.unreg, .ip-key.unreg { background: #e39b1a; border-color: #e39b1a; color: #000; }
+.ip-cell.dup, .ip-key.dup { background: var(--down); border-color: var(--down); color: #fff; }
+.ip-cell.on { outline: 3px solid #000; }
+.ip-cell:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+.ip-key { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--ink-faint); }
+#ipCards tr.on { background: #eef3fa; }
