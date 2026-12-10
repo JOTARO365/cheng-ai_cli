@@ -2,7 +2,7 @@
 //! then what is inside.  Nothing in the file is ever run or followed.
 
 use crate::report::{Report, Severity};
-use crate::{cells, restore, xml, zip};
+use crate::{cells, pdf, restore, xml, zip};
 
 const OFFICE: [(&str, &str); 6] = [("xlsx", "xl/workbook.xml"), ("xlsm", "xl/workbook.xml"),
     ("docx", "word/document.xml"), ("docm", "word/document.xml"), ("pptx", "ppt/presentation.xml"),
@@ -37,6 +37,12 @@ pub fn run(data: &[u8], extension: &str) -> Report {
         report.add(Severity::Bad, "all_zero", "");
         return report;
     }
+    // PDF readers accept a little before the header (a byte-order mark, a blank line).
+    if extension == "pdf" && matches!(report.kind, "text" | "unknown")
+        && contains(&data[..data.len().min(1024)], b"%PDF-")
+    {
+        report.kind = "pdf";
+    }
     let office = OFFICE.iter().find(|(name, _)| *name == extension);
     let expected = if office.is_some() || extension == "zip" {
         "zip"
@@ -67,7 +73,7 @@ pub fn run(data: &[u8], extension: &str) -> Report {
     }
     match report.kind {
         "zip" => archive(data, office.map(|(_, main)| *main), &mut report),
-        "pdf" => pdf(data, &mut report),
+        "pdf" => pdf::run(data, &mut report),
         "ole" => report.add(Severity::Info, "old_format", ""),
         "png" if !contains(&data[data.len().saturating_sub(16)..], b"IEND") => {
             report.add(Severity::Bad, "cut_short", "");
@@ -220,18 +226,6 @@ fn archive(data: &[u8], main: Option<&str>, report: &mut Report) {
     // Only worth saying when something is wrong.
     if report.findings.iter().all(|f| !matches!(f.severity, Severity::Bad)) {
         report.recoverable.clear();
-    }
-}
-
-fn pdf(data: &[u8], report: &mut Report) {
-    if !contains(&data[data.len().saturating_sub(2048)..], b"%%EOF") {
-        report.add(Severity::Bad, "cut_short", "");
-    }
-    if contains(data, b"/Encrypt") {
-        report.add(Severity::Warn, "password_protected", "");
-    }
-    if contains(data, b"/JavaScript") || contains(data, b"/Launch") {
-        report.add(Severity::Warn, "pdf_active_content", "");
     }
 }
 

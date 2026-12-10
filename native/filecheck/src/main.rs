@@ -9,6 +9,7 @@ mod cells;
 mod check;
 mod inflate;
 mod lockdown;
+mod pdf;
 mod report;
 mod rescue;
 mod restore;

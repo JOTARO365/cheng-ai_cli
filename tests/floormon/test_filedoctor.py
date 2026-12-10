@@ -347,7 +347,8 @@ def test_a_program_that_hangs_is_stopped(tmp_path):
 
 
 def test_every_finding_has_words():
-    source = (ROOT / "native" / "filecheck" / "src" / "check.rs").read_text(encoding="utf-8")
+    source = "".join((ROOT / "native" / "filecheck" / "src" / name).read_text(encoding="utf-8")
+                     for name in ("check.rs", "pdf.rs"))
     found = set(re.findall(r'(?:add|counted)\(Severity::\w+, "([a-z0-9_]+)"', source))
     found |= set(re.findall(r'\(Severity::\w+, "([a-z0-9_]+)"\)', source))
     found |= set(re.findall(r'"(xml_broken|xml_doctype|xml_encoding|part_missing|part_not_found)"', source))
@@ -355,6 +356,129 @@ def test_every_finding_has_words():
     for language in ("th", "en"):
         words = json.loads((ROOT / "floormon" / "viewer" / "i18n" / f"{language}.json").read_text(encoding="utf-8"))
         assert not [c for c in sorted(found) if f"fd.c_{c}" not in words], language
+
+
+# ── what a PDF can carry ────────────────────────────────────────────────────
+# Harmless stand-ins: the names and the places are what is looked at, nothing here runs.
+
+def pdf(*bodies: bytes, root: bytes = b"<< /Type /Catalog /Pages 2 0 R >>", between: bytes = b"",
+        tail: bytes = b"") -> bytes:
+    """A small well-formed file: catalog, empty page tree, then *bodies* as objects 3, 4, ..."""
+    out = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
+    objects = [root, b"<< /Type /Pages /Kids [] /Count 0 >>", *bodies]
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body) + between
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % at for at in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return out + tail
+
+
+def stream(data: bytes, extra: bytes = b"") -> bytes:
+    return b"<< /Length %d %s >>\nstream\n%s\nendstream" % (len(data), extra, data)
+
+
+def packed(inside: bytes) -> bytes:
+    return stream(zlib.compress(inside), b"/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode")
+
+
+ACTION = b"<< /S /JavaScript /JS (harmless) >>"
+USES = b"<< /Type /Catalog /Pages 2 0 R /Extra 3 0 R >>"
+
+
+@built
+@pytest.mark.parametrize("data", [
+    pdf(),
+    pdf(stream(zlib.compress(b"BT (words about /JavaScript) Tj ET"), b"/Filter /FlateDecode"), root=USES),
+    pdf(packed(b"9 0 << /Type /Font >>")),
+    pdf(tail=b"\r\n  \n"),
+])
+def test_an_ordinary_pdf_is_left_alone(data):
+    assert codes(data, "a.pdf", ("bad", "warn", "info")) == []
+
+
+@built
+@pytest.mark.parametrize("data, code", [
+    (pdf(packed(b"9 0 " + ACTION)), "pdf_active_content"),
+    (pdf(b"<< /S /J#61vaScr#69pt /JS (harmless) >>", root=USES), "pdf_active_content"),
+    (pdf(b"<< /Type /Embedded#46ile >>", root=USES), "pdf_embedded_file"),
+    (pdf(tail=b"harmless words that are not part of the document\n"), "pdf_data_after_end"),
+    (pdf(between=b"harmless-words-hidden-between-two-objects-here\n"), "pdf_stray_data"),
+    (pdf(between=b"%" + b"A" * 300 + b"\n"), "pdf_stray_data"),
+    (pdf(stream(b"x" * 50, b"/Type /ObjStm /Filter /LZWDecode")), "pdf_unread_part"),
+    (pdf(stream(b"nobody asks for this " * 100)), "pdf_unused_object"),
+])
+def test_what_a_pdf_carries_is_told(data, code):
+    assert code in codes(data, "a.pdf", ("bad", "warn", "info"))
+
+
+PACK = zlib.compress(b"9 0 " + ACTION)
+
+
+def objstm(extra: bytes, data: bytes = PACK) -> bytes:
+    return stream(data, b"/Type /ObjStm /N 1 /First 4 " + extra)
+
+
+@built
+@pytest.mark.parametrize("data, code", [
+    (pdf(objstm(b"/Filter /Fl")), "pdf_active_content"),
+    (pdf(objstm(b"/Filter [ /FlateDecode ]")), "pdf_active_content"),
+    (pdf(objstm(b"/Filter 4 0 R"), b"/FlateDecode"), "pdf_unread_part"),
+    (pdf(objstm(b"/Filter /FlateDecode /DecodeParms 4 0 R"), b"<< /Predictor 12 >>"), "pdf_unread_part"),
+    (pdf(stream(PACK, b"/N 1 /First 4 /Filter /FlateDecode")), "pdf_active_content"),
+    (pdf(stream(PACK, b"/X (stream\n) %stream\n/Type /ObjStm /Filter /FlateDecode")), "pdf_active_content"),
+    (pdf(packed(b"9 0 " + ACTION).replace(b"stream\n", b"stream \n", 1)), "pdf_active_content"),
+    (pdf(b"<< /Type /Annot /Subtype /FileAttachment /FS << /EF << /F 4 0 R >> >> >>", root=USES), "pdf_embedded_file"),
+    (pdf(stream(b"7 0 obj\n" + ACTION + b"\nendobj"), root=USES), "pdf_active_content"),
+    (pdf(between=b"%7 0 obj " + ACTION + b" endobj\n"), "pdf_active_content"),
+    (pdf(b"<< /XFA 4 0 R >>", root=USES), "pdf_active_content"),
+    (b"\xef\xbb\xbf\r\n" + pdf(b"<< /S /JavaScript >>", root=USES), "pdf_active_content"),
+    (pdf(stream(b"abc") + b"\n" + b"harmless words " * 20), "pdf_stray_data"),
+    (pdf(between=b"%" + b"A" * 90 + b"\n" + (b"%" + b"B" * 90 + b"\n") * 20), "pdf_stray_data"),
+    (pdf().replace(b"/Root 1 0 R", b"/Root 1 0 R /Pad (" + b"p" * 6000 + b")"), "pdf_stray_data"),
+    (pdf().replace(b"/Root 1 0 R", b"/Root 1 0 R /Encrypt 9 0 R"), "password_protected"),
+])
+def test_ways_of_hiding_it_are_seen_through(data, code):
+    assert code in codes(data, "a.pdf", ("bad", "warn", "info"))
+
+
+@built
+@pytest.mark.parametrize("data", [
+    pdf(b"<< /S /URI /URI (https://example.org/docs/Web/JavaScript/Launch) >>", root=USES),
+    pdf(stream(b"BT (type /Launch or /Encrypt or /JS here) Tj ET"), root=USES),
+    pdf(b"<< /Title (about /JavaScript and /EmbeddedFile) >>", root=USES),
+    pdf(objstm(b"/Filter /FlateDecode /DecodeParms << /Predictor 1 >>",
+               zlib.compress(b"9 0 << /Type /Font >>"))),
+])
+def test_words_in_links_and_text_are_not_actions(data):
+    assert codes(data, "a.pdf", ("bad", "warn", "info")) == []
+
+
+@built
+def test_a_stream_the_document_uses_is_not_called_unused():
+    assert codes(pdf(stream(b"used " * 400), root=USES), "a.pdf", ("info",)) == []
+
+
+@built
+def test_an_update_that_was_cut_off_is_still_cut_short():
+    assert "cut_short" in codes(pdf(tail=b"3 0 obj\n<< /Half"), "a.pdf")
+
+
+@built
+def test_a_pdf_made_to_be_slow_or_broken_is_still_answered():
+    for data in (b"%PDF-1.7\n" + b"1 0 obj\n" * 200_000 + b"%%EOF", b"%PDF-1.7\n" + b"1 0 R " * 300_000,
+                 b"%PDF-1.7\n" + b"/" * 2_000_000, b"%PDF-1.7\ntrailer" + b"<<" * 500_000):
+        assert isinstance(codes(data, "a.pdf"), list)
+    rng, good = random.Random(11), pdf(packed(b"9 0 " + ACTION), stream(b"y" * 3000), tail=b"tail words")
+    for _ in range(300):
+        data = bytearray(good)
+        for _ in range(rng.randrange(1, 10)):
+            at = rng.randrange(len(data))
+            data[at:at + rng.randrange(0, 20)] = os.urandom(rng.randrange(0, 20))
+        codes(bytes(data), "a.pdf")
 
 
 # ── routes ──────────────────────────────────────────────────────────────────
