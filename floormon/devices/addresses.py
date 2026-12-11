@@ -90,8 +90,8 @@ class SharedMacs:
     def drop(self, device_id: str) -> None:
         self._store.drop_mac(device_id)
 
-    def forget(self, device_id: str) -> None:
-        self._store.forget(device_id)
+    def forget(self, device_id: str, keep_mac: bool = False) -> None:
+        self._store.forget(device_id, keep_mac=keep_mac)
 
 
 class AddressBook:
@@ -106,7 +106,7 @@ class AddressBook:
         self._clock = clock
         self.macs = macs                       # None: the MACs are kept in the file with the rest
         self._lock = threading.RLock()
-        self._to_forget: set[str] = set()      # removed devices the table could not be told about yet
+        self._to_forget: dict[str, bool] = {}  # removed devices the table could not be told about yet: keep the MAC?
         self._data: dict | None = None
         self._asked: dict[str, str] = {}       # what the last check heard, per device
         self._checked_at = ""
@@ -175,33 +175,34 @@ class AddressBook:
                 log.warning("addresses: the device table cannot be read (%s); going on with what is in memory", type(exc).__name__)
         return {i: dict(k) for i, k in book["known"].items()}
 
-    def forget(self, device_ids: set[str]) -> None:
-        """A person took these devices off a floor plan: nothing about them is kept (the id may be given to another machine)."""
+    def forget(self, device_ids: set[str], *, keep_mac: bool = False) -> None:
+        """A person took these devices off a floor plan: nothing about them is kept (the id may be given to another machine),
+        except the MAC when that person may not clear MACs."""
         with self._lock:
             book = self._book()
             for device_id in device_ids:
-                for part in ("known", "seen", "findings"):
+                for part in (("seen", "findings") if keep_mac else ("known", "seen", "findings")):
                     book[part].pop(device_id, None)
                 self._asked.pop(device_id, None)
-                self._forget_in_table(device_id)
+                self._forget_in_table(device_id, keep_mac)
             self._save()
 
-    def _forget_in_table(self, device_id: str) -> None:
+    def _forget_in_table(self, device_id: str, keep_mac: bool = False) -> None:
         if self.macs is None:
             return
         try:
-            self.macs.forget(device_id)
-            self._to_forget.discard(device_id)
+            self.macs.forget(device_id, keep_mac)
+            self._to_forget.pop(device_id, None)
         except Exception as exc:  # noqa: BLE001 - the database is away: tried again at the next check
-            self._to_forget.add(device_id)
+            self._to_forget[device_id] = keep_mac
             log.warning("addresses: %s: could not be forgotten in the device table (%s)", device_id[:64], type(exc).__name__)
 
     def _retry_forgetting(self, on_plans: set[str]) -> None:
-        for device_id in list(self._to_forget):
+        for device_id, keep_mac in list(self._to_forget.items()):
             if device_id in on_plans:                   # drawn again meanwhile: it is not gone
-                self._to_forget.discard(device_id)
+                self._to_forget.pop(device_id, None)
             else:
-                self._forget_in_table(device_id)
+                self._forget_in_table(device_id, keep_mac)
 
     def _import_file(self, held: dict[str, dict]) -> None:
         """Once: what the file remembered before there was a table.  A MAC a person accepted wins over one the table only learned by itself.  The file is copied aside first."""

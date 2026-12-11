@@ -853,3 +853,27 @@ def test_the_ransomware_look_through_the_whole_app(tmp_path, monkeypatch):
     assert done.status_code == 200 and done.json()["data"]["folders"][0]["label"] == "Shared"
     first = admin.post("/api/v1/ransom/scan", json={}).json()["data"]
     assert first["opened"] == [] and first["last_look"][str(folder.resolve())]["files"] == 1
+
+
+def test_another_machine_cannot_lock_a_person_out():
+    service = AccountService(MemoryRepo())
+    service.create_first_owner("boss", "Boss", OWNER_PW)
+    for _ in range(service_module.FAILS_BEFORE_LOCK):
+        with pytest.raises(AccountError):
+            service.login("boss", "wrong-password-x", "192.168.1.50")
+    with pytest.raises(AccountError, match="too_many_attempts"):
+        service.login("boss", OWNER_PW, "192.168.1.50")
+    assert service.login("boss", OWNER_PW)                       # at the server itself
+    assert service.login("boss", OWNER_PW, "192.168.1.51")
+    service.confirm_password("boss", OWNER_PW)
+
+
+def test_guessing_one_name_from_many_machines_still_ends():
+    service = AccountService(MemoryRepo())
+    service.create_first_owner("boss", "Boss", OWNER_PW)
+    for n in range(service_module.NAME_FAILS):
+        with pytest.raises(AccountError):
+            service.login("boss", "wrong-password-x", f"10.0.0.{n}")
+    with pytest.raises(AccountError, match="too_many_attempts"):
+        service.login("boss", OWNER_PW, "10.9.9.9")
+    assert service.login("boss", OWNER_PW)                       # at the server itself

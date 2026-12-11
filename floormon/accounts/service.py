@@ -37,7 +37,9 @@ INVITED_ROLE = "dept_member"      # a link never sets up an account that can cha
 
 FAILS_BEFORE_LOCK = 5
 LOCK_SEC = 900.0
-GLOBAL_FAILS_PER_MINUTE = 30
+GLOBAL_FAILS_PER_MINUTE = 30     # for each place attempts come from
+ALL_FAILS_PER_MINUTE = 120       # for all of them together
+NAME_FAILS = 50                  # on one name within LOCK_SEC: stops guessing it from many machines
 TRACKED_MAX = 1000
 RUNNING_MAX = 4          # password checks at once: each is slow and holds a thread
 
@@ -82,22 +84,30 @@ class AccountService:
         self._admin = threading.Lock()          # one user change at a time
         self._fails: dict[str, list[float]] = {}
         self._locked: dict[str, float] = {}
-        self._recent: list[float] = []
+        self._recent: list[tuple[float, str]] = []          # (when, from where)
+        self._by_name: dict[str, list[float]] = {}
         self._running: dict[str, int] = {}
 
     # ── lock-out ────────────────────────────────────────────────────────────
 
-    def _begin(self, key: str) -> None:
+    def _begin(self, key: str, source: str, name: str) -> None:
         """Reserve one attempt.  Attempts still running count as possible failures,
-        otherwise many sent at once would all pass before any is counted."""
+        otherwise many sent at once would all pass before any is counted.
+
+        Wrong passwords are counted for the machine they came from, so that another
+        machine cannot lock a person out of their own."""
         now = self._monotonic()
         with self._guard:
-            self._recent = [t for t in self._recent if now - t < 60]
+            self._recent = [(t, s) for t, s in self._recent if now - t < 60]
             running = sum(self._running.values())
             fails = sum(now - t < LOCK_SEC for t in self._fails.get(key, []))
             if (self._locked.get(key, 0) > now
                     or fails + self._running.get(key, 0) >= FAILS_BEFORE_LOCK
-                    or len(self._recent) + running >= GLOBAL_FAILS_PER_MINUTE
+                    or sum(s == source for _, s in self._recent) + running >= GLOBAL_FAILS_PER_MINUTE
+                    or len(self._recent) + running >= ALL_FAILS_PER_MINUTE
+                    # Not at the server itself: the owner can always get in there.
+                    or (source not in ("", "signed-in")
+                        and sum(now - t < LOCK_SEC for t in self._by_name.get(name, [])) >= NAME_FAILS)
                     or running >= RUNNING_MAX):
                 raise AccountError("too_many_attempts", 429)
             self._running[key] = self._running.get(key, 0) + 1
@@ -108,16 +118,17 @@ class AccountService:
             if left > 0:
                 self._running[key] = left
 
-    def _failed(self, key: str) -> None:
+    def _failed(self, key: str, source: str, name: str) -> None:
         now = self._monotonic()
         with self._guard:
-            self._recent.append(now)
+            self._recent.append((now, source))
+            self._by_name[name] = [t for t in self._by_name.pop(name, []) if now - t < LOCK_SEC] + [now]
             fails = [t for t in self._fails.pop(key, []) if now - t < LOCK_SEC] + [now]
             if len(fails) >= FAILS_BEFORE_LOCK:
                 self._locked[key] = now + LOCK_SEC
                 fails = []
             self._fails[key] = fails
-            for table in (self._fails, self._locked):
+            for table in (self._fails, self._locked, self._by_name):
                 while len(table) > TRACKED_MAX:
                     table.pop(next(iter(table)))
 
@@ -126,11 +137,20 @@ class AccountService:
             self._fails.pop(key, None)
             self._locked.pop(key, None)
 
-    def _check_password(self, username: str, password: object) -> dict:
+    def _unlock(self, name: str) -> None:
+        """Clear a name's counted failures from every place (a new password was set)."""
+        with self._guard:
+            self._by_name.pop(name, None)
+            for table in (self._fails, self._locked):
+                for key in [k for k in table if k.partition("\n")[2] == name]:
+                    table.pop(key)
+
+    def _check_password(self, username: str, password: object, source: str = "") -> dict:
         """The active user with this password, counting failures.  Same reply for
         an unknown name, a wrong password and a disabled account."""
-        key = username[:64]
-        self._begin(key)
+        name = username[:64]
+        key = f"{source}\n{name}"
+        self._begin(key, source, name)
         try:
             user = self.repo.get_user(username) if USERNAME.fullmatch(username) else None
             usable = isinstance(password, str) and 0 < len(password) <= passwords.MAX_LENGTH
@@ -141,7 +161,7 @@ class AccountService:
                 else passwords.DUMMY_HASH)
             if not (user and usable and matched and user["status"] == "active"
                     and user["password_hash"] != NO_PASSWORD):
-                self._failed(key)
+                self._failed(key, source, name)
                 raise AccountError("invalid_login", 401)
             self._succeeded(key)
             return user
@@ -151,7 +171,7 @@ class AccountService:
     def confirm_password(self, username: object, password: object) -> None:
         """Ask a signed-in person for their password again (a step-up).  Counts failures like a
         sign-in does; starts no session.  AccountError when it is wrong."""
-        self._check_password(str(username or "").strip().lower(), password)
+        self._check_password(str(username or "").strip().lower(), password, source="signed-in")
 
     # ── sessions ────────────────────────────────────────────────────────────
 
@@ -167,10 +187,11 @@ class AccountService:
             "expires_at": now + SESSION_LIFETIME, "last_seen_at": now})
         return token
 
-    def login(self, username: object, password: object) -> tuple[str, dict]:
-        """(cookie value, user).  AccountError when refused."""
+    def login(self, username: object, password: object, source: str = "") -> tuple[str, dict]:
+        """(cookie value, user).  AccountError when refused.  *source* is the address of the
+        machine asking; "" for this computer."""
         name = str(username or "").strip().lower()
-        user = self._check_password(name, password)
+        user = self._check_password(name, password, source)
         self.repo.update_user(name, last_login_at=self._now())
         return self._new_session(name), public_user(self.repo.get_user(name))
 
@@ -204,7 +225,7 @@ class AccountService:
             raise AccountError("unauthorized", 401)
         name = who["username"]
         try:
-            self._check_password(name, current)
+            self._check_password(name, current, source="signed-in")
         except AccountError as exc:
             raise AccountError("wrong_password", 403) if exc.status == 401 else exc
         why = passwords.problem(new, name)
@@ -363,7 +384,7 @@ class AccountService:
         self.repo.update_user(name, password_hash=passwords.hash_password(password),
                               must_change=False, status="active")
         self.repo.delete_user_sessions(name)
-        self._succeeded(name)
+        self._unlock(name)
 
     def create_user(self, actor: dict, *, username: object, name: object, role: object,
                     dept: object, password: object, email: object = None) -> dict:
@@ -435,7 +456,7 @@ class AccountService:
                                   must_change=True)
             self.repo.delete_user_sessions(username)
             self._revoke_invites(username)
-            self._succeeded(username)
+            self._unlock(username)
 
     # ── invitation links ────────────────────────────────────────────────────
 
@@ -499,5 +520,5 @@ class AccountService:
                 raise AccountError("invite_invalid", 404)
             self.repo.update_user(name, password_hash=hashed, must_change=False)
             self.repo.delete_user_sessions(name)
-            self._succeeded(name)
+            self._unlock(name)
             return name

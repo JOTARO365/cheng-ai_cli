@@ -616,11 +616,11 @@ def create_app(
         app.include_router(_create_address_router(
             book=app.state.addresses, verifier=_verifier, allowed_origins=_allowed_origins,
             granted=_rstore.granted if _rstore is not None else None))
-        def _forget_devices(device_ids: set[str]) -> None:        # a person took them off a floor plan
+        def _forget_devices(device_ids: set[str], keep_mac: bool = False) -> None:   # a person took them off a floor plan
             checker = getattr(app.state, "relocation", None)
             if checker is not None:                          # first: its running round must be over before the rows are cleared
                 checker.forget(device_ids)
-            app.state.addresses.forget(device_ids)
+            app.state.addresses.forget(device_ids, keep_mac=keep_mac)
         if user_floors is not None:
             user_floors.on_removed = _forget_devices
         from floormon.devices.ip_overview import IpOverview as _IpOverview
@@ -1067,9 +1067,14 @@ def create_app(
     # ── the user's own floor plans (only when run.py provides the service) ──
     if user_floors is not None:
         from floormon.userfloors.api import create_router as _create_floors_router
+        def _may_forget_mac(session: dict) -> bool:      # the MAC right, as on the MAC routes
+            table = getattr(getattr(app.state, "relocation", None), "store", None)
+            return (session.get("role") in ("admin", "it_admin", "it_staff") and table is not None
+                    and session.get("user_id") in table.granted())
+
         app.include_router(_create_floors_router(
             user_floors, verifier=_verifier, allowed_origins=_allowed_origins,
-            vision=floor_vision))
+            vision=floor_vision, may_forget_mac=_may_forget_mac))
 
     # ── SIWC OAuth callback router (T-80 provider auth) ─────────────────────
     # Mounts GET /auth/callback at root (not under /api/v1/) because the OAuth

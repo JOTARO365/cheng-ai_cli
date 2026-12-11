@@ -134,7 +134,7 @@ class FloorService:
             self._start(floor_id, plan)
             return floor_id
 
-    async def update(self, floor_id: str, plan: Plan) -> None:
+    async def update(self, floor_id: str, plan: Plan, *, keep_mac: bool = False) -> None:
         async with self._lock:
             self.files.path(floor_id)   # KeyError if unknown
             self._check_ids(plan, floor_id)
@@ -142,15 +142,15 @@ class FloorService:
             self.files.save(floor_id, plan)
             await self._stop(floor_id)
             self._start(floor_id, plan)
-            await self._removed(before - set(plan.device_ids))
+            await self._removed(before - set(plan.device_ids), keep_mac)
 
-    async def delete(self, floor_id: str) -> None:
+    async def delete(self, floor_id: str, *, keep_mac: bool = False) -> None:
         async with self._lock:
             self.files.path(floor_id)
             before = self._ids_on(floor_id)
             await self._stop(floor_id)
             self.files.delete(floor_id)
-            await self._removed(before)
+            await self._removed(before, keep_mac)
 
     # ── internals ───────────────────────────────────────────────────────────
 
@@ -160,11 +160,11 @@ class FloorService:
         except (PlanError, OSError, ValueError):
             return set()                                # unreadable: nothing can be said to have been removed
 
-    async def _removed(self, device_ids: set[str]) -> None:
+    async def _removed(self, device_ids: set[str], keep_mac: bool = False) -> None:
         if self.on_removed is None or not device_ids:
             return
         try:
-            await asyncio.to_thread(self.on_removed, device_ids)
+            await asyncio.to_thread(self.on_removed, device_ids, **({"keep_mac": True} if keep_mac else {}))
         except Exception:  # noqa: BLE001 - the floor is saved; forgetting must not fail the request
             log.exception("userfloors: removed devices could not be forgotten")
 

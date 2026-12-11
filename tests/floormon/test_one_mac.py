@@ -245,10 +245,10 @@ def test_the_table_being_away_when_a_device_is_removed_is_tried_again():
     w.round()
     real, down = w.table.forget, [True]
 
-    def forget(device_id):
+    def forget(device_id, keep_mac=False):
         if down[0]:
             raise RuntimeError("down")
-        real(device_id)
+        real(device_id, keep_mac=keep_mac)
     w.table.forget = forget
     w.rows.clear()
     w.book.forget({"pc-1"})
@@ -256,3 +256,13 @@ def test_the_table_being_away_when_a_device_is_removed_is_tried_again():
     down[0] = False
     w.book.check()
     assert w.mac() == ""
+
+
+def test_a_removal_by_someone_without_the_mac_right_keeps_the_mac():
+    from floormon.devices.relocation.store import MemoryStore
+    store = MemoryStore()
+    store.put_mac("pc-1", "aa:bb:cc:dd:ee:ff", by="boss", name="PC", kind="pc")
+    store.forget("pc-1", keep_mac=True)
+    assert store.macs()["pc-1"] == "aa:bb:cc:dd:ee:ff"
+    store.forget("pc-1")
+    assert store.macs()["pc-1"] == ""

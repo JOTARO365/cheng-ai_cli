@@ -13,7 +13,7 @@ import hashlib
 import json
 import logging
 import time
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -60,11 +60,18 @@ def create_router(
     verifier: Any,
     allowed_origins: frozenset[str],
     vision: draft.Vision | None = None,
+    may_forget_mac: Callable[[dict], bool] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/floorplans")
     drafting = asyncio.Lock()   # one AI run at a time (cost and memory)
     scanning = asyncio.Lock()   # one network scan at a time
     last_scan: dict = {}
+
+    async def _keep_mac(session: dict) -> bool:
+        """Taking a device off a plan clears its remembered MAC only for someone who may clear MACs."""
+        if session.get("role") == "owner":
+            return False
+        return may_forget_mac is None or not await asyncio.to_thread(may_forget_mac, session)
 
     def _refuse(request: Request, *, write: bool) -> tuple[dict | None, JSONResponse | None]:
         if not _is_direct_local_browser(request):
@@ -208,7 +215,7 @@ def create_router(
         if bad:
             return bad
         try:
-            await service.update(floor_id, parse_plan(body))
+            await service.update(floor_id, parse_plan(body), keep_mac=await _keep_mac(session))
         except KeyError:
             return _unknown()
         except PlanError as exc:
@@ -224,7 +231,7 @@ def create_router(
         if refused:
             return refused
         try:
-            await service.delete(floor_id)
+            await service.delete(floor_id, keep_mac=await _keep_mac(session))
         except KeyError:
             return _unknown()
         log.info("AUDIT floorplan_delete id=%s by=%s", floor_id, session.get("user_id"))

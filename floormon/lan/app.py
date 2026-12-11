@@ -328,7 +328,8 @@ def create_lan_app(
     @app.post("/api/login")
     async def login(request: Request) -> JSONResponse:
         body = await read(request)
-        done, bad = await do(accounts.login, body.get("username"), body.get("password"))
+        done, bad = await do(accounts.login, body.get("username"), body.get("password"),
+                             (request.client.host if request.client else "") or "?")
         if bad is not None:
             if bad.status_code == 401:
                 # Only real staff names are written down, as on the main server: people

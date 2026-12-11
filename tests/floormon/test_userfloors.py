@@ -412,6 +412,28 @@ def test_api_create_read_update_delete(tmp_path):
         assert client.delete("/api/v1/floorplans/u-ffffffff").status_code == 404
 
 
+@pytest.mark.parametrize("role, allowed, keeps", [("it_admin", False, True), ("it_admin", True, False), ("owner", False, False)])
+def test_only_the_mac_right_lets_a_plan_edit_forget_a_mac(tmp_path, role, allowed, keeps):
+    from fastapi import FastAPI
+    from floormon.userfloors.api import create_router
+
+    class Verifier:
+        def verify(self, request):
+            return {"user_id": "boss", "role": role}
+
+    told: list = []
+    service = FloorService(FloorStore(tmp_path), store=_LabStore(), bus=Bus(), floor_data={},
+                           interval_sec=60, probe_factory=FakeProbeFactory())
+    service.on_removed = lambda ids, keep_mac=False: told.append(keep_mac)
+    app = FastAPI()
+    app.include_router(create_router(service, verifier=Verifier(), allowed_origins=frozenset({ORIGIN}),
+                                     may_forget_mac=lambda session: allowed))
+    with TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000), headers={"origin": ORIGIN}) as client:
+        floor_id = client.post("/api/v1/floorplans", json=PLAN).json()["data"]["id"]
+        assert client.delete(f"/api/v1/floorplans/{floor_id}").status_code == 200
+    assert told == [keeps]
+
+
 def test_api_reports_every_problem(tmp_path):
     with _client(tmp_path) as client:
         reply = client.post("/api/v1/floorplans", json=device_with(ip="8.8.8.8", type="x"))

@@ -84,10 +84,12 @@ class MemoryStore:
             self.rows[device_id] = replace(self.rows[device_id], mac="")
             self.mac_meta.pop(device_id, None)
 
-    def forget(self, device_id: str) -> None:
+    def forget(self, device_id: str, keep_mac: bool = False) -> None:
         if device_id in self.rows:                          # the OT mark stays (a person set it; losing it silently is the unsafe side)
-            self.rows[device_id] = Known(device_id, ot=self.rows[device_id].ot)
-        self.mac_meta.pop(device_id, None)
+            old = self.rows[device_id]
+            self.rows[device_id] = Known(device_id, ot=old.ot, mac=old.mac if keep_mac else "")
+        if not keep_mac:
+            self.mac_meta.pop(device_id, None)
 
     def macs(self) -> dict[str, str]:
         return {d: k.mac for d, k in self.rows.items()}
@@ -200,11 +202,12 @@ class PgStore:
         with self._pool.connection() as conn:
             conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, updated = now() WHERE device_id = %s", (device_id,))
 
-    def forget(self, device_id: str) -> None:
+    def forget(self, device_id: str, keep_mac: bool = False) -> None:
         """The device was taken off the plans: back to a blank row (events and tickets point at it, so the row stays).  The OT mark is kept: moving a device to
         another floor takes it off the first one, and losing the mark silently is the unsafe side."""
+        mac = "" if keep_mac else "mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, "
         with self._pool.connection() as conn:
-            conn.execute("UPDATE fm_device SET mac = NULL, mac_learned_ts = NULL, mac_confirmed_by = '', mac_confirmed_ts = NULL, state = 'normal', "
+            conn.execute("UPDATE fm_device SET " + mac + "state = 'normal', "   # nosec B608 - two fixed texts
                          "expected_location_id = '', expected_ip = NULL, last_seen_ip = NULL, last_seen_location = '', lost_since = NULL, moving_until = NULL, "
                          "fails = 0, oks = 0, stale_told = false, updated = now() WHERE device_id = %s", (device_id,))
 
