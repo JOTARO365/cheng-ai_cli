@@ -177,6 +177,10 @@
         actions.append(button(t(row.configured ? "ai.sign_in_again" : "ai.sign_in"), () => signInChatGPT(row), "primary"));
       }
       actions.append(button(t("ai.check"), () => test(row)));
+      if (row.id === "agy_cli") {                   // the one subscription with a choice of models
+        body.append(el("div", { className: "ai-fields" }, ...modelField(row)));
+        actions.append(button(t("ai.save"), () => save(row, false)));
+      }
     } else {
       const fields = el("div", { className: "ai-fields" });
       if (row.kind === "local") {
@@ -187,11 +191,7 @@
           type: "password", autocomplete: "new-password",
           placeholder: row.key_hint ? t("ai.key_saved") + " " + row.key_hint : "" }));
       }
-      const listId = "ai-models-" + row.id;
-      const model = field(row, "model", t("ai.model"), { placeholder: row.model || t("ai.model_hint") });
-      model.querySelector("input").setAttribute("list", listId);
-      fields.append(model, el("datalist", { id: listId },
-        ...(found[row.id] || []).map((name) => el("option", { value: name }))));
+      fields.append(...modelField(row));
       body.append(fields);
       actions.append(button(t("ai.test"), () => test(row)), button(t("ai.save"), () => save(row, false)));
     }
@@ -209,6 +209,15 @@
         textContent: result.text() }));
     }
     return body;
+  }
+
+  /** The model box, with the names found by the last test as suggestions. */
+  function modelField(row) {
+    const listId = "ai-models-" + row.id;
+    const model = field(row, "model", t("ai.model"), { placeholder: row.model || t("ai.model_hint") });
+    model.querySelector("input").setAttribute("list", listId);
+    return [model, el("datalist", { id: listId },
+      ...(found[row.id] || []).map((name) => el("option", { value: name })))];
   }
 
   function draw() {

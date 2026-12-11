@@ -39,6 +39,8 @@ if mode == "slow":
     time.sleep(30)
 if mode == "limit":
     say(event="result", result={"status": "ERROR", "error": "quota exceeded"}); sys.exit(1)
+if mode == "model":
+    say(event="result", result={"status": "ERROR", "error": "invalid model selection (--model x)"}); sys.exit(1)
 print("warning: not json")
 say(event="step_update", step_update={"step_type": "user_input"})
 if mode == "tool":
@@ -91,7 +93,7 @@ def test_it_is_started_with_nothing_it_may_do(agy, monkeypatch):
         assert group["matcher"] == "*" and '"decision":"deny"' in group["hooks"][0]["command"]
 
 
-@pytest.mark.parametrize("mode, code", [("tool", "tool_attempt"), ("limit", "usage_limit"), ("empty", "no_text")])
+@pytest.mark.parametrize("mode, code", [("tool", "tool_attempt"), ("limit", "usage_limit"), ("model", "bad_model"), ("empty", "no_text")])
 def test_a_reply_that_cannot_be_used(agy, mode, code):
     agy.mode(mode)
     with pytest.raises(agy_cli.AgyError, match=code):
@@ -105,11 +107,11 @@ def test_it_is_given_up_on(agy):
 
 
 def test_its_state(agy, monkeypatch):
-    assert agy_cli.state() == "connected"
+    assert agy_cli.status() == ("connected", ["some-model"])
     agy.mode("signed_out")
-    assert agy_cli.state() == "agy_not_logged_in"
+    assert agy_cli.status() == ("agy_not_logged_in", [])
     monkeypatch.setattr(agy_cli, "_launcher", lambda: None)
-    assert agy_cli.state() == "not_installed" and agy_cli.looks_ready() is False
+    assert agy_cli.status() == ("not_installed", []) and agy_cli.looks_ready() is False
 
 
 def test_only_the_owner_and_only_a_higher_tier_for_the_scan():

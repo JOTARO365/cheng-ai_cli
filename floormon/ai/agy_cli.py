@@ -73,25 +73,28 @@ def _profile(root: Path) -> tuple[Path, dict]:
     return work, env
 
 
-def state() -> str:
-    """"connected", "not_installed", "agy_not_logged_in" or "provider_error".  Asks no model."""
+def status() -> tuple[str, list[str]]:
+    """("connected", "not_installed", "agy_not_logged_in" or "provider_error"; the models
+    it offers).  Asks no model."""
     launcher = _launcher()
     if not launcher:
-        return "not_installed"
+        return "not_installed", []
     with tempfile.TemporaryDirectory(prefix="fm-agy-", ignore_cleanup_errors=True) as tmp:
         work, env = _profile(Path(tmp))
         try:
             done = subprocess.run(launcher + ["models"], cwd=work, env=env, capture_output=True,
                                   check=False, timeout=STATUS_TIMEOUT_SEC, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
-            return "timeout"
+            return "timeout", []
         except OSError:
-            return "provider_error"
+            return "provider_error", []
     said = (done.stdout + done.stderr).decode("utf-8", "replace")          # never logged
-    if done.returncode == 0 and "\t" in done.stdout.decode("utf-8", "replace"):
-        return "connected"
+    models = [line.split("\t")[0].strip()
+              for line in done.stdout.decode("utf-8", "replace").splitlines() if "\t" in line]
+    if done.returncode == 0 and models:
+        return "connected", models
     code = _failure_code(said)
-    return code if code == "agy_not_logged_in" else "provider_error"
+    return (code if code == "agy_not_logged_in" else "provider_error"), []
 
 
 def command(launcher: list[str], model: str) -> list[str]:
@@ -128,6 +131,8 @@ def read_events(stdout: str) -> tuple[list[str], dict, dict]:
 
 def _failure_code(detail: str) -> str:
     text = detail.lower()
+    if "invalid model selection" in text:
+        return "bad_model"
     if any(s in text for s in ("usage limit", "rate limit", "quota", "429", "resource_exhausted")):
         return "usage_limit"
     if any(s in text for s in ("not logged in", "sign in", "log in", "unauthenticated", "401")):

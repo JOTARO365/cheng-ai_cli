@@ -760,8 +760,9 @@ def _test_provider(provider_id: str) -> tuple[bool, str, dict]:
 
         if provider_id == "agy_cli":
             from floormon.ai import agy_cli
-            state = agy_cli.state()                         # asks nothing of the model
-            return state == "connected", ("" if state == "connected" else state), {}
+            state, models = agy_cli.status()                # asks nothing of the model
+            ok = state == "connected"
+            return ok, ("" if ok else state), ({"models": models} if ok else {})
 
         if provider_id == "chatgpt_siwc":
             # A usable (or refreshable) token; sending questions this way is unverified.
