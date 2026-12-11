@@ -930,6 +930,7 @@ def create_app(
             scope_file=(_audit_dir / "audit_scope.yaml") if _audit_dir else Path("audit_scope.yaml"), store=app.state.audit_store,
             registered=lambda: _device_rows(_floor, user_floors, store), work=app.state.work, verifier=_verifier,
             allowed_origins=_allowed_origins, zone_of=lambda ip: app.state.zones.zone_of(ip).id))
+        from floormon.secscan.code import CodeBook as _CodeBook
         from floormon.secscan.service import SecScan as _SecScan
         from floormon.server.secscan_api import create_router as _create_secscan_router
 
@@ -942,7 +943,9 @@ def create_app(
             {"accounts": lambda: accounts.list_users(), "backup": lambda: _backups.judge(),
              "watch": lambda: app.state.watch.listed(), "devices": lambda: app.state.audit_store.last(),
              "door": lambda: app.state.lan.state(), "switches": _switches.state, "files": _attached_files},
-            Path(assets_file).parents[1] / "secscan" / "last.json" if assets_file else None)
+            Path(assets_file).parents[1] / "secscan" / "last.json" if assets_file else None,
+            code=_CodeBook(Path(assets_file).parents[1] / "secscan" / "code_folders.json" if assets_file else None,
+                           forbidden=_never_given(extra=_own)))
         app.include_router(_create_secscan_router(
             scan=app.state.secscan, work=app.state.work, verifier=_verifier, allowed_origins=_allowed_origins))
         from floormon.server.dept_api import create_router as _create_dept_router

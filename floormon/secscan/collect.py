@@ -14,7 +14,7 @@ from typing import Any, Callable, Mapping
 
 log = logging.getLogger(__name__)
 
-SCOPES = ("settings", "files")
+SCOPES = ("settings", "files", "code")      # code is read by floormon.secscan.code
 ADMIN_ROLES = ("owner", "it_admin", "admin")
 IDLE_DAYS = 90
 FACTS_MAX = 80
