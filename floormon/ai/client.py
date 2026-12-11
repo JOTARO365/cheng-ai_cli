@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 
-from floormon.ai import codex_cli
+from floormon.ai import agy_cli, codex_cli
 from floormon.ai.catalogue import Spec
 
 log = logging.getLogger(__name__)
@@ -117,6 +117,11 @@ def ask(
         try:
             return codex_cli.ask(messages, system, model)
         except codex_cli.CodexError as exc:
+            raise ClientError(exc.code) from None
+    if spec.id == "agy_cli":                   # also a program on this machine
+        try:
+            return agy_cli.ask(messages, system, model)
+        except agy_cli.AgyError as exc:
             raise ClientError(exc.code) from None
     base = base_url.rstrip("/")
     headers = _headers(spec, key)

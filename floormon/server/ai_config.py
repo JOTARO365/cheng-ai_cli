@@ -102,6 +102,15 @@ PROVIDERS: list[dict[str, Any]] = [
         "icon": "openai.svg",
     },
     {
+        "id": "agy_cli",
+        "label": "Antigravity (agy CLI)",
+        "kind": "external",
+        "description": "Models through the Antigravity CLI signed in on this machine; owner only, trial",
+        "trial_only": True,
+        "data_residency_warning": False,
+        "icon": None,
+    },
+    {
         "id": "chatgpt_siwc",
         "label": "ChatGPT (Sign in with ChatGPT)",
         "kind": "external",

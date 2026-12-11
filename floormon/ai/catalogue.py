@@ -37,6 +37,7 @@ SPECS: dict[str, Spec] = {s.id: s for s in (
     Spec("ollama", "local", "http://127.0.0.1:11434"),
     Spec("openai_local", "local", "http://127.0.0.1:1234/v1", "optional"),
     Spec("codex_cli", "subscription", default_model="default", asks=True),
+    Spec("agy_cli", "subscription", default_model="claude-opus-5-5-medium", asks=True),
     Spec("chatgpt_siwc", "subscription"),
     Spec("claude_cli", "subscription"),
 )}

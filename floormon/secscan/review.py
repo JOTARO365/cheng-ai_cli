@@ -47,6 +47,8 @@ def is_strong(spec: Spec, model: str) -> bool:
     small = re.search(r"(?<![a-z])(mini|nano|flash|lite|haiku|small)(?![a-z])", name)      # "gemini" is not "mini"
     if spec.id == "codex_cli":
         return not small                              # the CLI's own default is its flagship
+    if spec.id == "agy_cli":
+        return bool(re.search(r"opus|fable", name))   # name others in FM_SCAN_STRONG_MODELS
     if spec.id == "anthropic":
         return bool(re.search(r"opus|fable", name))
     if spec.id == "openai":

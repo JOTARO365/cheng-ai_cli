@@ -197,8 +197,8 @@
     }
     // Only providers the system can send questions to are offered for system-wide use.
     if (!row.active && row.can_ask) actions.append(button(t("ai.use"), () => save(row, true), "primary"));
-    // Codex keeps its own sign-in: there is nothing of ours to remove.
-    if (row.id !== "codex_cli" && (row.key_hint || (row.kind === "subscription" && row.configured))) {
+    // The command line tools keep their own sign-in: there is nothing of ours to remove.
+    if (row.id !== "codex_cli" && row.id !== "agy_cli" && (row.key_hint || (row.kind === "subscription" && row.configured))) {
       actions.append(button(t(confirming === row.id ? "ai.remove_confirm"
         : row.kind === "subscription" ? "ai.sign_out" : "ai.remove_key"), () => remove(row), "danger"));
     }

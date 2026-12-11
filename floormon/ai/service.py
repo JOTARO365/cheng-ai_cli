@@ -16,7 +16,7 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 
-from floormon.ai import client, codex_cli
+from floormon.ai import agy_cli, client, codex_cli
 from floormon.ai.catalogue import SPECS, Spec
 from floormon.hardening import switches
 from floormon.server import ai_config
@@ -134,6 +134,8 @@ def configured(spec: Spec) -> bool:
         return bool(model_of(spec))
     if spec.id == "codex_cli":
         return codex_cli.looks_ready()
+    if spec.id == "agy_cli":
+        return agy_cli.looks_ready()
     if spec.id == "chatgpt_siwc":
         from floormon.server.siwc import load_credentials
         return bool(load_credentials().get("access_token"))
