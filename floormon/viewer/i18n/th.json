@@ -1259,6 +1259,7 @@
   "files.err_folder_missing": "ไม่พบโฟลเดอร์นี้",
   "files.err_whole_drive": "ลงทะเบียนทั้งไดรฟ์ไม่ได้",
   "files.err_protected_place": "โฟลเดอร์นี้ห้ามให้ AI เข้าถึง",
+  "files.err_share_is_this_computer": "แชร์นี้คือเครื่องนี้เอง ให้ใส่ตำแหน่งบนไดรฟ์แทน",
   "files.err_share_not_local": "แชร์ต้องอยู่ในวง LAN ของคุณ",
   "files.err_name_required": "ใส่ชื่อที่ใช้เรียก",
   "files.err_already_registered": "ลงทะเบียนโฟลเดอร์นี้แล้ว",

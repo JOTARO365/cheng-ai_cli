@@ -1259,6 +1259,7 @@
   "files.err_folder_missing": "No such folder",
   "files.err_whole_drive": "A whole drive cannot be registered",
   "files.err_protected_place": "This folder is never given to the AI",
+  "files.err_share_is_this_computer": "This share is this computer: give the folder's path on its drive instead",
   "files.err_share_not_local": "The share must be on your local network",
   "files.err_name_required": "Give it a name",
   "files.err_already_registered": "Already registered",

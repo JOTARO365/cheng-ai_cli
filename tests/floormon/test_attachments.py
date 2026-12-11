@@ -472,3 +472,15 @@ def test_the_count_limit_still_holds_when_checks_overlap():
     with pytest.raises(Exception) as err:
         kept.add(1, "mint", "one-more.txt", b"x", only_own=True)
     assert getattr(err.value, "code", "") == "too_many_files"
+
+
+def test_a_ticket_number_that_comes_round_again_does_not_inherit_files():
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    row = {"created_at": datetime(2026, 1, 1, tzinfo=timezone.utc), "created_by": "a", "status": "open"}
+    files = Attachments(None, SimpleNamespace(repo=SimpleNamespace(get_ticket=lambda n: row)),
+                        checker=SimpleNamespace(check=lambda d, n: None, CheckError=ValueError))
+    files.add(1, "a", "note.pdf", b"%PDF-1.7", only_own=False)
+    assert len(files.files(1)) == 1
+    row["created_at"] += timedelta(days=1)
+    assert files.files(1) == []

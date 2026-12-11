@@ -29,7 +29,11 @@ $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if (-not $admin) { Write-Host "Run this in an elevated PowerShell." -ForegroundColor Red; exit 1 }
 $icacls = Join-Path $env:SystemRoot "System32\icacls.exe"
 New-Item -ItemType Directory -Force -Path (Join-Path $repo "data\backups") | Out-Null
-& $icacls (Join-Path $repo "data\backups") /grant "${Account}:(OI)(CI)M" | Out-Null
+# A dump is the whole database: SYSTEM, Administrators, whoever runs this and the backup account only.
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+& $icacls (Join-Path $repo "data\backups") /reset | Out-Null                 # drop rights somebody added by hand
+& $icacls (Join-Path $repo "data\backups") /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${me}:(OI)(CI)F" "${Account}:(OI)(CI)M" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict data\backups" }
 & $icacls (Join-Path $repo "deploy\db\secrets\fm_backup_password") /grant "${Account}:(R)" | Out-Null
 $vault = Join-Path $repo "data\executors\accounts.clixml"
 $known = Import-Clixml $vault

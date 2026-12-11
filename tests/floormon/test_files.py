@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import stat
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -599,3 +600,10 @@ def test_the_system_never_gives_itself(tmp_path):
     keys.mkdir(exist_ok=True)
     for place in (REPO, REPO / "floormon", REPO.parent, keys):
         assert refused(guard.check_folder, str(place), site.own) in ("protected_place", "whole_drive")
+
+
+@windows
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", socket.gethostname()])
+def test_a_share_of_this_computer_is_not_a_way_round_the_protected_places(host):
+    assert refused(guard.check_folder, f"\\\\{host}\\c$\\Windows", []) in (
+        "share_is_this_computer", "share_not_local")          # the second when the name has a public address

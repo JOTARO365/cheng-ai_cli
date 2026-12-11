@@ -94,7 +94,18 @@ class Attachments:
         except OSError:
             raise WorkError("cannot_save", 500) from None
 
+    def _born(self, ticket_id: int) -> int | None:
+        """When the ticket with this number was opened.  A number can come round again (an older
+        database restored beside newer files), and its files are not the new ticket's."""
+        ticket = self._work.repo.get_ticket(ticket_id)
+        made = ticket.get("created_at") if ticket else None
+        return int(made.timestamp()) if hasattr(made, "timestamp") else None
+
     def _metas(self, ticket_id: int) -> list[dict]:
+        born = self._born(ticket_id)
+        return [m for m in self._all_metas(ticket_id) if born is None or m.get("born") in (None, born)]
+
+    def _all_metas(self, ticket_id: int) -> list[dict]:
         if self._root is None:
             return sorted((m for (t, _), (m, _) in self._memory.items() if t == ticket_id), key=lambda m: m["at"])
         folder = self._folder(ticket_id)
@@ -156,7 +167,7 @@ class Attachments:
             report = self._checked(data, name)
         meta = {"id": secrets.token_hex(8), "name": name, "ext": _extension(name), "size": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(), "by": by, "at": self._clock(),
-                "origin": origin, "source": source, "report": report}
+                "origin": origin, "source": source, "report": report, "born": self._born(ticket_id)}
         self._write(ticket_id, meta, data)
         return meta
 

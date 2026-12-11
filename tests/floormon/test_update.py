@@ -353,3 +353,16 @@ def test_the_real_check_passes_on_this_tree_and_fails_when_the_system_cannot_be_
     assert default_check(tmp_path, []) == "import_failed"
     (tmp_path / "floormon" / "bad.py").write_text("def x(:\n")
     assert default_check(tmp_path, ["floormon/bad.py"]) == "compile_failed"
+
+
+@pytest.mark.parametrize("entry", [
+    {"id": "../../x", "replaced": [], "created": [], "deleted": []},
+    {"id": "20260101-000000-abcdef", "replaced": [], "created": ["deploy/db/secrets/x.txt"], "deleted": []},
+    {"id": "20260101-000000-abcdef", "replaced": ["floormon/../../x.py"], "created": [], "deleted": []},
+])
+def test_a_tampered_journal_changes_nothing(tmp_path, entry):
+    from floormon.update.apply import Updater, UpdateError
+    updater = Updater.__new__(Updater)
+    updater.dir, updater.root = tmp_path / "updates", tmp_path
+    with pytest.raises(UpdateError, match="journal_invalid"):
+        updater._restore(entry)

@@ -26,6 +26,7 @@ import fnmatch
 import hashlib
 import os
 import re
+import socket
 import stat
 from pathlib import Path
 from typing import Iterable
@@ -95,6 +96,21 @@ def never_given(environment: dict | None = None, extra: Iterable[str] = ()) -> l
     return ([(p, "inside") for p in inside if p] + [(p, "itself") for p in itself if p])
 
 
+def this_computer(path: str, resolve=socket.getaddrinfo) -> bool:
+    """Whether a share names this computer: that is a second spelling of a local folder, which the
+    list of protected places (written with drive letters) would not catch."""
+    host = path.lstrip("\\").split("\\", 1)[0].lower()
+    name = socket.gethostname().lower()
+    if host in ("localhost", name, socket.getfqdn().lower()):
+        return True
+    try:
+        theirs = {row[4][0].split("%")[0] for row in resolve(host, 445)}
+        ours = {row[4][0].split("%")[0] for row in resolve(name, None)}
+    except (OSError, ValueError, UnicodeError):
+        return False
+    return any(a.startswith("127.") or a == "::1" or a in ours for a in theirs)
+
+
 def check_folder(path: object, forbidden: list[tuple[str, str]]) -> str:
     """The real folder behind a path IT typed, if it may be registered."""
     if not isinstance(path, str) or not path.strip() or len(path) > PATH_MAX or "\x00" in path:
@@ -106,6 +122,8 @@ def check_folder(path: object, forbidden: list[tuple[str, str]]) -> str:
             raise FileDenied("bad_path", 400)
         if path.startswith("\\\\") and not private_share(path):     # before it is opened
             raise FileDenied("share_not_local", 400)
+        if path.startswith("\\\\") and this_computer(path):
+            raise FileDenied("share_is_this_computer", 400)
     elif not path.startswith("/"):
         raise FileDenied("bad_path", 400)
     parts = Path(path).parts

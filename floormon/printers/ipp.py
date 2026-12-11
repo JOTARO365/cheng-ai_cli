@@ -6,6 +6,7 @@ checked, and anything malformed means "no answer".
 from __future__ import annotations
 
 import struct
+import time
 
 import httpx
 
@@ -102,8 +103,10 @@ def parse(reply: bytes) -> dict[str, list]:
     raise IppError("no end")
 
 
-def ask(host: str, *, port: int = PORT, timeout: float = 2.5) -> dict[str, list] | None:
+def ask(host: str, *, port: int = PORT, timeout: float = 2.5,
+        total: float = 8.0) -> dict[str, list] | None:
     """The printer's attributes, or None if it does not answer IPP."""
+    end = time.monotonic() + total               # the timeout above is for each step only
     with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False) as client:
         for path in PATHS:
             body = build_request(f"ipp://{host}:{port}{path}")
@@ -115,6 +118,8 @@ def ask(host: str, *, port: int = PORT, timeout: float = 2.5) -> dict[str, list]
                     data = bytearray()
                     for chunk in reply.iter_bytes():
                         data.extend(chunk)
+                        if time.monotonic() > end:
+                            return None
                         if len(data) > REPLY_MAX:
                             raise IppError("too large")
                 return parse(bytes(data))

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,9 @@ def _atomic_write(path: Path, data: bytes) -> None:
     finally:
         if temp.exists():
             temp.unlink()
+
+
+_UPDATE_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")
 
 
 def _no_links(root: Path, rel: str) -> Path:
@@ -185,6 +189,14 @@ class Updater:
 
     # ── undo ───────────────────────────────────────────────────────────────
     def _restore(self, entry: dict) -> None:
+        # The journal sits in the data folder: it is held to what a signed package may name.
+        try:
+            if not _UPDATE_ID.fullmatch(entry["id"]):
+                raise UpdateError("journal_invalid")
+            for rel in [*entry["replaced"], *entry["created"], *entry["deleted"]]:
+                pkg.check_path(rel)
+        except (KeyError, TypeError, pkg.PackageError):
+            raise UpdateError("journal_invalid") from None
         backup = self.dir / entry["id"] / "files"
         for rel in [*entry["replaced"], *entry["deleted"]]:
             _atomic_write(_no_links(self.root, rel), (backup / rel).read_bytes())

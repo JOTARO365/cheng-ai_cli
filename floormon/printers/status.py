@@ -22,6 +22,8 @@ log = logging.getLogger(__name__)
 
 FRESH_SEC = 30.0
 FORCED_SEC = 5.0                  # "read again" is not repeated faster than this
+TOTAL_SEC = 10.0                  # the longest one printer is waited for
+WAIT_SEC = 5.0                    # then a page shows what is already known
 AT_ONCE = 6
 TEXT_MAX = 120
 
@@ -184,11 +186,12 @@ def read(host: str) -> dict | None:
     if not is_lan_or_local(host):
         return None
     word = community()
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    pool = ThreadPoolExecutor(max_workers=2)
+    try:
         over_ipp = pool.submit(ipp.ask, host)
         over_snmp = pool.submit(ask_snmp, host, word) if word else None
         try:
-            found = over_ipp.result()
+            found = over_ipp.result(timeout=TOTAL_SEC)
         except Exception as exc:  # noqa: BLE001 - a strange device must not break the page
             log.warning("printer %s: IPP failed: %s", host, type(exc).__name__)
             found = None
@@ -197,6 +200,8 @@ def read(host: str) -> dict | None:
         except Exception as exc:  # noqa: BLE001
             log.warning("printer %s: SNMP failed: %s", host, type(exc).__name__)
             other = None
+    finally:
+        pool.shutdown(wait=False)                # a printer still trickling is left behind
     return merge(from_ipp(found) if found else None, other)
 
 
@@ -219,10 +224,11 @@ class Printers:
         """Every printer on the user's floors with what it last said.  Blocking."""
         found = [d for d in self._targets() if not device_id or d["id"] == device_id]
         addresses = {d["ip"] for d in found if d["ip"] and is_lan_or_local(d["ip"])}
-        with self._lock:
+        mine = self._lock.acquire(timeout=WAIT_SEC)    # waiting for ever would use up the worker threads
+        try:
             now, limit = self._clock(), FORCED_SEC if again else FRESH_SEC
             due = sorted(a for a in addresses
-                         if a not in self._kept or now - self._kept[a][0] >= limit)
+                         if a not in self._kept or now - self._kept[a][0] >= limit) if mine else []
             if due:
                 with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
                     for address, report in zip(due, pool.map(self._reader, due)):
@@ -237,6 +243,9 @@ class Printers:
                               "report": kept[1] if kept else None,
                               "checked_at": kept[2] if kept else ""})
             return shown
+        finally:
+            if mine:
+                self._lock.release()
 
     def annotate(self, rows: list[dict]) -> list[dict]:
         """The device rows with a short "note" on each printer that reports something."""
