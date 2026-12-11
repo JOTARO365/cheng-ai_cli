@@ -7,11 +7,14 @@
 use std::collections::HashSet;
 
 use crate::inflate::inflate;
+use crate::pdftext;
 use crate::report::{Report, Severity};
 
 const UNPACK_ONE: usize = 8 * 1024 * 1024;
 const UNPACK_ALL: usize = 32 * 1024 * 1024;
 const STREAMS_MAX: usize = 4000;
+/// Fewer hidden letters than this are the odd mark ordinary writers leave.
+const HIDDEN_LETTERS_MIN: usize = 8;
 /// Less than this outside any object is the noise ordinary writers leave.
 const STRAY_MIN: usize = 32;
 const COMMENT_MAX: usize = 100;
@@ -428,6 +431,55 @@ fn references(data: &[u8], used: &mut HashSet<u32>) {
     }
 }
 
+/// Text nobody can see, and text meant for an AI.
+fn words(walked: &Walk<'_>, report: &mut Report) {
+    let mut seen = pdftext::Seen::default();
+    let (mut left, mut opened, mut pictures) = (UNPACK_ALL, 0usize, false);
+    walked.trailers.iter().for_each(|part| pdftext::fields(part, &mut seen));
+    for object in &walked.objects {
+        pdftext::fields(object.dictionary, &mut seen);
+        if has_name(object.dictionary, b"Image") {
+            pictures = true;
+            continue;
+        }
+        // fonts and the offset table hold no words of the document
+        if object.stream.is_none() || entry(object.dictionary, b"Length1").is_some() || has_name(object.dictionary, b"XRef") {
+            continue;
+        }
+        opened += 1;
+        if opened > STREAMS_MAX || left == 0 {
+            break;
+        }
+        let Some(inside) = unpack(object, left) else {
+            left -= left.min(UNPACK_ONE);
+            continue;
+        };
+        left -= inside.len().min(left);
+        if has_name(object.dictionary, b"ObjStm") {
+            pdftext::fields(&inside, &mut seen);
+        } else if has_name(object.dictionary, b"Metadata") {
+            seen.injection |= pdftext::orders_an_ai(&String::from_utf8_lossy(&inside));
+        } else if find(&inside, b"beginbfchar", 0).is_some() || find(&inside, b"beginbfrange", 0).is_some() {
+            pdftext::font_map(&inside, &mut seen);
+        } else if lex(&inside).any(|token| token == Token::Word(b"BT")) {
+            pdftext::page(&inside, has_name(object.dictionary, b"Form"), &mut seen);
+        }
+    }
+    seen.judge();
+    if seen.injection {
+        report.add(Severity::Warn, "pdf_prompt_injection", "");
+    }
+    // Scanned pages carry their words invisibly over the picture of the page.
+    let over_scan = pictures && seen.invisible >= HIDDEN_LETTERS_MIN;
+    let hidden = seen.unreadable + if pictures { 0 } else { seen.invisible };
+    if hidden >= HIDDEN_LETTERS_MIN {
+        report.counted(Severity::Warn, "pdf_hidden_text", "", hidden);
+    }
+    if over_scan {
+        report.counted(Severity::Info, "pdf_text_over_scan", "", seen.invisible);
+    }
+}
+
 pub fn run(data: &[u8], report: &mut Report) {
     // ── the end of the file ────────────────────────────────────────────────
     let end = data.windows(5).rposition(|w| w == b"%%EOF").map(|at| at + 5);
@@ -506,6 +558,11 @@ pub fn run(data: &[u8], report: &mut Report) {
     }
     if unread > 0 && !encrypted {
         report.counted(Severity::Warn, "pdf_unread_part", "", unread);
+    }
+
+    // ── what the pages say ─────────────────────────────────────────────────
+    if !encrypted {
+        words(&walked, report);
     }
 
     // ── content nothing in the document points at ──────────────────────────

@@ -10,6 +10,7 @@ mod check;
 mod inflate;
 mod lockdown;
 mod pdf;
+mod pdftext;
 mod report;
 mod rescue;
 mod restore;
