@@ -37,6 +37,7 @@ def _run_one(brain, prompt: str) -> tuple[str, list[str]]:
 
 
 def main() -> int:
+    raise SystemExit("The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch")
     cfg = load_config()
     ws = Path(tempfile.mkdtemp(prefix="cheng_prod_"))
     _seed(ws)

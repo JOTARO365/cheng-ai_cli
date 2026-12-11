@@ -77,6 +77,7 @@ def _run_excel(cfg, model: str) -> None:
 
 
 def main() -> None:
+    raise SystemExit("The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch")
     ap = argparse.ArgumentParser(description="CHENG AI eval — harness lift on a local model")
     ap.add_argument("--bare", action="store_true", help="also run the model with NO tools")
     ap.add_argument("--excel", action="store_true", help="run the Excel-specialist eval instead")

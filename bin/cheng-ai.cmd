@@ -1,4 +1,3 @@
 @echo off
-rem CHENG AI file assistant in the CURRENT folder. Works in any terminal (cmd / PowerShell
-rem / pwsh) because it's on PATH. %~dp0 = this bin dir, so it finds cheng.py portably.
-python "%~dp0..\cheng.py" --workspace %*
+echo The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch
+exit /b 1

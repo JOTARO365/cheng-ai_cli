@@ -1,4 +1,3 @@
 @echo off
-rem CHENG AI full-screen TUI (Textual). Alias for cheng-mon — cheng.py launches the TUI
-rem and parses --workspace / --team / --sessions / --ask. Works in any terminal via PATH.
-python "%~dp0..\cheng.py" %*
+echo The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch
+exit /b 1

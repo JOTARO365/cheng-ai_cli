@@ -171,5 +171,5 @@ def build_default_app() -> FastAPI:
 # open the real DB. `uvicorn webtools.server:app` still works via __getattr__.
 def __getattr__(name: str) -> Any:
     if name == "app":
-        return build_default_app()
+        raise SystemExit("The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch")          # was: return build_default_app()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -41,6 +41,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    raise SystemExit("The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch")
     setup_logging()  # also forces stdout/stderr to UTF-8 for Thai output
     args = parse_args()
     cfg = load_config()

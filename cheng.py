@@ -744,6 +744,7 @@ def handle_command(action: str, text: str, *, cfg, db: Database, brain, team,
 
 
 def main() -> None:
+    raise SystemExit("The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch")
     parser = argparse.ArgumentParser(description="CHENG AI CLI — SME IT Agent")
     parser.add_argument("--ask", metavar="QUESTION",
                         help="ask one question, print the answer, and exit (no REPL)")

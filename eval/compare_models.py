@@ -36,6 +36,7 @@ TASKS = [
 
 
 def main() -> None:
+    raise SystemExit("The old CHENG agent is switched off (owner, 2026-12-11) and kept for reference only. VISSANIX is: python -m floormon.launch")
     cfg = load_config()
     ws = Path(tempfile.mkdtemp())
     (ws / "config.py").write_text("DB_HOST = 'srv-db-01'\nDB_PORT = 5432\nDEBUG = True\n",
