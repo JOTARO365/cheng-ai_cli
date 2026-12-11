@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ต้นแบบ: สแกนโค้ดของบริษัท (ข้อมูลสมมติ)</title>
+<link rel="stylesheet" href="../../floormon/viewer/app.css">
+<style>
+  body { padding: 20px; } main { max-width: 860px; margin: 0 auto; display: grid; gap: 12px; }
+  h2 { margin: 14px 0 0; font-size: 15px; } label { display: block; margin: 8px 0 2px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  input[type=text] { font: inherit; padding: 7px 10px; border: 1.5px solid var(--border); border-radius: var(--radius); min-width: 320px; }
+  select { font: inherit; padding: 7px 10px; }
+  pre { background: var(--paper-2); padding: 10px; font-size: 12px; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+<div class="sub">ต้นแบบหน้าจอ ยังกดใช้งานจริงไม่ได้ ชื่อและตัวเลขทั้งหมดเป็นข้อมูลสมมติ</div>
+
+<h2>1. เลือกสิ่งที่จะสแกน</h2>
+<div class="card"><div class="b">
+  <label><input type="checkbox" checked> <b>การตั้งค่า</b></label>
+  <label><input type="checkbox" checked> <b>ไฟล์เสี่ยง</b></label>
+  <label><input type="checkbox" checked> <b>โค้ดและระบบของบริษัท</b></label>
+  <div class="sub">อ่านไฟล์ในโฟลเดอร์บนเครื่องเซิร์ฟเวอร์เท่านั้น ไม่รัน ไม่เชื่อมต่อไปยังระบบอื่น ไม่แก้อะไร</div>
+  <div class="row"><b>ระบบสั่งซื้อภายใน</b><span>D:\company\purchase-web</span><span class="sub">230 ไฟล์ · สแกนล่าสุด: ยังไม่เคย</span><button class="btn">เอาออก</button></div>
+  <div class="row"><b>สคริปต์สำรองข้อมูล</b><span>D:\company\backup-scripts</span><span class="sub">12 ไฟล์ · สแกนล่าสุด: 02/12</span><button class="btn">เอาออก</button></div>
+  <div class="row"><input type="text" placeholder="ชื่อระบบ"><input type="text" placeholder="ที่อยู่โฟลเดอร์บนเครื่องนี้"><button class="btn">เพิ่มโฟลเดอร์</button></div>
+  <div class="sub">เพิ่มและเอาออกได้เฉพาะ owner</div>
+  <div class="row"><button class="btn primary">สแกน</button></div>
+</div></div>
+
+<h2>2. ดูก่อนส่ง</h2>
+<div class="card"><div class="b">
+  <b>โมเดลที่ใช้ตรวจ</b>
+  <div class="row"><select><option>โมเดลในเครื่อง (แนะนำ) · ข้อมูลไม่ออกนอกบริษัท</option><option>ผู้ให้บริการภายนอก</option></select></div>
+  <div class="fe-msg bad">ถ้าเลือกผู้ให้บริการภายนอก: เนื้อหาโค้ดจะถูกส่งออกนอกบริษัท ปิดบังได้เฉพาะรหัสและกุญแจที่ระบบรู้จัก</div>
+  <label><input type="checkbox"> ยอมให้โค้ดของ "ระบบสั่งซื้อภายใน" ออกนอกบริษัท (เฉพาะ owner)</label>
+  <p><b>จะส่ง 14 ไฟล์ จาก 242 ไฟล์</b> <span class="sub">เลือกเฉพาะไฟล์ที่เกี่ยวกับการเข้าระบบ สิทธิ์ ฐานข้อมูล การรับไฟล์ และการตั้งค่า</span></p>
+  <pre>purchase-web/login.php            4 KB
+purchase-web/api/upload.php       6 KB
+purchase-web/config/db.php        1 KB   (ปิดบังรหัส 1 จุด)
+backup-scripts/nightly.ps1        2 KB   (ปิดบังรหัส 1 จุด)
+… อีก 10 ไฟล์</pre>
+  <div class="sub">ไม่ส่ง: .env, ไฟล์กุญแจและใบรับรอง, ฐานข้อมูล, รูปและเอกสาร, ไลบรารีภายนอก</div>
+  <div class="row"><button class="btn primary">ส่งให้ AI ตรวจ</button><button class="btn">ยกเลิก</button></div>
+</div></div>
+
+<h2>3. ผลสแกน</h2>
+<div class="card"><div class="b">
+  <b>ยืนยันแล้ว (2)</b><div class="sub">ระบบอ่านพบเองโดยตรง ไม่ได้ใช้ AI</div>
+  <div class="row"><span class="fe-msg bad">สูง</span><b>มีรหัสผ่านเขียนไว้ในโค้ด</b><span>purchase-web/config/db.php บรรทัด 7</span><button class="btn">สร้างใบงาน</button></div>
+  <div class="row"><span class="fe-msg">กลาง</span><b>มีไฟล์สำรองฐานข้อมูลอยู่ในโฟลเดอร์เว็บ</b><span>purchase-web/old/dump.sql</span><button class="btn">สร้างใบงาน</button></div>
+</div></div>
+<div class="card"><div class="b">
+  <b>ต้องตรวจต่อ (2)</b><div class="sub">AI สงสัย แต่ยังพิสูจน์ไม่ได้ จึงไม่ให้ระดับ</div>
+  <div class="row"><b>ชื่อไฟล์ที่อัปโหลดอาจพาออกนอกโฟลเดอร์ได้</b><span>purchase-web/api/upload.php บรรทัด 31</span><button class="btn">สร้างใบงาน</button></div>
+  <div class="sub">ลองดูว่าชื่อไฟล์ถูกตรวจก่อนนำไปต่อกับที่อยู่โฟลเดอร์หรือไม่</div>
+  <div class="row"><b>คำค้นของผู้ใช้อาจถูกต่อเข้าคำสั่งฐานข้อมูล</b><span>purchase-web/search.php บรรทัด 18</span><button class="btn">สร้างใบงาน</button></div>
+  <div class="sub">ลองดูว่าใช้คำสั่งแบบส่งค่าแยก (parameter) หรือไม่</div>
+</div></div>
+</main>
+</body>
+</html>
