@@ -178,7 +178,7 @@
       }
       actions.append(button(t("ai.check"), () => test(row)));
       if (row.id === "agy_cli") {                   // the one subscription with a choice of models
-        body.append(el("div", { className: "ai-fields" }, modelChoice(row)));
+        body.append(el("div", { className: "ai-fields" }, ...modelChoices(row)));
         actions.append(button(t("ai.save"), () => save(row, false)));
       }
     } else {
@@ -232,20 +232,41 @@
     }
   }
 
-  /** A drop-down for a provider that offers a fixed list of models. */
-  function modelChoice(row) {
+  // agy names a model and its effort as one: "claude-opus-5-5-high".
+  const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+  function splitModel(name) {
+    const at = name.lastIndexOf("-");
+    return EFFORTS.includes(name.slice(at + 1)) ? [name.slice(0, at), name.slice(at + 1)] : [name, ""];
+  }
+
+  function choice(row, name, label, values, chosen, pick) {
+    const select = el("select", { disabled: values.length === 0 },
+      ...(values.length ? values : [""]).map((v) => el("option", { value: v, textContent: v || "—" })));
+    select.value = chosen;
+    select.onchange = () => { draft(row.id).model = pick(select.value); draw(); };
+    select.dataset.field = row.id + "." + name;
+    return el("label", { className: "ai-field" }, el("span", { textContent: label }), select);
+  }
+
+  /** Model and effort drop-downs for a provider that offers a fixed list of models. */
+  function modelChoices(row) {
     if (row.configured && !found[row.id] && !asked.has(row.id)) {
       asked.add(row.id);
       listModels(row);
     }
-    const chosen = draft(row.id).model || row.model;
-    const names = found[row.id] || [];
-    const select = el("select", {}, ...(names.includes(chosen) ? names : [chosen, ...names])
-      .map((name) => el("option", { value: name, textContent: name })));
-    select.value = chosen;
-    select.onchange = () => { draft(row.id).model = select.value; };
-    select.dataset.field = row.id + ".model";
-    return el("label", { className: "ai-field" }, el("span", { textContent: t("ai.model") }), select);
+    const current = draft(row.id).model || row.model;
+    const names = (found[row.id] || []).includes(current) ? found[row.id] : [current, ...(found[row.id] || [])];
+    const [base, effort] = splitModel(current);
+    const effortsOf = (model) => EFFORTS.filter((e) => names.includes(model + "-" + e));
+    const withEffort = (model) => {                       // keep the effort when the new model has it
+      const offered = effortsOf(model);
+      if (!offered.length) return model;
+      return model + "-" + (offered.includes(effort) ? effort : offered.includes("medium") ? "medium" : offered[0]);
+    };
+    const bases = [...new Set(names.map((n) => splitModel(n)[0]))];
+    return [choice(row, "model", t("ai.model"), bases, base, withEffort),
+      choice(row, "effort", t("ai.effort"), effortsOf(base), effort, (e) => base + "-" + e)];
   }
 
   function draw() {

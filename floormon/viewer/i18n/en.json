@@ -650,6 +650,7 @@
   "map.links_problem": "Problems only",
   "map.links_none": "This floor has no connections yet",
   "map.links_no_problem": "No connection has a problem",
+  "ai.effort": "Effort",
   "ai.name_agy_cli": "Antigravity (agy CLI)",
   "ai.about_agy_cli": "Uses the Google account agy is signed in with on this machine (trial, only the owner can ask). Questions and any attached status leave this machine through Google and count against your account. Text answers only.",
   "ai.err_agy_not_logged_in": "agy is not signed in: run agy in PowerShell and sign in",
