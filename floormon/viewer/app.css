@@ -772,7 +772,7 @@ button.fe-found.used { cursor: default; opacity: .55; }
 .ai-head b { margin-right: auto; color: var(--ink); }
 .ai-fields { display: flex; flex-direction: column; gap: 8px; }
 .ai-field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
-.ai-field input { width: 100%; }
+.ai-field input, .ai-field select { width: 100%; }
 .ai-ask { margin-top: 20px; }
 .ai-ask input { flex: 1; min-width: 200px; }
 #aiAnswer { white-space: pre-wrap; overflow-wrap: anywhere; }

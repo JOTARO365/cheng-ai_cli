@@ -178,7 +178,7 @@
       }
       actions.append(button(t("ai.check"), () => test(row)));
       if (row.id === "agy_cli") {                   // the one subscription with a choice of models
-        body.append(el("div", { className: "ai-fields" }, ...modelField(row)));
+        body.append(el("div", { className: "ai-fields" }, modelChoice(row)));
         actions.append(button(t("ai.save"), () => save(row, false)));
       }
     } else {
@@ -218,6 +218,34 @@
     model.querySelector("input").setAttribute("list", listId);
     return [model, el("datalist", { id: listId },
       ...(found[row.id] || []).map((name) => el("option", { value: name })))];
+  }
+
+  const asked = new Set();     // providers whose model list has been asked for on this page
+
+  async function listModels(row) {
+    try {
+      const data = await post("provider/test", { id: row.id }, { timeoutMs: ASK_TIMEOUT_MS });
+      if (!data.ok) say(row.id, () => problem(data.error_code), true);
+      else if (Array.isArray(data.models)) { found[row.id] = data.models; draw(); }
+    } catch (err) {
+      fail(row.id, err);
+    }
+  }
+
+  /** A drop-down for a provider that offers a fixed list of models. */
+  function modelChoice(row) {
+    if (row.configured && !found[row.id] && !asked.has(row.id)) {
+      asked.add(row.id);
+      listModels(row);
+    }
+    const chosen = draft(row.id).model || row.model;
+    const names = found[row.id] || [];
+    const select = el("select", {}, ...(names.includes(chosen) ? names : [chosen, ...names])
+      .map((name) => el("option", { value: name, textContent: name })));
+    select.value = chosen;
+    select.onchange = () => { draft(row.id).model = select.value; };
+    select.dataset.field = row.id + ".model";
+    return el("label", { className: "ai-field" }, el("span", { textContent: t("ai.model") }), select);
   }
 
   function draw() {
