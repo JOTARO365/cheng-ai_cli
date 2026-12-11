@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 
 import pytest
 
+from floormon.approvals.service import names_the_target
+
 from floormon.accounts import passwords
 from floormon.accounts.repo import MemoryRepo as AccountRepo
 from floormon.accounts.service import AccountService
@@ -270,3 +272,15 @@ def test_every_action_names_the_argument_that_is_its_target():
     assert set(TARGET_ARG) == set(registry.ACTIONS)
     for name, arg in TARGET_ARG.items():
         assert arg in registry.ACTIONS[name].shown, name
+
+
+def test_the_target_that_was_checked_is_the_one_in_the_arguments():
+    refused(lambda: made(Book(), args={"account": "somebody.else"}, ref="account:mint"), "target_mismatch")
+    refused(lambda: made(Book(), args={}, ref="account:mint"), "bad_args")
+
+
+def test_a_stored_target_that_no_longer_matches_the_arguments_is_not_used():
+    approvals, row = made(Book())
+    kept = approvals._get(row["approval_id"])
+    assert names_the_target("accounts.unlock", kept["args_canonical"], "account:mint")
+    assert not names_the_target("accounts.unlock", kept["args_canonical"], "account:sam")

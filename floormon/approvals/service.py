@@ -71,6 +71,17 @@ def hash_of(text: str) -> str:
     return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
+def names_the_target(action_type: str, text: str, target_ref: str) -> bool:
+    """Whether the thing the requester was checked against is the thing the arguments name:
+    the check is made on one and the doer acts on the other."""
+    from floormon.authz.core import TARGET_ARG          # it imports this package
+    key = TARGET_ARG.get(action_type)
+    if not target_ref or key is None:                   # an empty target is for the authorizer to refuse
+        return True
+    kind, _, ident = target_ref.partition(":")
+    return ident == str(json.loads(text).get(key, ""))[:200 - len(kind) - 1]
+
+
 def enough(row: dict) -> tuple[bool, str]:
     """Whether the people on this approval are enough for its risk.  Pure: the executor runs it
     again on what it reads itself."""
@@ -139,6 +150,9 @@ class Approvals:
             except ApprovalError as err:
                 self._audit("approval_refused", why=err.code, action=action.action_type, kind=requester_kind)
                 raise
+        if not names_the_target(action.action_type, text, str(target_ref)[:200]):
+            self._audit("approval_refused", why="target_mismatch", action=action.action_type, kind=requester_kind)
+            raise ApprovalError("target_mismatch", 409)
         now = self._now()
         if action.risk == registry.R2 and self._repo.count_since(
                 requester_sub, registry.R2, now - timedelta(hours=1)) >= self._r2_per_hour:
@@ -287,6 +301,8 @@ class Approvals:
         text = canonical(action, args)
         if text != row["args_canonical"] or not hmac.compare_digest(hash_of(text).encode(), row["args_hash"].encode()):
             raise ApprovalError("hash_mismatch", 409)
+        if not names_the_target(action.action_type, text, row["target_ref"]):
+            raise ApprovalError("target_mismatch", 409)
         good, why = enough(row)
         if not good:
             raise ApprovalError(why or "not_enough_approvers", 403)

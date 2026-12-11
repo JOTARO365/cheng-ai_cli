@@ -62,17 +62,17 @@ foreach ($name in $accounts) {
     }
 }
 
-# 2. the key folder and the keys
-Run "make the folder $keys and one key file per kind of doer (never replacing one)" {
-    New-Item -ItemType Directory -Force -Path $keys | Out-Null
+# 2. the key folder, closed before any key is written into it
+$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"
+Run "make the folder $keys" { New-Item -ItemType Directory -Force -Path $keys | Out-Null }
+Run "lock the key folder: SYSTEM and Administrators only, no inherited rights" {
+    & $icacls $keys /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+}
+Run "make one key file per kind of doer in it (never replacing one)" {
     & $python -c "import sys; sys.path.insert(0, r'$repo'); from pathlib import Path; from floormon.executor import channel; from floormon.approvals import registry; [channel.new_key(Path(r'$keys'), k) for k in registry.EXECUTORS]"
 }
 
 # 3. who may read which key
-$icacls = Join-Path $env:SystemRoot "System32\icacls.exe"
-Run "lock the key folder: SYSTEM and Administrators only, no inherited rights" {
-    & $icacls $keys /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-}
 foreach ($kind in $kinds) {
     $file = Join-Path $keys "$kind.key"
     Run "key $kind : readable by fm-core and fm-exec-$kind only (plus SYSTEM, Administrators)" {
