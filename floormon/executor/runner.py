@@ -23,8 +23,9 @@ import hashlib
 import hmac
 import json
 import threading
+import time
 from datetime import datetime, timedelta
-from multiprocessing.connection import AuthenticationError, Client, Listener
+from multiprocessing.connection import AuthenticationError, Client, Listener, answer_challenge, deliver_challenge
 from pathlib import Path
 from typing import Any, Callable
 
@@ -36,6 +37,8 @@ from floormon.hardening import switches
 
 MESSAGE_MAX = 16 * 1024
 NOTE_MAX = 200
+CALL_SEC = 5.0              # a caller has this long to prove the key and send its request
+CALLERS_MAX = 8             # connections being heard at once
 PIPE_PREFIX = r"\\.\pipe\vissanic-exec-"
 
 
@@ -140,33 +143,80 @@ class Executor:
 
 # ── the named pipe ──────────────────────────────────────────────────────────
 
+class _Hurried:
+    """A pipe connection that does not wait for ever for the other end."""
+
+    def __init__(self, connection: Any, seconds: float) -> None:
+        self._connection = connection
+        self._until = time.monotonic() + seconds
+
+    def send_bytes(self, data: bytes) -> None:
+        self._connection.send_bytes(data)
+
+    def recv_bytes(self, maxlength: int) -> bytes:
+        if not self._connection.poll(max(0.0, self._until - time.monotonic())):
+            raise TimeoutError("the caller said nothing")
+        return self._connection.recv_bytes(maxlength)
+
+
+def _hear(executor: Executor, connection: Any, one_at_a_time: threading.Lock) -> None:
+    """One caller: the key both ways, one request, one answer.  Whatever it does, only it suffers."""
+    key = pipe_key(executor._key)
+    with connection:
+        caller = _Hurried(connection, CALL_SEC)
+        try:
+            deliver_challenge(caller, key)
+            answer_challenge(caller, key)
+        except (AuthenticationError, OSError, EOFError, ValueError):
+            return                                                   # a caller without the key
+        try:
+            message = json.loads(caller.recv_bytes(MESSAGE_MAX))
+        except (OSError, ValueError, EOFError):
+            reply = _answer(False, "bad_request")
+        else:
+            with one_at_a_time:                                      # actions never overlap
+                reply = executor.handle(message)
+        try:
+            connection.send_bytes(json.dumps(reply).encode("utf-8"))
+        except OSError:
+            pass
+
+
 def serve(executor: Executor, address: str, *, limit: int | None = None,
           ready: threading.Event | None = None) -> None:
-    """Answer requests on the pipe, one connection at a time.  *limit* ends it after that many."""
-    served = 0
-    with Listener(address, family="AF_PIPE", authkey=pipe_key(executor._key)) as listener:
+    """Answer requests on the pipe.  Each caller is heard on its own thread, so one that stays
+    silent or hangs up does not stop the others.  *limit* ends it after that many callers."""
+    served, broken = 0, 0
+    one_at_a_time, room = threading.Lock(), threading.BoundedSemaphore(CALLERS_MAX)
+    heard: list[threading.Thread] = []
+
+    def hear(connection: Any) -> None:
+        try:
+            _hear(executor, connection, one_at_a_time)
+        finally:
+            room.release()
+
+    with Listener(address, family="AF_PIPE") as listener:             # the key is asked for in _hear
         if ready is not None:
             ready.set()
         while limit is None or served < limit:
             try:
                 connection = listener.accept()
-            except AuthenticationError:
-                served += 1 if limit is not None else 0                         # a caller without the key
-                continue
             except OSError:
-                break
+                broken += 1
+                if broken >= 20:                                       # the pipe itself is gone
+                    break
+                continue
+            broken = 0
             served += 1
-            with connection:
-                try:
-                    message = json.loads(connection.recv_bytes(MESSAGE_MAX))
-                except (OSError, ValueError, EOFError):
-                    reply = _answer(False, "bad_request")
-                else:
-                    reply = executor.handle(message)
-                try:
-                    connection.send_bytes(json.dumps(reply).encode("utf-8"))
-                except OSError:
-                    pass
+            if not room.acquire(blocking=False):
+                connection.close()
+                continue
+            heard = [t for t in heard if t.is_alive()]
+            heard.append(threading.Thread(target=hear, args=(connection,), daemon=True))
+            heard[-1].start()
+    for thread in heard:
+        thread.join(CALL_SEC * 2)
 
 
 def send(address: str, key: bytes, request: dict, timeout: float = 10.0) -> dict:

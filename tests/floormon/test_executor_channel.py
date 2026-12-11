@@ -419,6 +419,20 @@ def test_junk_on_the_pipe_is_refused_and_the_doer_goes_on(tmp_path):
 
 
 @windows
+def test_callers_that_stay_silent_or_hang_up_do_not_stop_the_doer(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "CALL_SEC", 1.0)
+    site = Site(tmp_path)
+    address, thread = _serve(site, "probe", 3)
+    silent = open(address, "r+b", buffering=0)                  # connects and says nothing
+    open(address, "rb", buffering=0).close()                    # connects and hangs up at once
+    key = channel.read_key(site.keys, "probe")
+    assert runner.send(address, key, {"not": "a request"}, timeout=5)["code"] == "bad_request"
+    thread.join(10)
+    assert not thread.is_alive()
+    silent.close()
+
+
+@windows
 def test_nobody_is_home_means_unreachable_and_the_approval_stays_executing(tmp_path):
     site = Site(tmp_path)
     row, args = site.approved()
