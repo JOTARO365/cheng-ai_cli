@@ -116,13 +116,14 @@
 
   // ── one change ───────────────────────────────────────────────────────────
 
-  // whoever asked, or rewrote the plan, neither approves nor reviews it (the server refuses too)
+  // whoever asked, or rewrote the plan, neither approves nor reviews it (the server refuses too); the one
+  // exception, an only IT administrator approving a plan they edited, is for the server to say
   const wrote = (d) => d.requester_sub === data.me.sub || d.events.some((e) => e.event === "edited" && e.by === data.me.sub);
 
   function canApprove(d) {
     const role = data.me.role;
     const allowed = d.risk === "R3" ? ["it_admin", "owner"] : ["it_admin"];
-    return d.state === "submitted" && allowed.includes(role) && !wrote(d) && !d.approvals.some((a) => a.sub === data.me.sub);
+    return d.state === "submitted" && allowed.includes(role) && (!wrote(d) || d.may_approve_own_edit) && !d.approvals.some((a) => a.sub === data.me.sub);
   }
 
   // R2 wants the password again: the server says so, and this asks for it (the same step-up as the approval requests)

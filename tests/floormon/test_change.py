@@ -432,3 +432,39 @@ def test_whoever_rewrote_the_plan_cannot_approve_or_review_it(changes, clock):
                         step_up_at=clock())
     assert refused.value.code == "self_approval"
     assert changes._authors(doc) == {"it1", "adm"}
+
+
+def _edited_by_the_admin(clock, admins, fields):
+    changes = Changes(MemoryRepo(), clock=clock, admins=lambda: admins)
+    doc = submitted(changes, fields)
+    changes.edit(doc["change_id"], fields={"title": "Replace the switch, new cable too"}, **ADMIN)
+    changes.submit(doc["change_id"], **ADMIN)
+    return changes, changes.get(doc["change_id"])
+
+
+@pytest.mark.parametrize("fields", [plan(), r2_plan()])
+def test_an_only_administrator_may_approve_a_plan_they_edited_after_the_password_again(clock, fields):
+    changes, doc = _edited_by_the_admin(clock, {"admin1"}, fields)
+    ask = dict(seen_hash=doc["plan_hash"], **ADMIN)
+    with pytest.raises(ChangeError, match="needs_step_up"):
+        changes.approve(doc["change_id"], **ask)
+    after = changes.approve(doc["change_id"], step_up_at=clock.now, **ask)
+    assert after["state"] == "approved" and after["approvals"][-1]["own_edit"] is True
+
+
+@pytest.mark.parametrize("admins, fields", [({"admin1", "admin2"}, plan()), (set(), plan()), ({"admin1"}, r3_plan())])
+def test_otherwise_an_editor_still_cannot_approve(clock, admins, fields):
+    changes, doc = _edited_by_the_admin(clock, admins, fields)
+    with pytest.raises(ChangeError, match="self_approval"):
+        changes.approve(doc["change_id"], seen_hash=doc["plan_hash"], step_up_at=clock.now, **ADMIN)
+
+
+def test_an_only_administrator_still_cannot_approve_what_they_asked_for(clock):
+    changes = Changes(MemoryRepo(), clock=clock, admins=lambda: {"admin1"})
+    doc = submitted(changes, plan(), **ADMIN)
+    changes.edit(doc["change_id"], fields={"title": "Replace the switch, new cable too"}, **ADMIN)
+    changes.submit(doc["change_id"], **ADMIN)
+    doc = changes.get(doc["change_id"])
+    with pytest.raises(ChangeError, match="self_approval"):
+        changes.approve(doc["change_id"], seen_hash=doc["plan_hash"], step_up_at=clock.now, **ADMIN)
+

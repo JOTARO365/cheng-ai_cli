@@ -85,11 +85,14 @@ def create_router(*, changes: Changes, verifier: Any, allowed_origins: frozenset
 
     @router.get("/{change_id}")
     async def one(change_id: str, request: Request) -> JSONResponse:
-        _, refused = _refuse(request, write=False)
+        session, refused = _refuse(request, write=False)
         if refused:
             return refused
         doc, bad = await _do(changes.get, change_id)
-        return bad if bad is not None else _ok(doc)
+        if bad is not None:
+            return bad
+        own, bad = await _do(changes.may_approve_own_edit, doc, **_who(session))        # so the screen offers the button
+        return bad if bad is not None else _ok({**doc, "may_approve_own_edit": own})
 
     @router.post("")
     async def create(request: Request) -> JSONResponse:
@@ -130,7 +133,8 @@ def create_router(*, changes: Changes, verifier: Any, allowed_origins: frozenset
             doc, bad = await _do(getattr(changes, method), change_id, **_who(session), **kwargs)
             if bad is not None:
                 return bad
-            await audit.record(request, session, f"change_{name}", change_id, state=doc["state"])
+            extra = {"own_edit": True} if method == "approve" and doc["approvals"][-1].get("own_edit") else {}
+            await audit.record(request, session, f"change_{name}", change_id, state=doc["state"], **extra)
             return _ok({"change_id": doc["change_id"], "state": doc["state"], "risk": doc["risk"], "plan_hash": doc["plan_hash"]})
         handler.__name__ = f"change_{method}"
 

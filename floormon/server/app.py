@@ -818,7 +818,9 @@ def create_app(
             from floormon.server.change_api import create_router as _create_change_router
             app.state.changes = _Changes(
                 _change_repo.PgRepo(_apool) if _apool is not None else _change_repo.MemoryRepo(),
-                audit=lambda event, **fields: log.info("changes: %s %s", event, sorted(fields)))
+                audit=lambda event, **fields: log.info("changes: %s %s", event, sorted(fields)),
+                admins=(lambda: {u["username"] for u in accounts.repo.list_users() if u["role"] == "it_admin" and u["status"] == "active"})
+                if accounts is not None else None)
             app.include_router(_create_change_router(changes=app.state.changes, verifier=_verifier,
                                                       allowed_origins=_allowed_origins, step_up=_step))
             from floormon.problem import repo as _problem_repo

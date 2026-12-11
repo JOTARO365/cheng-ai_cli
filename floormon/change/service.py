@@ -34,12 +34,14 @@ class Changes:
     def __init__(self, repo: Any, *, clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
                  audit: Callable[..., None] = lambda event, **fields: None,
                  tell_owner: Callable[[str], None] = lambda message: None,
-                 windows: tuple = rules.DEFAULT_WINDOWS) -> None:
+                 windows: tuple = rules.DEFAULT_WINDOWS,
+                 admins: Callable[[], set[str]] | None = None) -> None:
         self._repo = repo
         self._now = clock
         self._audit = audit
         self._tell_owner = tell_owner
         self._windows = windows
+        self._admins = admins                       # the active IT administrators; None: cannot tell
 
     def ready(self) -> bool:
         return bool(self._repo.ready())
@@ -94,6 +96,16 @@ class Changes:
         """Who asked, and everyone who has rewritten the plan since."""
         return {doc["requester_sub"], *(e["by"] for e in doc["events"] if e["event"] == "edited")}
 
+    def may_approve_own_edit(self, doc: dict, by: str, role: str) -> bool:
+        """Someone who rewrote another person's plan may still approve it when there is no other
+        IT administrator to do so.  Never their own request, and never R3, which the owner can take."""
+        if role != "it_admin" or doc["risk"] == rules.R3 or by == doc["requester_sub"] or by not in self._authors(doc):
+            return False
+        if self._admins is None:
+            return False
+        found = self._admins()
+        return by in found and not found - {by}
+
     # ── asking ─────────────────────────────────────────────────────────────
     def create(self, *, by: str, role: str, fields: object) -> dict:
         if role not in REQUESTERS or not by:
@@ -146,23 +158,25 @@ class Changes:
             raise ChangeError("plan_changed", 409)                   # the approver saw an older plan
         if role not in APPROVERS[doc["risk"]]:
             raise ChangeError("not_an_approver", 403)
-        if by in self._authors(doc):
-            raise ChangeError("self_approval", 403)                  # at every level
+        own_edit = by in self._authors(doc)
+        if own_edit and not self.may_approve_own_edit(doc, by, role):
+            raise ChangeError("self_approval", 403)
         if any(a["sub"] == by for a in doc["approvals"]):
             raise ChangeError("already_approved", 409)
         now = self._now()
         step_up = False
-        if doc["risk"] == rules.R2:
+        if doc["risk"] == rules.R2 or own_edit:                      # nobody else looks: the password again
             if step_up_at is None or not now - timedelta(seconds=STEP_UP_SEC) <= step_up_at <= now:
                 raise ChangeError("needs_step_up", 403)
             step_up = True
         if self._conflicts(doc):
             raise ChangeError("conflicts_with_another_change", 409)
-        doc["approvals"].append({"sub": by, "role": role, "ts": now.isoformat(), "step_up": step_up, "plan_hash": doc["plan_hash"]})
+        doc["approvals"].append({"sub": by, "role": role, "ts": now.isoformat(), "step_up": step_up, "plan_hash": doc["plan_hash"], "own_edit": own_edit})
         good, missing = self._enough(doc)
         if good:
             doc["state"] = "approved"
-        self._save(doc, "approved" if good else "approval_added", by, "" if good else missing)
+        self._save(doc, "approved" if good else "approval_added", by,
+                   "approved a plan they had edited: no other IT administrator" if own_edit else "" if good else missing)
         return doc
 
     def _enough(self, doc: dict) -> tuple[bool, str]:
