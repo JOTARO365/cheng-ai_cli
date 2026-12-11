@@ -498,10 +498,10 @@ def create_router(
     async def set_ai_provider(request: Request) -> JSONResponse:
         """it_admin only: save a key, model or local address, and (by default) activate.
 
-        {id, api_key?, base_url?, model?, activate?}.  The key is never logged or returned.
+        {id, api_key?, base_url?, model?, effort?, activate?}.  The key is never logged or returned.
         """
         session = _ai_admin(request, write=True)
-        body, bad = await _read_object(request, "id", "api_key", "base_url", "model")
+        body, bad = await _read_object(request, "id", "api_key", "base_url", "model", "effort")
         if bad:
             return bad
         from floormon.ai import service as ai_service
@@ -509,7 +509,7 @@ def create_router(
             done = await asyncio.to_thread(
                 ai_service.save, session["role"], body.get("id", ""),
                 api_key=body.get("api_key") or "", url=body.get("base_url") or "",
-                model=body.get("model") or "", activate=body.get("activate", True) is True)
+                model=body.get("model") or "", effort=body.get("effort") or "", activate=body.get("activate", True) is True)
         except ai_service.AIError as exc:
             return _ai_refused(exc)
         await audit.record(request, session, "ai_provider_set", done["set"],
@@ -756,7 +756,10 @@ def _test_provider(provider_id: str) -> tuple[bool, str, dict]:
         if provider_id == "codex_cli":
             from floormon.ai import codex_cli
             state = codex_cli.state()                       # asks nothing of the model
-            return state == "connected", ("" if state == "connected" else state), {}
+            if state != "connected":
+                return False, state, {}
+            names, efforts = codex_cli.models()
+            return True, "", ({"models": ["default", *names], "efforts": efforts} if names else {})
 
         if provider_id == "agy_cli":
             from floormon.ai import agy_cli

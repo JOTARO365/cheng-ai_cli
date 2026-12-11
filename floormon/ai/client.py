@@ -31,6 +31,8 @@ _ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Room for a model that thinks before it answers.
 _MAX_TOKENS = {"anthropic": 16000, "openai": 4000, "gemini": 4000, "deepseek": 4000,
                "ollama": 2048, "openai_local": 2048}
+# Thinking counts against the limit: more room when an effort is asked for.
+_EFFORT_TOKENS = 16000
 # Some local models write their reasoning into the answer between these tags.
 _THINKING = re.compile(r"<think>.*?(</think>|$)", re.DOTALL)
 
@@ -107,7 +109,8 @@ def list_models(spec: Spec, key: str, base_url: str) -> list[str]:
 
 
 def ask(
-    spec: Spec, key: str, base_url: str, model: str, messages: list[dict], system: str = ""
+    spec: Spec, key: str, base_url: str, model: str, messages: list[dict], system: str = "",
+    effort: str = "",
 ) -> tuple[str, dict]:
     """(answer, {"in": tokens, "out": tokens}) for a conversation.
 
@@ -115,7 +118,7 @@ def ask(
     """
     if spec.id == "codex_cli":                 # a program on this machine, not HTTP
         try:
-            return codex_cli.ask(messages, system, model)
+            return codex_cli.ask(messages, system, model, effort=effort)
         except codex_cli.CodexError as exc:
             raise ClientError(exc.code) from None
     if spec.id == "agy_cli":                   # also a program on this machine
@@ -126,11 +129,15 @@ def ask(
     base = base_url.rstrip("/")
     headers = _headers(spec, key)
     limit = _MAX_TOKENS.get(spec.id, 1024)
+    if effort:
+        limit = max(limit, _EFFORT_TOKENS)
     if spec.id == "anthropic":
         url = f"{base}/messages"
         body: dict = {"model": model, "max_tokens": limit, "messages": list(messages)}
         if system:
             body["system"] = system
+        if effort:
+            body["output_config"] = {"effort": effort}
         if model in _ANTHROPIC_FALLBACK_MODELS:
             body["fallbacks"] = "default"
             headers["anthropic-beta"] = _ANTHROPIC_FALLBACK_BETA
@@ -141,6 +148,8 @@ def ask(
         body = {"contents": [{"role": "model" if m["role"] == "assistant" else "user",
                               "parts": [{"text": m["content"]}]} for m in messages],
                 "generationConfig": {"maxOutputTokens": limit}}
+        if effort:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": effort}
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
     else:
@@ -148,8 +157,15 @@ def ask(
         first = [{"role": "system", "content": system}] if system else []
         body = {"model": model, "messages": first + list(messages)}
         body["max_completion_tokens" if spec.id == "openai" else "max_tokens"] = limit
+        if effort:
+            body["reasoning_effort"] = effort
 
-    data = _call("post", spec, url, headers, json=body, timeout=ASK_TIMEOUT_SEC)
+    try:
+        data = _call("post", spec, url, headers, json=body, timeout=ASK_TIMEOUT_SEC)
+    except ClientError as exc:
+        if effort and exc.code == "request_refused":      # most often: a model without that level
+            raise ClientError("bad_effort") from None
+        raise
     try:
         if spec.id == "anthropic":
             if data.get("stop_reason") == "refusal":

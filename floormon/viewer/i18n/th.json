@@ -651,6 +651,8 @@
   "map.links_none": "ผังนี้ยังไม่มีเส้นเชื่อมต่อ",
   "map.links_no_problem": "ไม่มีเส้นที่มีปัญหา",
   "ai.effort": "Effort",
+  "ai.effort_default": "ค่าตั้งต้น",
+  "ai.err_bad_effort": "ผู้ให้บริการปฏิเสธ อาจเป็นเพราะรุ่นนี้ไม่รับ effort ที่เลือก",
   "ai.name_agy_cli": "Antigravity (agy CLI)",
   "ai.about_agy_cli": "ใช้บัญชี Google ที่ล็อกอิน agy ไว้บนเครื่องนี้ (ทดลอง ถามได้เฉพาะเจ้าของ) · คำถามและสถานะที่แนบถูกส่งออกไปนอกเครื่องผ่าน Google และใช้โควตาบัญชีของคุณ · ตอบเป็นข้อความเท่านั้น",
   "ai.err_agy_not_logged_in": "agy ยังไม่ได้ล็อกอิน: รัน agy ใน PowerShell แล้วล็อกอิน",

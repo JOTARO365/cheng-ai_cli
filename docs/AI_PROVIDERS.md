@@ -50,3 +50,21 @@
 - `agy -p` รันคำสั่งและอ่านเขียนไฟล์ได้เองโดยไม่ถาม (ทดลอง 2026-12-11, agy 1.5.27) ระบบจึงให้แต่ละคำถามใช้โปรไฟล์ว่างของตัวเอง ปฏิเสธสิทธิ์ทุกอย่าง มี hook ปฏิเสธทุกเครื่องมือ และทิ้งคำตอบถ้ามีการใช้เครื่องมือ
 - โมเดลตั้งต้น `claude-opus-5-5-medium` เลือก "โมเดล" และ "Effort" บนการ์ดของหน้าผู้ให้บริการ AI แล้วกดบันทึก (agy รวมสองค่าเป็นชื่อรุ่นเดียว)
 - สแกนช่องโหว่รับเฉพาะรุ่น Opus/Fable ถ้าจะใช้รุ่นอื่นตั้ง `FM_SCAN_STRONG_MODELS="agy_cli:<ชื่อรุ่น>"`
+
+## เลือกโมเดลและ effort
+
+ทุกผู้ให้บริการที่ส่งคำถามได้มีรายการ "โมเดล" และ "Effort" บนการ์ด รายชื่อโมเดลมาจากการกดทดสอบ (โหลดเองถ้าตั้งค่าไว้แล้ว)
+"ค่าตั้งต้น" คือไม่ส่งค่า effort ไปเลย
+
+| ผู้ให้บริการ | ส่งเป็น | ระดับที่ให้เลือก |
+|---|---|---|
+| Anthropic | `output_config.effort` | low medium high xhigh max |
+| OpenAI | `reasoning_effort` | low medium high xhigh max |
+| Gemini | `generationConfig.thinkingConfig.thinkingLevel` | low medium high xhigh |
+| DeepSeek | `reasoning_effort` | low high max |
+| Ollama | `reasoning_effort` | low medium high max |
+| LLM server (OpenAI-compatible) | `reasoning_effort` | low medium high |
+| Codex CLI | `model_reasoning_effort` | ตามรายการของ Codex ต่อรุ่น (ไม่รวม ultra) |
+| agy | อยู่ในชื่อรุ่น | ตามที่ `agy models` มี |
+
+บางรุ่นรับไม่ครบทุกระดับ ผู้ให้บริการจะปฏิเสธและหน้าจอจะแจ้ง

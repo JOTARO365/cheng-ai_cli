@@ -103,6 +103,12 @@ def model_of(spec: Spec) -> str:
     return saved(spec.id).get("model") or spec.default_model
 
 
+def effort_of(spec: Spec) -> str:
+    """The saved effort; "" leaves it to the provider."""
+    value = saved(spec.id).get("effort")
+    return value if value in spec.efforts else ""
+
+
 def key_of(spec: Spec) -> str:
     if spec.key == "none":
         return ""
@@ -153,18 +159,21 @@ def describe(role: str) -> list[dict]:
             kind=spec.kind, external=spec.external, key=spec.key, can_ask=spec.can_ask,
             allowed=allowed(role, spec), model=model_of(spec),
             base_url=base_url(spec) if spec.kind == "local" else "",
+            effort=effort_of(spec), efforts=list(spec.efforts),
             configured=configured(spec))
     return rows
 
 
 def save(role: str, provider_id: object, *, api_key: object = "", url: object = "",
-         model: object = "", activate: bool = True) -> dict:
+         model: object = "", effort: object = "", activate: bool = True) -> dict:
     """Store what was given; empty fields keep their saved value."""
     spec = spec_of(provider_id)
     check(role, spec)
-    if not all(isinstance(v, str) for v in (api_key, url, model)):
+    if not all(isinstance(v, str) for v in (api_key, url, model, effort)):
         raise AIError("bad_request")
-    api_key, url, model = api_key.strip(), url.strip(), model.strip()
+    api_key, url, model, effort = api_key.strip(), url.strip(), model.strip(), effort.strip()
+    if effort and effort != "default" and effort not in spec.efforts:
+        raise AIError("bad_effort")
     if api_key and (spec.key == "none" or len(api_key) > KEY_MAX
                     or not (api_key.isascii() and api_key.isprintable() and " " not in api_key)):
         raise AIError("bad_key")
@@ -180,9 +189,13 @@ def save(role: str, provider_id: object, *, api_key: object = "", url: object = 
         entry["base_url"] = url
     if model:
         entry["model"] = model
+    if effort == "default":                      # back to the provider's own choice
+        entry.pop("effort", None)
+    elif effort:
+        entry["effort"] = effort
     if forget and not api_key:
         ai_config.delete_api_key(spec.id)        # never send the old key to a new address
-    if url or model:
+    if url or model or effort:
         _store(spec.id, entry)
     if api_key:
         ai_config.set_api_key(spec.id, api_key)
@@ -270,7 +283,9 @@ def _send(spec: Spec, messages: list[dict], system: str, data_class: str) -> dic
     except Limited as exc:
         raise AIError("provider_busy", 503) from exc               # callers fall back to what needs no model
     try:
-        text, usage = client.ask(spec, key, base_url(spec), model, messages, system)
+        effort = effort_of(spec)
+        text, usage = client.ask(spec, key, base_url(spec), model, messages, system,
+                                 **({"effort": effort} if effort else {}))
     except client.ClientError as exc:
         BREAKER.done(spec.id, False)
         raise AIError(exc.code, 502) from None

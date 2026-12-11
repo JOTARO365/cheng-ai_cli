@@ -19,6 +19,7 @@
 
   const results = {};          // provider id -> {text(), bad}; text follows the language
   const found = {};            // provider id -> model names from the last test
+  const levels = {};           // provider id -> {model: efforts}, where they differ by model
   let confirming = "";
   let confirmTimer = null;
   let providers = [];
@@ -60,7 +61,7 @@
   function values(row) {
     const d = draft(row.id);
     return { id: row.id, api_key: (d.key || "").trim(), base_url: (d.url || "").trim(),
-             model: (d.model || "").trim() };
+             model: (d.model || "").trim(), effort: d.effort || "" };
   }
 
   async function save(row, activate) {
@@ -78,7 +79,7 @@
   async function test(row) {
     const v = values(row);
     try {
-      if (v.api_key || v.base_url || v.model) {
+      if (v.api_key || v.base_url || v.model || v.effort) {
         await post("provider", { ...v, activate: false });     // test what is on screen
         delete drafts[row.id];
         if (v.model) draft(row.id).model = v.model;
@@ -88,7 +89,7 @@
       const data = await post("provider/test", { id: row.id }, { timeoutMs: ASK_TIMEOUT_MS });
       if (!data.ok) { say(row.id, () => problem(data.error_code), true); }
       else {
-        if (Array.isArray(data.models)) found[row.id] = data.models;
+        if (Array.isArray(data.models)) keep(row, data);
         say(row.id, () => t("ai.test_ok")
           + (Array.isArray(data.models) ? " · " + t("ai.models_found") + " " + data.models.length : "")
           + " · " + data.latency_ms + " ms");
@@ -177,7 +178,7 @@
         actions.append(button(t(row.configured ? "ai.sign_in_again" : "ai.sign_in"), () => signInChatGPT(row), "primary"));
       }
       actions.append(button(t("ai.check"), () => test(row)));
-      if (row.id === "agy_cli") {                   // the one subscription with a choice of models
+      if (row.can_ask) {                            // those that can be asked have models to choose
         body.append(el("div", { className: "ai-fields" }, ...modelChoices(row)));
         actions.append(button(t("ai.save"), () => save(row, false)));
       }
@@ -191,7 +192,7 @@
           type: "password", autocomplete: "new-password",
           placeholder: row.key_hint ? t("ai.key_saved") + " " + row.key_hint : "" }));
       }
-      fields.append(...modelField(row));
+      fields.append(...modelChoices(row));
       body.append(fields);
       actions.append(button(t("ai.test"), () => test(row)), button(t("ai.save"), () => save(row, false)));
     }
@@ -211,22 +212,13 @@
     return body;
   }
 
-  /** The model box, with the names found by the last test as suggestions. */
-  function modelField(row) {
-    const listId = "ai-models-" + row.id;
-    const model = field(row, "model", t("ai.model"), { placeholder: row.model || t("ai.model_hint") });
-    model.querySelector("input").setAttribute("list", listId);
-    return [model, el("datalist", { id: listId },
-      ...(found[row.id] || []).map((name) => el("option", { value: name })))];
-  }
-
   const asked = new Set();     // providers whose model list has been asked for on this page
 
   async function listModels(row) {
     try {
       const data = await post("provider/test", { id: row.id }, { timeoutMs: ASK_TIMEOUT_MS });
       if (!data.ok) say(row.id, () => problem(data.error_code), true);
-      else if (Array.isArray(data.models)) { found[row.id] = data.models; draw(); }
+      else if (Array.isArray(data.models)) { keep(row, data); draw(); }
     } catch (err) {
       fail(row.id, err);
     }
@@ -240,11 +232,17 @@
     return EFFORTS.includes(name.slice(at + 1)) ? [name.slice(0, at), name.slice(at + 1)] : [name, ""];
   }
 
-  function choice(row, name, label, values, chosen, pick) {
+  /** What a status check or test learned about the provider's models. */
+  function keep(row, data) {
+    found[row.id] = data.models;
+    if (data.efforts) levels[row.id] = data.efforts;
+  }
+
+  function choice(row, name, label, values, chosen, pick, text) {
     const select = el("select", { disabled: values.length === 0 },
-      ...(values.length ? values : [""]).map((v) => el("option", { value: v, textContent: v || "—" })));
+      ...(values.length ? values : [""]).map((v) => el("option", { value: v, textContent: text ? text(v) : v || "—" })));
     select.value = chosen;
-    select.onchange = () => { draft(row.id).model = pick(select.value); draw(); };
+    select.onchange = () => { pick(select.value); draw(); };
     select.dataset.field = row.id + "." + name;
     return el("label", { className: "ai-field" }, el("span", { textContent: label }), select);
   }
@@ -256,6 +254,19 @@
       listModels(row);
     }
     const current = draft(row.id).model || row.model;
+    const model = (v) => { draft(row.id).model = v; };
+    if (row.id !== "agy_cli") {
+      const listed = found[row.id] || [];
+      const names = listed.includes(current) ? listed : [current, ...listed];
+      const efforts = (levels[row.id] || {})[current] || row.efforts || [];
+      return [
+        choice(row, "model", t("ai.model"), names, current, model,
+          (v) => (v === "default" ? t("ai.effort_default") : v || t("ai.model_hint"))),
+        choice(row, "effort", t("ai.effort"), efforts.length ? ["default", ...efforts] : [],
+          efforts.length ? draft(row.id).effort || row.effort || "default" : "",
+          (v) => { draft(row.id).effort = v; },
+          (v) => (v === "default" ? t("ai.effort_default") : v || "—"))];
+    }
     const names = (found[row.id] || []).includes(current) ? found[row.id] : [current, ...(found[row.id] || [])];
     const [base, effort] = splitModel(current);
     const effortsOf = (model) => EFFORTS.filter((e) => names.includes(model + "-" + e));
@@ -265,8 +276,8 @@
       return model + "-" + (offered.includes(effort) ? effort : offered.includes("medium") ? "medium" : offered[0]);
     };
     const bases = [...new Set(names.map((n) => splitModel(n)[0]))];
-    return [choice(row, "model", t("ai.model"), bases, base, withEffort),
-      choice(row, "effort", t("ai.effort"), effortsOf(base), effort, (e) => base + "-" + e)];
+    return [choice(row, "model", t("ai.model"), bases, base, (v) => model(withEffort(v))),
+      choice(row, "effort", t("ai.effort"), effortsOf(base), effort, (e) => model(base + "-" + e))];
   }
 
   function draw() {

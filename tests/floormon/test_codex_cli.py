@@ -236,3 +236,18 @@ def test_the_older_program_ignores_it(codex, monkeypatch):
     monkeypatch.setenv("FM_LLM_PROVIDER", "ollama")
     with pytest.raises(ValueError, match="ollama provider requires"):
         get_provider(None)
+
+def test_its_models_and_efforts(monkeypatch, tmp_path):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    assert codex_cli.models() == ([], {})
+    (tmp_path / "models_cache.json").write_text(json.dumps({"models": [
+        {"slug": "a", "visibility": "list",
+         "supported_reasoning_levels": [{"effort": "low"}, {"effort": "ultra"}]},
+        {"slug": "b", "visibility": "hide"}]}), encoding="utf-8")
+    assert codex_cli.models() == (["a"], {"a": ["low"]})
+
+
+def test_the_chosen_effort_is_used(codex):
+    codex_cli.ask(TALK, "", "some-model", effort="high")
+    assert 'model_reasoning_effort="high"' in codex.seen()["args"]
+

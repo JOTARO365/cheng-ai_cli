@@ -489,3 +489,40 @@ def test_writes_need_an_allowed_origin(headers):
                  "/api/v1/ai/provider/test"):
         assert admin.post(path, json={"id": "ollama"}, headers=headers).status_code == 403, path
     assert ai_config.get_active_provider_id() is None
+
+@pytest.mark.parametrize("provider, where", [
+    ("anthropic", lambda b: b["output_config"]["effort"]),
+    ("openai", lambda b: b["reasoning_effort"]),
+    ("gemini", lambda b: b["generationConfig"]["thinkingConfig"]["thinkingLevel"]),
+    ("deepseek", lambda b: b["reasoning_effort"]),
+    ("ollama", lambda b: b["reasoning_effort"]),
+])
+def test_effort_goes_out_in_each_providers_own_words(monkeypatch, provider, where):
+    from floormon.ai import client
+    from floormon.ai.catalogue import SPECS
+    seen = []
+
+    def fake(method, spec, url, headers, json=None, **kw):
+        seen.append(json)
+        return {"content": [{"type": "text", "text": "ok"}], "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+                "choices": [{"message": {"content": "ok"}}]}
+
+    monkeypatch.setattr(client, "_call", fake)
+    talk = [{"role": "user", "content": "q"}]
+    client.ask(SPECS[provider], "k", "http://127.0.0.1:1", "m", talk, effort="high")
+    client.ask(SPECS[provider], "k", "http://127.0.0.1:1", "m", talk)
+    assert where(seen[0]) == "high"
+    with pytest.raises(KeyError):
+        where(seen[1])
+
+def test_the_effort_is_saved_checked_and_can_be_given_back_to_the_provider():
+    spec = service.spec_of("deepseek")
+    service.save("owner", "deepseek", api_key=KEY, model="m", effort="max")
+    assert service.effort_of(spec) == "max"
+    service.save("owner", "deepseek", model="m2")                    # left as it was
+    assert service.effort_of(spec) == "max"
+    with pytest.raises(service.AIError, match="bad_effort"):
+        service.save("owner", "deepseek", effort="medium")           # not one it documents
+    service.save("owner", "deepseek", effort="default")
+    assert service.effort_of(spec) == ""
+

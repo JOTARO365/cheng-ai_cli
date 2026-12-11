@@ -73,14 +73,33 @@ def state() -> str:
     return "not_logged_in"
 
 
-def command(launcher: list[str], work: Path, model: str) -> list[str]:
+def models() -> tuple[list[str], dict]:
+    """(model names, {name: efforts}) from the list Codex keeps for itself; empty without it.
+
+    "ultra" is left out: it hands work to other agents."""
+    home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
+    names, efforts = [], {}
+    try:
+        listed = json.loads((home / "models_cache.json").read_text(encoding="utf-8"))["models"]
+        for entry in listed:
+            if entry.get("visibility") != "list":
+                continue
+            names.append(str(entry["slug"]))
+            efforts[names[-1]] = [level["effort"] for level in entry.get("supported_reasoning_levels", [])
+                                  if level.get("effort") != "ultra"]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return [], {}
+    return names, efforts
+
+
+def command(launcher: list[str], work: Path, model: str, effort: str = "") -> list[str]:
     """argv for one question.  The prompt goes on stdin, never into argv."""
     cmd = launcher + [
         "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
         "--ignore-user-config", "--ignore-rules", "--color", "never", "--json",
         "-c", 'approval_policy="never"',
         "-c", 'web_search="disabled"',
-        "-c", 'model_reasoning_effort="medium"',
+        "-c", f'model_reasoning_effort="{effort or "medium"}"',
         "-C", str(work),
         "-o", str(work / "reply.txt"),
     ]
@@ -132,7 +151,7 @@ def _failure_code(detail: str) -> str:
 
 
 def ask(messages: list[dict], system: str = "", model: str = DEFAULT_MODEL,
-        *, timeout_sec: float = TIMEOUT_SEC) -> tuple[str, dict]:
+        *, timeout_sec: float = TIMEOUT_SEC, effort: str = "") -> tuple[str, dict]:
     """(answer, usage) for a conversation.  Blocking; CodexError otherwise."""
     launcher = _launcher()
     if not launcher:
@@ -141,7 +160,7 @@ def ask(messages: list[dict], system: str = "", model: str = DEFAULT_MODEL,
         work = Path(tmp)
         try:
             proc = subprocess.Popen(
-                command(launcher, work, model), cwd=work, env=_environment(),
+                command(launcher, work, model, effort), cwd=work, env=_environment(),
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 start_new_session=True)
         except OSError:
