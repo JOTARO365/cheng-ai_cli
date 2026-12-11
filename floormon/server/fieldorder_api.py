@@ -95,6 +95,9 @@ def create_router(*, orders: WorkOrders, floor: Callable[[], dict], guide: Calla
         except WorkOrderError as err:
             return _fail(err)
         await audit.record(request, session, "fieldorder_sync", wo_id, applied=out["applied"], refused=len(out["refused"]))
+        newly = out.pop("confirmed_now", [])
+        if newly:                                                      # who unlocked risky steps is the question an audit will ask
+            await audit.record(request, session, "fieldorder_locked_confirmed", wo_id, count=len(newly), steps=newly)
         return _ok(out)
 
     def _device(device_id: str) -> dict | None:

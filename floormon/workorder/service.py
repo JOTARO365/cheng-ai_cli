@@ -162,6 +162,7 @@ class WorkOrders:
             self._allowed(row, user, role)
             before = copy.deepcopy(row)
             applied, refused = 0, []
+            already = set(row["confirmed"])
             for i, op in enumerate(ops):
                 trial = copy.deepcopy(row)
                 try:
@@ -187,4 +188,6 @@ class WorkOrders:
                 except Exception:  # noqa: BLE001 - the work order is kept even if the case log is not
                     self._audit("workorder_feedback_lost", wo=wo_id)
         self._audit("workorder_sync", wo=wo_id, applied=applied, refused=len(refused))
-        return {"applied": applied, "refused": refused, **self.view(wo_id, user, role)}
+        out = {"applied": applied, "refused": refused, **self.view(wo_id, user, role)}
+        out["confirmed_now"] = sorted(set(out["confirmed"]) - already)      # the HTTP layer writes these to the audit trail with the person's name
+        return out

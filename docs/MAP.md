@@ -43,6 +43,7 @@ Status: DRAFT built from file structure and README; owner has not reviewed it. R
 | Floor validator | `floormon/floors/validator.py` (`validate_building`, `validate_floor`) | `tests/floormon/test_floor_validator.py` (308) |
 | Analyzer | `floormon/analyzer/engine.py` | `tests/floormon/test_analyzer_fx74.py` (21), `test_analyzer.py` (15) |
 | Lab / simulator | `floormon/lab/runner.py`, `floormon/runtime.py` | `tests/floormon/test_lab.py` (35), `test_e2e_gate_b.py` (11) |
+| Field work orders (T-25/T-27) | `floormon/workorder/` (`service.py` sync + locked-step confirm, `impact.py` what a device cuts, `generate.py`), `floormon/server/fieldorder_api.py` (`/api/v1/fieldorders`; writes `fieldorder_locked_confirmed` to the audit trail), `floormon/viewer/app-fieldorder.js`; draft of the confirm button `docs/prototypes/workorder-confirm-locked.html` (not in the app yet) | `tests/floormon/test_workorder*.py`, `test_fieldorder_api.py`, `test_workorder_confirm.py` |
 | Store | `floormon/store/pg_store.py`, `protocol.py` | `tests/floormon/test_store.py` (20) |
 
 ### viewer.js exports (for Node tests)

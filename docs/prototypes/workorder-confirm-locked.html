@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ร่างหน้า: ยืนยันขั้นที่ล็อกทั้งใบงาน (T-25)</title>
+<!-- A draft for the owner to look at, not part of the app.  Fake data only.  Uses the app's own stylesheet.
+     Serve from the repository root:  python -m http.server --bind 127.0.0.1
+     Then open http://127.0.0.1:8000/docs/prototypes/workorder-confirm-locked.html -->
+<link rel="stylesheet" href="../../floormon/viewer/app.css">
+<style>
+  body { padding: 24px; display: block; }
+  .page { max-width: 760px; margin: 0 auto; display: grid; gap: 16px; }
+  .who { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .who button[aria-pressed="true"] { outline: 2px solid var(--ink); }
+  .lock-bar { border: 1px solid var(--ink-faint); border-radius: 6px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; }
+  .lock-bar b { font-size: 14px; }
+  .step { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--ink-faint); }
+  .step:first-of-type { border-top: 0; }
+  .tag { font-size: 11px; border: 1px solid var(--ink-faint); border-radius: 999px; padding: 1px 8px; color: var(--ink-soft); margin-left: 6px; }
+  .tag.lock { color: var(--down); border-color: var(--down); }
+  .tag.ok { color: var(--ok); border-color: var(--ok); }
+  .confirm { border: 2px solid var(--down); border-radius: 6px; padding: 12px; display: grid; gap: 8px; font-size: 13px; }
+  .confirm ul { margin: 0; padding-left: 18px; }
+  .note { font-size: 12px; color: var(--ink-soft); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="who" role="group" aria-label="ดูในมุมมองของ">
+    <span>ดูในมุมมองของ:</span>
+    <button class="btn" type="button" id="v-admin" aria-pressed="true">ผู้เชี่ยวชาญ (it_admin)</button>
+    <button class="btn" type="button" id="v-tech" aria-pressed="false">ช่าง / พนักงาน</button>
+  </div>
+
+  <div class="card">
+    <b>ใบงาน wo-demo1 · AP ห้องประชุมใช้ไม่ได้</b>
+    <div class="note">ข้อมูลตัวอย่าง · ร่างจากโมเดล (ยังไม่ได้ตรวจ) ขั้นเสี่ยงถูกล็อกไว้</div>
+
+    <!-- shown to experts only, and only while at least one locked step is waiting -->
+    <div class="lock-bar" id="bar" style="margin-top:10px">
+      <b id="bar-title">มี 3 ขั้นถูกล็อก รอผู้เชี่ยวชาญยืนยัน</b>
+      <span class="note">ใบงานนี้ร่างจากโมเดล ระบบจึงล็อกขั้นที่อาจกระทบการใช้งานไว้ก่อน อ่านทั้งใบแล้วจึงยืนยัน</span>
+      <div><button class="btn" type="button" id="open-confirm">ยืนยันขั้นที่ล็อกทั้งใบ…</button></div>
+    </div>
+
+    <div class="confirm" id="confirm" hidden role="alertdialog" aria-labelledby="c-title">
+      <b id="c-title">ยืนยันขั้นที่ล็อก 3 ขั้น?</b>
+      <span>คุณกำลังยืนยันว่าอ่านทั้งใบงานแล้ว และอนุญาตให้ช่างทำขั้นเหล่านี้:</span>
+      <ul>
+        <li>รีบูต access point (ขั้น 2) — ผู้ใช้ห้องประชุมจะหลุดชั่วคราว</li>
+        <li>รีเซ็ตพอร์ตบนสวิตช์ (ขั้น 4)</li>
+        <li>อัปเดตเฟิร์มแวร์ (ขั้น 5)</li>
+      </ul>
+      <span class="note">ปิดอุปกรณ์นี้จะกระทบ: ap-meet-2 · การยืนยันจะบันทึกชื่อคุณใน audit log ย้อนไม่ได้</span>
+      <div class="mon-actions">
+        <button class="btn" type="button" id="do-confirm">ยืนยัน 3 ขั้น</button>
+        <button class="btn" type="button" id="cancel">ยกเลิก</button>
+      </div>
+    </div>
+
+    <div id="steps" style="margin-top:10px"></div>
+  </div>
+</div>
+<script>
+  // Fake data: the real page keeps this in the order the server sends.
+  var steps = [
+    { id: "s1", text: "ดูไฟสถานะที่ access point", locked: false },
+    { id: "s2", text: "รีบูต access point", locked: true },
+    { id: "s3", text: "ดูไฟที่พอร์ตสวิตช์", locked: false },
+    { id: "s4", text: "รีเซ็ตพอร์ตบนสวิตช์", locked: true },
+    { id: "s5", text: "อัปเดตเฟิร์มแวร์ของ access point", locked: true }
+  ];
+  var confirmed = false, expert = true;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function render() {
+    var waiting = steps.filter(function (s) { return s.locked && !confirmed; }).length;
+    $("bar").hidden = !expert || waiting === 0;                  // technicians never see the button
+    $("bar-title").textContent = "มี " + waiting + " ขั้นถูกล็อก รอผู้เชี่ยวชาญยืนยัน";
+    $("steps").innerHTML = steps.map(function (s) {
+      var tag = !s.locked ? "" : confirmed ? '<span class="tag ok">ยืนยันแล้วโดย kim</span>' : '<span class="tag lock">ล็อก</span>';
+      var msg = s.locked && !confirmed ? '<div class="fe-msg bad">ขั้นนี้ถูกล็อก ' + (expert ? "ยืนยันได้จากแถบด้านบน" : "ต้องให้ผู้เชี่ยวชาญ (IT admin) ยืนยันก่อน") + '</div>' : "";
+      return '<div class="step"><label class="fo-step"><input type="checkbox"' + (s.locked && !confirmed ? " disabled" : "") + '> <span>' + s.text + "</span>" + tag + "</label>" + msg + "</div>";
+    }).join("");
+  }
+  function view(isExpert) {
+    expert = isExpert;
+    $("v-admin").setAttribute("aria-pressed", isExpert); $("v-tech").setAttribute("aria-pressed", !isExpert);
+    $("confirm").hidden = true; render();
+  }
+  $("v-admin").onclick = function () { view(true); };
+  $("v-tech").onclick = function () { view(false); };
+  $("open-confirm").onclick = function () { $("confirm").hidden = false; $("do-confirm").focus(); };
+  $("cancel").onclick = function () { $("confirm").hidden = true; };
+  $("do-confirm").onclick = function () { confirmed = true; $("confirm").hidden = true; render(); };
+  render();
+</script>
+</body>
+</html>
